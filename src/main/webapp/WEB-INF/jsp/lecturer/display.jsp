@@ -23,17 +23,17 @@
 	</tbody>
 </table>
 
-<c:if test="${not empty deferrals}">
+<c:if test="${not empty postponements}">
 	<div data-role="main" class="ui-content">
 		<a
-			href="<%= request.getContextPath() %>/admin/deferral/list/coordinatorId/${id}"
-			class="ui-btn ui-corner-all">View all deferrals</a>
+			href="<%= request.getContextPath() %>/admin/postponement/list/coordinatorId/${id}"
+			class="ui-btn ui-corner-all">View all postponements</a>
 	</div>
-	<c:if test="${not empty unappDeferrals}">
+	<c:if test="${not empty unappPostponements}">
 		<div data-role="main" class="ui-content">
 			<a
-				href="<%= request.getContextPath() %>/admin/deferral/list/unapproved/coordinatorId/${id}"
-				class="ui-btn ui-corner-all">View all unapproved deferrals</a>
+				href="<%= request.getContextPath() %>/admin/postponement/list/unapproved/coordinatorId/${id}"
+				class="ui-btn ui-corner-all">View all unapproved postponements</a>
 		</div>
 	</c:if>
 </c:if>

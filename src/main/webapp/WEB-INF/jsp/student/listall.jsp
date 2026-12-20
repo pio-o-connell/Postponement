@@ -140,7 +140,7 @@
 		<div class="modal-body">
 			<p>Are you sure you want to delete <strong><span data-text="firstName"></span> <span data-text="lastName"></span></strong>
 				(<span data-text="studentId"></span>)?</p>
-			<p class="hint">Students who have deferral applications are archived instead of deleted, so that decision history is preserved. Archived students can be restored.</p>
+			<p class="hint">Students who have postponement applications are archived instead of deleted, so that decision history is preserved. Archived students can be restored.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

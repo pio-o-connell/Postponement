@@ -64,24 +64,24 @@
 	</div>
 </c:if>
 
-<c:if test="${not empty deferrals}">
-	<p style="position: relative; bottom: 110px">Deferrals:</p>
+<c:if test="${not empty postponements}">
+	<p style="position: relative; bottom: 110px">Postponements:</p>
 	<table style="position: relative; bottom: 140px" data-role="table"
-		id="deferralTable">
+		id="postponementTable">
 		<thead>
 			<tr>
-				<th>Deferral Id</th>
+				<th>Postponement Id</th>
 				<th>Module Id</th>
 			</tr>
 		</thead>
 
 		<tbody>
-			<c:forEach var="deferral" items="${deferrals}" varStatus="status">
+			<c:forEach var="postponement" items="${postponements}" varStatus="status">
 				<tr>
-					<td>${deferral.defId}</td>
+					<td>${postponement.posId}</td>
 					<td><a
-						href="<%= request.getContextPath() %>/admin/module/list/id/${deferral.moduleId}"
-						class="ui-btn ui-btn-inline ui-corner-all">${deferral.moduleId}</a></td>
+						href="<%= request.getContextPath() %>/admin/module/list/id/${postponement.moduleId}"
+						class="ui-btn ui-btn-inline ui-corner-all">${postponement.moduleId}</a></td>
 				</tr>
 			</c:forEach>
 		</tbody>
@@ -89,13 +89,13 @@
 	<div style="position: relative; bottom: 140px" data-role="main"
 		class="ui-content">
 		<a
-			href="<%= request.getContextPath() %>/admin/deferral/advancedlist/studentId/${id}"
-			class="ui-btn ui-corner-all">View this student's deferrals</a>
+			href="<%= request.getContextPath() %>/admin/postponement/advancedlist/studentId/${id}"
+			class="ui-btn ui-corner-all">View this student's postponements</a>
 	</div>
 </c:if>
-<c:if test="${empty deferrals}">
+<c:if test="${empty postponements}">
 	<div class="notification warning">
-		<p>No deferrals</p>
+		<p>No postponements</p>
 	</div>
 </c:if>
 

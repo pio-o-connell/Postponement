@@ -8,8 +8,8 @@
     http://www.springframework.org/schema/security/spring-security.xsd">
 
 
-	<security:http pattern="/admin/deferral/modify/**" auto-config="true" use-expressions="true">
-		<security:intercept-url pattern="/admin/deferral/modify/**"
+	<security:http pattern="/admin/postponement/modify/**" auto-config="true" use-expressions="true">
+		<security:intercept-url pattern="/admin/postponement/modify/**"
 			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
 		<security:form-login login-page="/login"
 			login-processing-url="/j_spring_security_check"
@@ -28,17 +28,17 @@
 
 		<security:intercept-url pattern="/resources/**" access="permitAll" />
 		<security:intercept-url pattern="/home/downloadForm" access="permitAll" />
-		<security:intercept-url pattern="/admin/deferral/addModuleDeferralPage1"
+		<security:intercept-url pattern="/admin/postponement/addModulePostponementPage1"
 			access="hasRole('ROLE_USER')" />
-		<security:intercept-url pattern="/admin/deferral/addModuleDeferralPage2"
+		<security:intercept-url pattern="/admin/postponement/addModulePostponementPage2"
 			access="hasRole('ROLE_USER')" />
-		<security:intercept-url pattern="/admin/deferral/addProgrammeDeferralPage1"
+		<security:intercept-url pattern="/admin/postponement/addProgrammePostponementPage1"
 			access="hasRole('ROLE_USER')" />
-		<security:intercept-url pattern="/admin/deferral/addProgrammeDeferralPage2"
+		<security:intercept-url pattern="/admin/postponement/addProgrammePostponementPage2"
 			access="hasRole('ROLE_USER')" />
-		<security:intercept-url pattern="/admin/deferral/downloadForm/**"
+		<security:intercept-url pattern="/admin/postponement/downloadForm/**"
 			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
-		<security:intercept-url pattern="/admin/deferral/**"
+		<security:intercept-url pattern="/admin/postponement/**"
 			access="hasRole('ROLE_ADMIN')" />
 		<security:intercept-url pattern="/admin/**" access="hasRole('ROLE_ADMIN')" />
 		<security:intercept-url pattern="/student/**" access="hasRole('ROLE_USER')" />
@@ -58,9 +58,9 @@
 	</security:http>
 
 	<beans:bean id="jspSecurityExpressionHandler"
-		class="com.defermentsystem.security.JspSecurityExpressionHandler" />
+		class="com.postponementsystem.security.JspSecurityExpressionHandler" />
 	<beans:bean id="roleBasedAuthenticationSuccessHandler"
-		class="com.defermentsystem.security.RoleBasedAuthenticationSuccessHandler" />
+		class="com.postponementsystem.security.RoleBasedAuthenticationSuccessHandler" />
 	<beans:bean id="bcryptPasswordEncoder"
 		class="org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder" />
 	<beans:bean id="jdbcUserDetailsService"
@@ -72,7 +72,7 @@
 			value="select u.username, ur.authority from users u join user_roles ur on u.user_id=ur.user_id where u.username=?"/>
 	</beans:bean>
 	<beans:bean id="migratingAuthenticationProvider"
-		class="com.defermentsystem.security.MigratingDaoAuthenticationProvider">
+		class="com.postponementsystem.security.MigratingDaoAuthenticationProvider">
 		<beans:constructor-arg ref="jdbcUserDetailsService"/>
 		<beans:property name="passwordEncoder" ref="bcryptPasswordEncoder"/>
 		<beans:property name="bcryptPasswordEncoder" ref="bcryptPasswordEncoder"/>

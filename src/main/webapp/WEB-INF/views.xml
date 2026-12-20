@@ -12,15 +12,15 @@
     <bean id="lecturerDashboard" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer dashboard',layoutBody='/WEB-INF/jsp/dashboard/lecturer.jsp'"/></bean>
     <bean id="administratorDashboard" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Administrator dashboard',layoutBody='/WEB-INF/jsp/dashboard/administrator.jsp'"/></bean>
     <bean id="studentApplications" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My applications',layoutBody='/WEB-INF/jsp/dashboard/studentApplications.jsp'"/></bean>
-    <bean id="lecturerDeferrals" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer applications',layoutBody='/WEB-INF/jsp/dashboard/lecturerDeferrals.jsp'"/></bean>
-    <bean id="studentSubmit" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Submit Deferral',layoutBody='/WEB-INF/jsp/student/submit.jsp'"/></bean>
+    <bean id="lecturerPostponements" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer applications',layoutBody='/WEB-INF/jsp/dashboard/lecturerPostponements.jsp'"/></bean>
+    <bean id="studentSubmit" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Submit Postponement',layoutBody='/WEB-INF/jsp/student/submit.jsp'"/></bean>
     <bean id="studentApplicationDetail" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Application details',layoutBody='/WEB-INF/jsp/student/applicationDetail.jsp'"/></bean>
-    <bean id="programmeApplicationDetail" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Programme application',layoutBody='/WEB-INF/jsp/deferral/programmeApplicationDetail.jsp'"/></bean>
+    <bean id="programmeApplicationDetail" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Programme application',layoutBody='/WEB-INF/jsp/postponement/programmeApplicationDetail.jsp'"/></bean>
     <bean id="studentProfile" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My Profile',layoutBody='/WEB-INF/jsp/student/profile.jsp'"/></bean>
     <bean id="lecturerProfile" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My Profile',layoutBody='/WEB-INF/jsp/lecturer/profile.jsp'"/></bean>
     <bean id="assignments" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Assignments',layoutBody='/WEB-INF/jsp/admin/assignments.jsp'"/></bean>
     <bean id="displayUsers" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Users',layoutBody='/WEB-INF/jsp/admin/users.jsp'"/></bean>
-    <bean id="deferralDetailFragment" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/deferral/detailFragment.jsp"/></bean>
+    <bean id="postponementDetailFragment" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/postponement/detailFragment.jsp"/></bean>
 
     <bean id="displayStudents" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Students List',layoutBody='/WEB-INF/jsp/student/listall.jsp'"/></bean>
     <bean id="displayStudent" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Display Student',layoutBody='/WEB-INF/jsp/student/display.jsp'"/></bean>
@@ -37,15 +37,15 @@
     <bean id="displayModifiedModule" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Displaying Modified Module',layoutBody='/WEB-INF/jsp/module/display1.jsp'"/></bean>
     <bean id="moduleSearch" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Module Search',layoutBody='/WEB-INF/jsp/module/moduleSearch.jsp'"/></bean>
 
-    <bean id="displayDeferrals" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Deferrals List',layoutBody='/WEB-INF/jsp/deferral/listall.jsp'"/></bean>
-    <bean id="displayDeferralsByStudent" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Deferrals List',layoutBody='/WEB-INF/jsp/deferral/listbystudent.jsp'"/></bean>
-    <bean id="newModuleDeferralPage1" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Module Deferral',layoutBody='/WEB-INF/jsp/deferral/newModuleDeferralPage1.jsp'"/></bean>
-    <bean id="newModuleDeferralPage2" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Module Deferral',layoutBody='/WEB-INF/jsp/deferral/newModuleDeferralPage2.jsp'"/></bean>
-    <bean id="newProgrammeDeferralPage1" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Programme Deferral',layoutBody='/WEB-INF/jsp/deferral/newProgrammeDeferralPage1.jsp'"/></bean>
-    <bean id="newProgrammeDeferralPage2" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Programme Deferral',layoutBody='/WEB-INF/jsp/deferral/newProgrammeDeferralPage2.jsp'"/></bean>
-    <bean id="displayDeferral" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Display Deferral',layoutBody='/WEB-INF/jsp/deferral/display.jsp'"/></bean>
-    <bean id="modifyDefForm" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Modify Deferral',layoutBody='/WEB-INF/jsp/deferral/modifyDefForm.jsp'"/></bean>
-    <bean id="displayError" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Error',layoutBody='/WEB-INF/jsp/deferral/error.jsp'"/></bean>
+    <bean id="displayPostponements" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Postponements List',layoutBody='/WEB-INF/jsp/postponement/listall.jsp'"/></bean>
+    <bean id="displayPostponementsByStudent" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Postponements List',layoutBody='/WEB-INF/jsp/postponement/listbystudent.jsp'"/></bean>
+    <bean id="newModulePostponementPage1" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Module Postponement',layoutBody='/WEB-INF/jsp/postponement/newModulePostponementPage1.jsp'"/></bean>
+    <bean id="newModulePostponementPage2" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Module Postponement',layoutBody='/WEB-INF/jsp/postponement/newModulePostponementPage2.jsp'"/></bean>
+    <bean id="newProgrammePostponementPage1" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Programme Postponement',layoutBody='/WEB-INF/jsp/postponement/newProgrammePostponementPage1.jsp'"/></bean>
+    <bean id="newProgrammePostponementPage2" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Add New Programme Postponement',layoutBody='/WEB-INF/jsp/postponement/newProgrammePostponementPage2.jsp'"/></bean>
+    <bean id="displayPostponement" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Display Postponement',layoutBody='/WEB-INF/jsp/postponement/display.jsp'"/></bean>
+    <bean id="modifyPostponementForm" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Modify Postponement',layoutBody='/WEB-INF/jsp/postponement/modifyPostponementForm.jsp'"/></bean>
+    <bean id="displayError" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Error',layoutBody='/WEB-INF/jsp/postponement/error.jsp'"/></bean>
 
     <bean id="displayLecturers" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturers List',layoutBody='/WEB-INF/jsp/lecturer/listall.jsp'"/></bean>
     <bean id="displayLecturer" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Display Lecturer',layoutBody='/WEB-INF/jsp/lecturer/display.jsp'"/></bean>

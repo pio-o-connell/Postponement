@@ -155,7 +155,7 @@
 		<div class="modal-head"><h2 id="deleteProgrammeTitle">Delete programme</h2></div>
 		<div class="modal-body">
 			<p>Are you sure you want to delete programme <strong><span data-text="programmeId"></span></strong>?</p>
-			<p class="hint">Programmes that have deferral applications are archived instead of deleted so that history is preserved; archived programmes can be restored.</p>
+			<p class="hint">Programmes that have postponement applications are archived instead of deleted so that history is preserved; archived programmes can be restored.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

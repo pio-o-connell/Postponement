@@ -16,13 +16,13 @@
 	<tx:annotation-driven transaction-manager="transactionManager" proxy-target-class="true"/> 	
 
 	
-	<context:component-scan base-package="com.defermentsystem.service,com.defermentsystem.repository" />
+	<context:component-scan base-package="com.postponementsystem.service,com.postponementsystem.repository" />
 	<context:property-placeholder location="classpath:prop.properties" ignore-resource-not-found="true"/>
 	<!-- <context:property-placeholder location="classpath:db.properties"/> -->
 	
 	<!-- Initialization for data source -->
 	<!-- Use HerokuDataSourceFactory if DATABASE_URL is set, otherwise use properties -->
-	<bean id= "dataSource" class="com.defermentsystem.repository.HerokuDataSourceFactory">
+	<bean id= "dataSource" class="com.postponementsystem.repository.HerokuDataSourceFactory">
 		<constructor-arg value="${DATABASE_URL:}"/>
 		<constructor-arg value="${jdbc.driverClassName:}"/>
 		<constructor-arg value="${jdbc.url:}"/>
@@ -57,6 +57,6 @@
 		</property>
 	</bean>	
 	
-	<bean id="mail" class="com.defermentsystem.domain.Mail"/>
+	<bean id="mail" class="com.postponementsystem.domain.Mail"/>
 	
 </beans>

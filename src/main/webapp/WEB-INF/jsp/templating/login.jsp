@@ -2,7 +2,7 @@
 
 <section class="auth-panel" aria-labelledby="login-heading">
 	<p class="page-eyebrow">Account access</p>
-	<h2 id="login-heading">Sign in to Deferment</h2>
+	<h2 id="login-heading">Sign in to Postponement</h2>
 	<p class="muted">Use your institutional account to submit and manage applications.</p>
 
 	<c:if test="${not empty error}">

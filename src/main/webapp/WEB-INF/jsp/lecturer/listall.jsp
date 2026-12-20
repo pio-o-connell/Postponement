@@ -141,7 +141,7 @@
 			<p>Are you sure you want to delete <strong><span data-text="firstName"></span> <span data-text="lastName"></span></strong>
 				(<span data-text="lectId"></span>)?</p>
 			<p class="hint">Modules and programmes assigned to this lecturer become unassigned. A lecturer referenced by
-				deferral applications or decisions is archived instead of deleted so that history is preserved; archived lecturers can be restored.</p>
+				postponement applications or decisions is archived instead of deleted so that history is preserved; archived lecturers can be restored.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

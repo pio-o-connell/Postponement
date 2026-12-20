@@ -5,7 +5,7 @@
 		<a class="brand-link" href="<c:url value='/home'/>">
 			<img src="<c:url value='/resources/images/cit-logo.png'/>" alt="Cork Institute of Technology">
 			<span>
-				<strong>Deferment</strong>
+				<strong>Postponement</strong>
 				<small>Student application system</small>
 			</span>
 		</a>
@@ -17,7 +17,7 @@
 		</sec:authorize>
 		<sec:authorize access="hasRole('ROLE_ADMIN')">
 			<a href="<c:url value='/admin/dashboard'/>" ${activeNav eq 'admin-dashboard' ? 'class="active" aria-current="page"' : ''}>Home</a>
-			<a href="<c:url value='/admin/deferral/listall'/>" ${activeNav eq 'admin-deferrals' ? 'class="active" aria-current="page"' : ''}>Deferrals</a>
+			<a href="<c:url value='/admin/postponement/listall'/>" ${activeNav eq 'admin-postponements' ? 'class="active" aria-current="page"' : ''}>Postponements</a>
 			<a href="<c:url value='/admin/student/listall'/>" ${activeNav eq 'admin-students' ? 'class="active" aria-current="page"' : ''}>Students</a>
 			<a href="<c:url value='/admin/lecturer/listall'/>" ${activeNav eq 'admin-lecturers' ? 'class="active" aria-current="page"' : ''}>Lecturers</a>
 			<a href="<c:url value='/admin/module/listall'/>" ${activeNav eq 'admin-modules' ? 'class="active" aria-current="page"' : ''}>Modules</a>
@@ -33,8 +33,8 @@
 		</sec:authorize>
 		<sec:authorize access="hasRole('ROLE_USER') and !hasRole('ROLE_ADMIN') and !hasRole('ROLE_LECTURER')">
 			<a href="<c:url value='/student/dashboard'/>" ${activeNav eq 'student-dashboard' ? 'class="active" aria-current="page"' : ''}>Home</a>
-			<a href="<c:url value='/student/submit'/>" ${activeNav eq 'student-submit' ? 'class="active" aria-current="page"' : ''}>Submit Deferral</a>
-			<a href="<c:url value='/student/applications'/>" ${activeNav eq 'student-applications' ? 'class="active" aria-current="page"' : ''}>My Deferral Applications</a>
+			<a href="<c:url value='/student/submit'/>" ${activeNav eq 'student-submit' ? 'class="active" aria-current="page"' : ''}>Submit Postponement</a>
+			<a href="<c:url value='/student/applications'/>" ${activeNav eq 'student-applications' ? 'class="active" aria-current="page"' : ''}>My Postponement Applications</a>
 			<a href="<c:url value='/student/profile'/>" ${activeNav eq 'student-profile' ? 'class="active" aria-current="page"' : ''}>My Profile</a>
 		</sec:authorize>
 	</nav>

@@ -176,7 +176,7 @@
 		<div class="modal-body">
 			<p>Are you sure you want to delete <strong><span data-text="name"></span></strong>
 				(<span data-text="moduleId"></span>, CRN <span data-text="crnNumber"></span>)?</p>
-			<p class="hint">Modules that have deferral applications are archived instead of deleted so that history is preserved; archived modules can be restored.</p>
+			<p class="hint">Modules that have postponement applications are archived instead of deleted so that history is preserved; archived modules can be restored.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

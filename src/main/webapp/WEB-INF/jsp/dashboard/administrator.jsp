@@ -4,7 +4,7 @@
 <h2>Administrator dashboard</h2>
 <p>Manage the application's records, lecturer assignments and user accounts. Academic decisions are made by lecturers.</p>
 <div class="choice-grid">
-	<a class="choice-card" href="${ctx}/admin/deferral/listall"><strong>Deferrals</strong>View, create, correct, reassign and archive applications.</a>
+	<a class="choice-card" href="${ctx}/admin/postponement/listall"><strong>Postponements</strong>View, create, correct, reassign and archive applications.</a>
 	<a class="choice-card" href="${ctx}/admin/student/listall"><strong>Students</strong>Manage student records.</a>
 	<a class="choice-card" href="${ctx}/admin/lecturer/listall"><strong>Lecturers</strong>Manage lecturer records.</a>
 	<a class="choice-card" href="${ctx}/admin/module/listall"><strong>Modules</strong>Manage modules.</a>

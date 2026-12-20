@@ -6,8 +6,8 @@
 </c:if>
 
 <div class="toolbar">
-	<h2>My deferral applications</h2>
-	<a class="button" href="${ctx}/student/submit">Submit a deferral</a>
+	<h2>My postponement applications</h2>
+	<a class="button" href="${ctx}/student/submit">Submit a postponement</a>
 </div>
 
 <h3>Programme applications</h3>
@@ -30,7 +30,7 @@
 								<c:when test="${not empty application.submittedAt}"><fmt:formatDate value="${application.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
 							<td><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
-							<td><c:if test="${application.documentDefId > 0}"><a href="${ctx}/admin/deferral/downloadForm/id/${application.documentDefId}" target="_blank">Document</a></c:if></td>
+							<td><c:if test="${application.documentPosId > 0}"><a href="${ctx}/admin/postponement/downloadForm/id/${application.documentPosId}" target="_blank">Document</a></c:if></td>
 							<td><div class="action-pills">
 								<a class="pill pill-view" href="${ctx}/student/applications/group/${application.groupId}">View details</a>
 								<c:if test="${application.withdrawable}">
@@ -45,7 +45,7 @@
 			</table>
 		</div>
 	</c:when>
-	<c:otherwise><p class="muted">You have not submitted a programme deferral.</p></c:otherwise>
+	<c:otherwise><p class="muted">You have not submitted a programme postponement.</p></c:otherwise>
 </c:choose>
 
 <h3>Module applications</h3>
@@ -55,26 +55,26 @@
 			<table id="moduleApplicationsTable">
 				<thead><tr><th>Type</th><th>Programme</th><th>Module</th><th>Submitted</th><th>Status</th><th>Lecturer's decision</th><th>Document</th><th>Actions</th></tr></thead>
 				<tbody>
-					<c:forEach var="deferral" items="${moduleApplications}">
+					<c:forEach var="postponement" items="${moduleApplications}">
 						<tr>
 							<td>Module</td>
-							<td><c:out value="${deferral.programmeId}"/></td>
-							<td><c:out value="${empty deferral.moduleName ? deferral.moduleId : deferral.moduleName}"/></td>
+							<td><c:out value="${postponement.programmeId}"/></td>
+							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></td>
 							<td><c:choose>
-								<c:when test="${not empty deferral.submittedAt}"><fmt:formatDate value="${deferral.submittedAt}" pattern="dd MMM yyyy"/></c:when>
+								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
-							<td><span class="status status-${fn:toLowerCase(deferral.statusLabel)}"><c:out value="${deferral.statusLabel}"/></span></td>
+							<td><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
 							<td><c:choose>
-								<c:when test="${deferral.approved}">Approved</c:when>
-								<c:when test="${deferral.rejected}">Rejected<c:if test="${not empty deferral.rejectionReason}">: <c:out value="${deferral.rejectionReason}"/></c:if></c:when>
+								<c:when test="${postponement.approved}">Approved</c:when>
+								<c:when test="${postponement.rejected}">Rejected<c:if test="${not empty postponement.rejectionReason}">: <c:out value="${postponement.rejectionReason}"/></c:if></c:when>
 								<c:otherwise><span class="muted">&ndash;</span></c:otherwise></c:choose></td>
-							<td><a href="${ctx}/admin/deferral/downloadForm/id/${deferral.defId}" target="_blank">Document</a></td>
+							<td><a href="${ctx}/admin/postponement/downloadForm/id/${postponement.posId}" target="_blank">Document</a></td>
 							<td><div class="action-pills">
-								<a class="pill pill-view" href="${ctx}/student/applications/id/${deferral.defId}">View details</a>
-								<c:if test="${deferral.pending}">
+								<a class="pill pill-view" href="${ctx}/student/applications/id/${postponement.posId}">View details</a>
+								<c:if test="${postponement.pending}">
 									<button type="button" class="pill pill-delete" data-dialog="withdrawModule"
-										data-id="${deferral.defId}"
-										data-module-name="<c:out value='${empty deferral.moduleName ? deferral.moduleId : deferral.moduleName}'/>">Withdraw</button>
+										data-id="${postponement.posId}"
+										data-module-name="<c:out value='${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}'/>">Withdraw</button>
 								</c:if>
 							</div></td>
 						</tr>
@@ -83,7 +83,7 @@
 			</table>
 		</div>
 	</c:when>
-	<c:otherwise><p class="muted">You have not submitted a module deferral.</p></c:otherwise>
+	<c:otherwise><p class="muted">You have not submitted a module postponement.</p></c:otherwise>
 </c:choose>
 
 <dialog id="withdrawModule" class="modal" aria-labelledby="withdrawModuleTitle">
@@ -91,7 +91,7 @@
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 		<div class="modal-head"><h2 id="withdrawModuleTitle">Withdraw application</h2></div>
 		<div class="modal-body">
-			<p>Withdraw your pending deferral application for <strong data-text="moduleName"></strong>?</p>
+			<p>Withdraw your pending postponement application for <strong data-text="moduleName"></strong>?</p>
 			<p class="hint">Only pending applications can be withdrawn. The record is kept for your history.</p>
 		</div>
 		<div class="modal-actions">

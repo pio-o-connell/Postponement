@@ -4,6 +4,7 @@
 # ==================================================
 
 target/
+build/
 *.class
 *.jar
 *.war
@@ -66,7 +67,7 @@ application-local.properties
 # 6. Runtime uploaded documents
 # ==================================================
 
-# Student-uploaded deferral forms
+# Student-uploaded postponement forms
 src/main/webapp/resources/form/uploadedForms/*
 !src/main/webapp/resources/form/uploadedForms/.gitkeep
 
@@ -81,4 +82,6 @@ src/main/webapp/resources/form/uploadedForms/*
 
 # Google OAuth credentials
 /assets/oauth/
-/assets/images/client_secret_*.json
+/assets/images/client_secret_*.json 
+
+

@@ -4,17 +4,17 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title><c:out value="${layoutTitle}" /> | Deferment</title>
+	<title><c:out value="${layoutTitle}" /> | Postponement</title>
 	<link rel="icon" type="image/jpeg" href="<c:url value="/resources/images/favicon-2.jpg" />">
 	<link href="<c:url value="/resources/css/Group2.css" />" rel="stylesheet">
-	<script src="<c:url value="/resources/js/admin.js" />" defer></script></head>
+	<script src="<c:url value="/resources/js/admin.js" />" postpone></script></head>
 <body>
 	<div class="site-shell">
 		<jsp:include page="/WEB-INF/jsp/templating/header.jsp" />
 
 		<main id="main-content" class="site-content" tabindex="-1">
 			<div class="page-heading">
-				<p class="page-eyebrow">Deferment system</p>
+				<p class="page-eyebrow">Postponement system</p>
 				<h1><c:out value="${layoutTitle}" /></h1>
 			</div>
 			<div class="page-body">

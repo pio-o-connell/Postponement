@@ -1,6 +1,6 @@
-﻿[INFO] Scanning for projects...
+[INFO] Scanning for projects...
 [WARNING] 
-[WARNING] Some problems were encountered while building the effective model for com.defermentsystem:SpringWebProject:war:1.0-SNAPSHOT
+[WARNING] Some problems were encountered while building the effective model for com.postponementsystem:PostponementSystem:war:1.0-SNAPSHOT
 [WARNING] 'dependencies.dependency.(groupId:artifactId:type:classifier)' must be unique: org.slf4j:slf4j-log4j12:jar -> duplicate declaration of version 1.5.8 @ line 246, column 13
 [WARNING] 
 [WARNING] It is highly recommended to fix these problems because they threaten the stability of your build.
@@ -8,41 +8,41 @@
 [WARNING] For this reason, future Maven versions might no longer support building such malformed projects.
 [WARNING] 
 [INFO] 
-[INFO] ----------------< com.defermentsystem:SpringWebProject >----------------
-[INFO] Building SpringWebProject Maven Webapp 1.0-SNAPSHOT
+[INFO] ----------------< com.postponementsystem:PostponementSystem >----------------
+[INFO] Building PostponementSystem Maven Webapp 1.0-SNAPSHOT
 [INFO]   from pom.xml
 [INFO] --------------------------------[ war ]---------------------------------
 [INFO] 
-[INFO] --- clean:3.2.0:clean (default-clean) @ SpringWebProject ---
-[INFO] Deleting C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Deferment\target
+[INFO] --- clean:3.2.0:clean (default-clean) @ PostponementSystem ---
+[INFO] Deleting C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Postponement\target
 [INFO] 
-[INFO] --- resources:3.3.1:resources (default-resources) @ SpringWebProject ---
+[INFO] --- resources:3.3.1:resources (default-resources) @ PostponementSystem ---
 [WARNING] Using platform encoding (Cp1252 actually) to copy filtered resources, i.e. build is platform dependent!
 [INFO] Copying 3 resources from src\main\resources to target\classes
 [INFO] 
-[INFO] --- compiler:3.8.1:compile (default-compile) @ SpringWebProject ---
+[INFO] --- compiler:3.8.1:compile (default-compile) @ PostponementSystem ---
 [INFO] Changes detected - recompiling the module!
 [WARNING] File encoding has not been set, using platform encoding Cp1252, i.e. build is platform dependent!
-[INFO] Compiling 56 source files to C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Deferment\target\classes
-[INFO] /C:/Users/pio_o/OneDrive/Documents/updates-to-projects/Deferment/src/main/java/com/defermentsystem/repository/ModuleJdbcDaoSupport.java: Some input files use unchecked or unsafe operations.
-[INFO] /C:/Users/pio_o/OneDrive/Documents/updates-to-projects/Deferment/src/main/java/com/defermentsystem/repository/ModuleJdbcDaoSupport.java: Recompile with -Xlint:unchecked for details.
+[INFO] Compiling 56 source files to C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Postponement\target\classes
+[INFO] /C:/Users/pio_o/OneDrive/Documents/updates-to-projects/Postponement/src/main/java/com/postponementsystem/repository/ModuleJdbcDaoSupport.java: Some input files use unchecked or unsafe operations.
+[INFO] /C:/Users/pio_o/OneDrive/Documents/updates-to-projects/Postponement/src/main/java/com/postponementsystem/repository/ModuleJdbcDaoSupport.java: Recompile with -Xlint:unchecked for details.
 [INFO] 
-[INFO] --- resources:3.3.1:testResources (default-testResources) @ SpringWebProject ---
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ PostponementSystem ---
 [WARNING] Using platform encoding (Cp1252 actually) to copy filtered resources, i.e. build is platform dependent!
-[INFO] skip non existing resourceDirectory C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Deferment\src\test\resources
+[INFO] skip non existing resourceDirectory C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Postponement\src\test\resources
 [INFO] 
-[INFO] --- compiler:3.8.1:testCompile (default-testCompile) @ SpringWebProject ---
+[INFO] --- compiler:3.8.1:testCompile (default-testCompile) @ PostponementSystem ---
 [INFO] Changes detected - recompiling the module!
 [WARNING] File encoding has not been set, using platform encoding Cp1252, i.e. build is platform dependent!
-[INFO] Compiling 12 source files to C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Deferment\target\test-classes
+[INFO] Compiling 12 source files to C:\Users\pio_o\OneDrive\Documents\updates-to-projects\Postponement\target\test-classes
 [INFO] 
-[INFO] --- surefire:3.2.5:test (default-test) @ SpringWebProject ---
+[INFO] --- surefire:3.2.5:test (default-test) @ PostponementSystem ---
 [INFO] Using auto detected provider org.apache.maven.surefire.junit4.JUnit4Provider
 [INFO] 
 [INFO] -------------------------------------------------------
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
-[INFO] Running com.defermentsystem.mvc.DeferralTest
+[INFO] Running com.postponementsystem.mvc.PostponementTest
 mvn : log4j:WARN No appenders could be found for logger 
 (org.springframework.test.context.junit4.SpringJUnit4ClassRunner).
 At line:1 char:1
@@ -95,7 +95,7 @@ a:186)
 a:182)
 	at org.openqa.selenium.firefox.FirefoxDriver.<init>(FirefoxDriver.jav
 a:99)
-	at com.defermentsystem.mvc.DeferralTest.setUp(DeferralTest.java:58)
+	at com.postponementsystem.mvc.PostponementTest.setUp(PostponementTest.java:58)
 	at sun.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
 	at sun.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorIm
 pl.java:62)

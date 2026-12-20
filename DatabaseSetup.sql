@@ -1,4 +1,4 @@
--- Deferment development database installation.
+-- Postponement development database installation.
 -- This script creates missing objects and inserts seed records without overwriting existing rows.
 -- It does not drop an existing database or existing records.
 
@@ -7,8 +7,8 @@ CREATE DATABASE IF NOT EXISTS `spring_project`
 
 USE `spring_project`;
 
-CREATE TABLE IF NOT EXISTS `deferrals` (
-  `Def_ID` int(11) NOT NULL,
+CREATE TABLE IF NOT EXISTS `postponements` (
+  `Pos_ID` int(11) NOT NULL,
   `Student_ID` varchar(10) NOT NULL,
   `Lect_ID` varchar(10) NOT NULL,
   `Programme_ID` varchar(20) NOT NULL,
@@ -40,9 +40,9 @@ CREATE TABLE IF NOT EXISTS `programme_application` (
   KEY `programme_application_student` (`Student_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
-CREATE TABLE IF NOT EXISTS `deferral_history` (
+CREATE TABLE IF NOT EXISTS `postponement_history` (
   `History_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Def_ID` int(11) NOT NULL,
+  `Pos_ID` int(11) NOT NULL,
   `Event_Type` varchar(30) NOT NULL,
   `Actor` varchar(45) DEFAULT NULL,
   `Previous_Value` varchar(200) DEFAULT NULL,
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS `deferral_history` (
   `Reason` varchar(1000) DEFAULT NULL,
   `Created_At` datetime NOT NULL,
   PRIMARY KEY (`History_ID`),
-  KEY `deferral_history_def` (`Def_ID`)
+  KEY `postponement_history_def` (`Pos_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `lecturer` (
@@ -116,8 +116,8 @@ CREATE TABLE IF NOT EXISTS `user_roles` (
   CONSTRAINT `FK_user_roles` FOREIGN KEY (`USER_ID`) REFERENCES `users` (`USER_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
-ALTER TABLE `deferrals`
-  ADD PRIMARY KEY (`Def_ID`,`Student_ID`),
+ALTER TABLE `postponements`
+  ADD PRIMARY KEY (`Pos_ID`,`Student_ID`),
   ADD KEY `Student_ID` (`Student_ID`),
   ADD KEY `Programme_ID` (`Programme_ID`),
   ADD KEY `Module_ID` (`Module_ID`),
@@ -148,16 +148,16 @@ ALTER TABLE `semester`
 ALTER TABLE `student`
   ADD PRIMARY KEY (`Student_ID`);
 
-ALTER TABLE `deferrals`
-  MODIFY `Def_ID` int(11) NOT NULL AUTO_INCREMENT,
+ALTER TABLE `postponements`
+  MODIFY `Pos_ID` int(11) NOT NULL AUTO_INCREMENT,
   AUTO_INCREMENT=782;
 
-ALTER TABLE `deferrals`
-  ADD CONSTRAINT `deferrals_ibfk_2`
+ALTER TABLE `postponements`
+  ADD CONSTRAINT `postponements_ibfk_2`
     FOREIGN KEY (`Programme_ID`) REFERENCES `programme` (`Programme_ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `deferrals_ibfk_3`
+  ADD CONSTRAINT `postponements_ibfk_3`
     FOREIGN KEY (`Module_ID`) REFERENCES `modules` (`Module_ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `deferrals_ibfk_4`
+  ADD CONSTRAINT `postponements_ibfk_4`
     FOREIGN KEY (`Student_ID`) REFERENCES `student` (`Student_ID`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE `modules`
@@ -238,7 +238,7 @@ INSERT IGNORE INTO `user_roles`
   (4, 104, 'ROLE_LECTURER'),
   (5, 105, 'ROLE_ADMIN');
 
-INSERT IGNORE INTO `deferrals`
-  (`Def_ID`, `Student_ID`, `Lect_ID`, `Programme_ID`, `Module_ID`,
+INSERT IGNORE INTO `postponements`
+  (`Pos_ID`, `Student_ID`, `Lect_ID`, `Programme_ID`, `Module_ID`,
    `Approved`, `Decision_Lect_ID`, `Rejection_Reason`) VALUES
   (1, 'R0004444', 'L001', 'KCMSD_Y5', 'COMP8040', 'False', NULL, NULL);

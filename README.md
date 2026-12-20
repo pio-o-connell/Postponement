@@ -1,16 +1,16 @@
-# Deferment System
+# Postponement System
 
-A server-rendered Java/Spring MVC application for managing academic deferral requests. Authorised users can submit deferrals for individual modules or complete programmes, and review, approve, or reject them.
+A server-rendered Java/Spring MVC application for managing academic postponement requests. Authorised users can submit postponements for individual modules or complete programmes, and review, approve, or reject them.
 
 The application also manages supporting data for students, lecturers, programmes, modules, semesters, and registrations.
 
-This document describes the **current Deferment application**, including the verified Heroku deployment. It distinguishes implemented behaviour from tested behaviour, outstanding work, and explicitly excluded functionality; deployment does not mean every external integration or workflow has been independently verified. See [Business Workflows](#7-business-workflows), [Transaction Test Matrix](#11-transaction-test-matrix), and [Security](#19-security) for important limitations.
+This document describes the **current Postponement application**, including the verified Heroku deployment. It distinguishes implemented behaviour from tested behaviour, outstanding work, and explicitly excluded functionality; deployment does not mean every external integration or workflow has been independently verified. See [Business Workflows](#7-business-workflows), [Transaction Test Matrix](#11-transaction-test-matrix), and [Security](#19-security) for important limitations.
 
 The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
 
 ## Contents
 
-- [Deferment System](#deferment-system)
+- [Postponement System](#postponement-system)
   - [Contents](#contents)
     - [Desktop](#desktop)
       - [Guest Home and Download Option](#guest-home-and-download-option)
@@ -19,7 +19,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
     - [Student Screenshots](#student-screenshots)
     - [Student Login](#student-login)
       - [Student Home](#student-home)
-      - [Submit Deferral](#submit-deferral)
+      - [Submit Postponement](#submit-postponement)
       - [My Applications](#my-applications)
       - [My Profile](#my-profile)
     - [Lecturer Screenshots](#lecturer-screenshots)
@@ -31,7 +31,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
     - [Administrator Screenshots](#administrator-screenshots)
       - [Administrator Login](#administrator-login)
       - [Administrator Dashboard](#administrator-dashboard)
-      - [Admin Deferrals](#admin-deferrals)
+      - [Admin Postponements](#admin-postponements)
       - [Admin Students](#admin-students)
       - [Admin Lecturers](#admin-lecturers)
       - [Admin Modules](#admin-modules)
@@ -58,12 +58,12 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
   - [5. Configuration Responsibilities](#5-configuration-responsibilities)
   - [6. Package Structure](#6-package-structure)
   - [7. Business Workflows](#7-business-workflows)
-    - [Module deferral submission](#module-deferral-submission)
-    - [Programme deferral submission](#programme-deferral-submission)
+    - [Module postponement submission](#module-postponement-submission)
+    - [Programme postponement submission](#programme-postponement-submission)
     - [Approval and rejection](#approval-and-rejection)
     - [Role walkthroughs](#role-walkthroughs)
   - [8. Transaction Management](#8-transaction-management)
-    - [Propagation used by deferral repositories](#propagation-used-by-deferral-repositories)
+    - [Propagation used by postponement repositories](#propagation-used-by-postponement-repositories)
     - [Transaction lifecycle](#transaction-lifecycle)
     - [Administrator operations: intended transaction policy](#administrator-operations-intended-transaction-policy)
   - [9. Transaction Guarantees](#9-transaction-guarantees)
@@ -79,9 +79,9 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
   - [12. Failure Handling](#12-failure-handling)
   - [13. Implemented vs Outstanding Functionality](#13-implemented-vs-outstanding-functionality)
   - [14. Database](#14-database)
-    - [Deferral status](#deferral-status)
+    - [Postponement status](#postponement-status)
   - [Database Installation and Default Test Accounts](#database-installation-and-default-test-accounts)
-    - [Upgrade database: deferment\_system\_v2](#upgrade-database-deferment_system_v2)
+    - [Upgrade database: postponement\_system\_v2](#upgrade-database-postponement_system_v2)
     - [Previous database installation (spring\_project, fallback)](#previous-database-installation-spring_project-fallback)
     - [Database structure](#database-structure)
     - [Default academic data](#default-academic-data)
@@ -116,7 +116,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
 
 ---
 
-<img src="assets/images/Home-screen.jpg" alt="Deferment 2026 home screen" width="80%">
+<img src="assets/images/Home-screen.jpg" alt="Postponement 2026 home screen" width="80%">
 
 
 ### Desktop
@@ -129,7 +129,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
 <details>
   <summary>Home and Download</summary>
 
-  <img src="assets/images/Home-screen.jpg" alt="Deferment 2026 home screen" width="40%">
+  <img src="assets/images/Home-screen.jpg" alt="Postponement 2026 home screen" width="40%">
 
 
 </details>
@@ -149,7 +149,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
 <details>
   <summary>Home and Download </summary>
 
-  <img src="assets/images/320px-home-screen.jpg" alt="Deferment home screen" width="40%">
+  <img src="assets/images/320px-home-screen.jpg" alt="Postponement home screen" width="40%">
 
 
 </details>
@@ -180,21 +180,21 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
 
 </details>
 
-#### Submit Deferral
+#### Submit Postponement
 
 <details>
-&#x20; <summary>Deferral Submission</summary>
+&#x20; <summary>Postponement Submission</summary>
 
-&#x20; <img src="assets/images/student/student-submit-deferral.jpg" alt="Student deferral submission" width="60%">
+&#x20; <img src="assets/images/student/student-submit-postponement.jpg" alt="Student postponement submission" width="60%">
 
 </details>
 
 #### My Applications
 
 <details>
-&#x20; <summary>My Deferral Applications</summary>
+&#x20; <summary>My Postponement Applications</summary>
 
-&#x20; <img src="assets/images/student/student-deferral-applications.jpg" alt="Student applications" width="60%">
+&#x20; <img src="assets/images/student/student-postponement-applications.jpg" alt="Student applications" width="60%">
 
 </details>
 
@@ -289,12 +289,12 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
 
 </details>
 
-#### Admin Deferrals
+#### Admin Postponements
 
 <details>
-&#x20; <summary>Admin Deferrals</summary>
+&#x20; <summary>Admin Postponements</summary>
 
-&#x20; <img src="assets/images/admin/admin-deferrals.jpg" alt="Admin Deferrals
+&#x20; <img src="assets/images/admin/admin-postponements.jpg" alt="Admin Postponements
  screens" width="60%">
 
 </details>
@@ -425,7 +425,7 @@ The palette above documents the original design reference. The current styleshee
 
 ### Typography
 
-Deferment uses two sans-serif font families to provide a clear visual hierarchy.
+Postponement uses two sans-serif font families to provide a clear visual hierarchy.
 
 - **Primary — Roboto:** body text, forms, flight results, passenger details, seat labels and booking information.
 - **Secondary — Montserrat:** page headings, section titles and selected navigation headings.
@@ -466,11 +466,11 @@ The responsive design retains the shared application layout while making the int
 The application provides:
 
 - JDBC-backed Spring Security form login
-- Module deferral submission
-- Programme deferral submission
+- Module postponement submission
+- Programme postponement submission
 - PDF supporting-document upload
-- Deferral listing and filtering
-- Approval and rejection of pending deferrals
+- Postponement listing and filtering
+- Approval and rejection of pending postponements
 - Student, lecturer, module, and programme administration
 - Admissions email notifications
 - JSP views composed with a shared layout
@@ -513,13 +513,13 @@ Maven 3.9.12 is the installed build tool and is not pinned as a Maven Wrapper ve
 
 ## Quality Enhancement Programme
 
-The application is structured around the four objectives in the [Application Quality, Security, Transaction Integrity and Testing Enhancement Specification](<implementations/Deferment – Application Quality, Security, Transaction Integrity and Testing Enhancement Specification.md>). It retains the existing Java/Spring MVC architecture and improves selected areas incrementally.
+The application is structured around the four objectives in the [Application Quality, Security, Transaction Integrity and Testing Enhancement Specification](<implementations/Postponement – Application Quality, Security, Transaction Integrity and Testing Enhancement Specification.md>). It retains the existing Java/Spring MVC architecture and improves selected areas incrementally.
 
 | Objective | Current status |
 |---|---|
 | Security | JDBC authentication, BCrypt migration, role-aware dashboards, URL authorisation, CSRF protection, student ownership checks, and assigned-lecturer decision enforcement are implemented. Broad CRUD and all-role browser coverage remains incomplete. |
-| Transactions | Selected deferral submission and decision workflows use Spring transaction boundaries and conditional updates. HSQLDB and isolated MySQL tests provide selected evidence; MySQL concurrency and every administrator CRUD workflow are not fully verified. |
-| Notifications | JavaMail configuration is externalised and notification failure is kept separate from a committed deferral. Unit tests use a recording sender. Live SMTP delivery and durable retries are not implemented or verified. |
+| Transactions | Selected postponement submission and decision workflows use Spring transaction boundaries and conditional updates. HSQLDB and isolated MySQL tests provide selected evidence; MySQL concurrency and every administrator CRUD workflow are not fully verified. |
+| Notifications | JavaMail configuration is externalised and notification failure is kept separate from a committed postponement. Unit tests use a recording sender. Live SMTP delivery and durable retries are not implemented or verified. |
 | Testing | Maven unit, DAO, transaction, security, mail, context-diagnostic, and Selenium test infrastructure is present. Test scope and environment limits are recorded in the [Transaction Test Matrix](#11-transaction-test-matrix) and [Testing](#18-testing) sections. |
 
 The specification is a design and verification target, not evidence that every proposed scenario has passed. Features that are not implemented or not proven are identified explicitly throughout this document.
@@ -533,14 +533,14 @@ The specification is a design and verification target, not evidence that every p
 ### Implemented
 
 - Form-based authentication through the `users` and `user_roles` tables
-- Student and module selection for module deferrals
-- Student and programme selection for programme deferrals
+- Student and module selection for module postponements
+- Student and programme selection for programme postponements
 - Supporting PDF upload
-- Download of an uploaded deferral form by ID
+- Download of an uploaded postponement form by ID
 - Admission notification email initiation
-- Deferral filtering by student, module, programme, or coordinator
+- Postponement filtering by student, module, programme, or coordinator
 - Conditional approval/rejection decision updates
-- Decision lecturer and optional rejection reason on individual deferrals
+- Decision lecturer and optional rejection reason on individual postponements
 - Rollback cleanup for newly written supporting documents
 - CRUD workflows for students, lecturers, modules, and programmes
 - Shared JSP layout through Spring view definitions
@@ -598,7 +598,7 @@ Loaded by `ContextLoaderListener` from `root-context.xml` and `spring-security.x
 - `DataSourceTransactionManager`
 - `TransactionTemplate`
 - JavaMail infrastructure
-- The explicitly registered `com.defermentsystem.domain.Mail` bean
+- The explicitly registered `com.postponementsystem.domain.Mail` bean
 - Repository/DAO beans
 - Service beans
 - Spring Security authentication and filter-chain beans
@@ -607,8 +607,8 @@ Loaded by `ContextLoaderListener` from `root-context.xml` and `spring-security.x
 
 The Root context scans:
 
-- `com.defermentsystem.service`
-- `com.defermentsystem.repository`
+- `com.postponementsystem.service`
+- `com.postponementsystem.repository`
 
 It does not scan controller packages.
 
@@ -627,7 +627,7 @@ The `mvc-dispatcher` `DispatcherServlet` loads `mvc-dispatcher-servlet.xml` and 
 - Multipart upload handling
 - Static resource handling
 
-The child context scans only `com.defermentsystem.controllers`.
+The child context scans only `com.postponementsystem.controllers`.
 
 <a id="parentchild-bean-visibility"></a>
 
@@ -679,49 +679,49 @@ The MVC child has one annotation-driven declaration; the duplicate plain declara
 
 | Package | Responsibility |
 |---|---|
-| `com.defermentsystem.controllers` | Spring MVC controllers and embedded-Tomcat launcher |
-| `com.defermentsystem.domain` | Domain models and JDBC row mappers |
-| `com.defermentsystem.repository` | DAO interfaces and `JdbcDaoSupport` implementations |
-| `com.defermentsystem.service` | Service interfaces and implementations |
-| `com.defermentsystem.exceptions` | Form-upload and deferral-state exceptions |
+| `com.postponementsystem.controllers` | Spring MVC controllers and embedded-Tomcat launcher |
+| `com.postponementsystem.domain` | Domain models and JDBC row mappers |
+| `com.postponementsystem.repository` | DAO interfaces and `JdbcDaoSupport` implementations |
+| `com.postponementsystem.service` | Service interfaces and implementations |
+| `com.postponementsystem.exceptions` | Form-upload and postponement-state exceptions |
 
 ---
 
-<a id="deferral-flows"></a>
+<a id="postponement-flows"></a>
 
 ## 7. Business Workflows
 
-### Module deferral submission
+### Module postponement submission
 
 <a id="student-submission"></a>
 
-After signing in, a student is directed to `/student/dashboard`. Select **Submit a module deferral** to open `/admin/deferral/addModuleDeferralPage1`, relative to the application context.
+After signing in, a student is directed to `/student/dashboard`. Select **Submit a module postponement** to open `/admin/postponement/addModulePostponementPage1`, relative to the application context.
 
-The current implementation, represented by `DeferralController.displayModuleDeferralPage2(...)`, performs these steps:
+The current implementation, represented by `PostponementController.displayModulePostponementPage2(...)`, performs these steps:
 
 1. Receive student, module, and CRN information.
 2. Resolve the module and validate that it corresponds to the supplied CRN.
 3. Resolve the student's registered programme and the programme coordinator.
-4. Insert the deferral record and retrieve its generated `Def_ID`.
+4. Insert the postponement record and retrieve its generated `Pos_ID`.
 5. Write the uploaded PDF using that ID within the service transaction.
 6. After the service transaction commits, initiate an admissions email notification.
 
 The service rolls back the database insert if storing the document fails and registers rollback cleanup for files created by the submission. Local files are not overwritten. Database transactions do not make filesystem or Drive writes atomic: process crashes, unknown outcomes, or cleanup failures can still require manual reconciliation.
 
-### Programme deferral submission
+### Programme postponement submission
 
-From `/student/dashboard`, select **Submit a programme deferral** to open `/admin/deferral/addProgrammeDeferralPage1`.
+From `/student/dashboard`, select **Submit a programme postponement** to open `/admin/postponement/addProgrammePostponementPage1`.
 
-The current implementation, represented by `DeferralController.displayProgrammeDeferralPage2(...)`, performs these steps:
+The current implementation, represented by `PostponementController.displayProgrammePostponementPage2(...)`, performs these steps:
 
 1. Retrieve modules registered to the student and programme.
 2. Resolve the programme coordinator.
-3. Create one deferral record for each registered module.
-4. Retrieve generated deferral IDs.
+3. Create one postponement record for each registered module.
+4. Retrieve generated postponement IDs.
 5. Save a copy of the supporting PDF for each generated ID.
 6. Initiate an admissions email notification.
 
-The controller calls `submitProgrammeDeferral(...)`. Its DAO retrieves all registered modules and inserts each row with a generated ID in one transaction. An empty registration set is rejected. If a file write fails, the transaction rolls back and the service attempts to delete files created by that submission. The separate `createProgrammeDeferral(...)` DAO method uses a batch insert and does not return IDs.
+The controller calls `submitProgrammePostponement(...)`. Its DAO retrieves all registered modules and inserts each row with a generated ID in one transaction. An empty registration set is rejected. If a file write fails, the transaction rolls back and the service attempts to delete files created by that submission. The separate `createProgrammePostponement(...)` DAO method uses a batch insert and does not return IDs.
 
 An HSQLDB integration test checks successful creation of both records and files; another injects a file collision and verifies database rollback and cleanup without overwriting the existing file. These tests do not establish crash-safe storage or SMTP delivery.
 
@@ -731,10 +731,10 @@ An HSQLDB integration test checks successful creation of both records and files;
 <a id="lecturer-rejection"></a>
 <a id="concurrent-lecturer-decisions"></a>
 
-`DeferralServiceImpl.decideDeferral(...)` implements:
+`PostponementServiceImpl.decidePostponement(...)` implements:
 
 1. Require the authenticated account to match the supplied decision-maker identity.
-2. Validate the decision and optional rejection reason, and retrieve the deferral.
+2. Validate the decision and optional rejection reason, and retrieve the postponement.
 3. Verify that the status is pending.
 4. Require the assigned lecturer for lecturer decisions; administrators may oversee decisions.
 5. Conditionally update the status to `True` or `Rejected`, recording the decision lecturer and optional rejection reason.
@@ -748,11 +748,11 @@ Current statuses are:
 | `True` | Approved |
 | `Rejected` | Rejected |
 
-The controller obtains the authenticated username. The service requires a lecturer to match the deferral's assigned lecturer; an administrator may decide any pending deferral. Decisions are submitted by POST with CSRF protection; the former state-changing GET routes have been removed.
+The controller obtains the authenticated username. The service requires a lecturer to match the postponement's assigned lecturer; an administrator may decide any pending postponement. Decisions are submitted by POST with CSRF protection; the former state-changing GET routes have been removed.
 
 The conditional SQL update requires the row still to be pending, so a stale decision cannot overwrite a completed one. A concurrent HSQLDB test checks that two competing decisions cannot both succeed; this is not proof of MySQL concurrency behaviour. A missing row is translated into a business exception.
 
-An individual decision updates only the selected deferral; it does not remove programme registrations. Legacy bulk approval DAO methods remain but are not exposed through the decision service or controller.
+An individual decision updates only the selected postponement; it does not remove programme registrations. Legacy bulk approval DAO methods remain but are not exposed through the decision service or controller.
 
 ### Role walkthroughs
 
@@ -760,7 +760,7 @@ An individual decision updates only the selected deferral; it does not remove pr
 
 **Lecturer:** sign in with a lecturer account whose username matches `Lect_ID` → use **Pending applications** to review assigned requests and supporting documents → approve, or reject with an optional reason → confirm the processed request in **Processed applications** → log out.
 
-**Administrator:** sign in with an individually provisioned account carrying `ROLE_ADMIN` → use the administrator dashboard to manage students, lecturers, modules, programmes, and view all deferrals → log out. User/role administration and decision-history pages are not implemented; roles must be provisioned through a controlled database process.
+**Administrator:** sign in with an individually provisioned account carrying `ROLE_ADMIN` → use the administrator dashboard to manage students, lecturers, modules, programmes, and view all postponements → log out. User/role administration and decision-history pages are not implemented; roles must be provisioned through a controlled database process.
 
 The schema has no separate decision-history/audit table or document-reference table.
 
@@ -778,27 +778,27 @@ The application uses `DataSourceTransactionManager` from Spring JDBC. Annotation
 - Transaction manager: `transactionManager`
 - CGLIB proxying: `proxy-target-class="true"`
 
-The service layer owns logical business transactions. `DeferralServiceImpl` is class-level `@Transactional(readOnly = true)`. Selected mutation methods override this with `@Transactional(rollbackFor = Exception.class)`, including deferral submission and decision methods.
+The service layer owns logical business transactions. `PostponementServiceImpl` is class-level `@Transactional(readOnly = true)`. Selected mutation methods override this with `@Transactional(rollbackFor = Exception.class)`, including postponement submission and decision methods.
 
-Repositories participate in the surrounding Spring transaction when they use `Propagation.REQUIRED`. `TransactionTemplate` is configured but should only be used for an explicit programmatic transaction need; it is not needed to replace the declarative deferral workflows.
+Repositories participate in the surrounding Spring transaction when they use `Propagation.REQUIRED`. `TransactionTemplate` is configured but should only be used for an explicit programmatic transaction need; it is not needed to replace the declarative postponement workflows.
 
-### Propagation used by deferral repositories
+### Propagation used by postponement repositories
 
 | Propagation | Meaning |
 |---|---|
 | `REQUIRED` | Join the existing service transaction, or create a transaction if one does not exist |
 | `REQUIRES_NEW` | Suspend the existing transaction and commit or roll back independently |
 
-The deferral and administrator CRUD repository implementations use `REQUIRED` for participating database operations.
+The postponement and administrator CRUD repository implementations use `REQUIRED` for participating database operations.
 
 Current relevant usage includes:
 
 - Module and programme submission operations: `REQUIRED`
-- `updateDeferralStatusIfPending(...)`: `REQUIRED`
-- `createDeferralGetId(...)` and `getDeferral(...)`: `REQUIRED`
-- Deferral list, lookup, delete, and legacy update methods: `REQUIRED`
+- `updatePostponementStatusIfPending(...)`: `REQUIRED`
+- `createPostponementGetId(...)` and `getPostponement(...)`: `REQUIRED`
+- Postponement list, lookup, delete, and legacy update methods: `REQUIRED`
 
-`REQUIRES_NEW` is independent transaction behaviour. The local implementation has removed independent repository transaction propagation for deferral and administrator CRUD operations so those writes participate in the surrounding service transaction.
+`REQUIRES_NEW` is independent transaction behaviour. The local implementation has removed independent repository transaction propagation for postponement and administrator CRUD operations so those writes participate in the surrounding service transaction.
 
 ### Transaction lifecycle
 
@@ -811,13 +811,13 @@ The controller must not display a success response after a database operation th
 
 ### Administrator operations: intended transaction policy
 
-This is guidance for identifying business transaction boundaries. Deferral and administrator CRUD repository operations now use `REQUIRED` so they participate in surrounding Spring transactions.
+This is guidance for identifying business transaction boundaries. Postponement and administrator CRUD repository operations now use `REQUIRED` so they participate in surrounding Spring transactions.
 
 | Operation | Intended policy |
 |---|---|
 | Single-row student, lecturer, or module CRUD | An encompassing business transaction is needed when dependent writes are added |
 | Programme update with dependent associations | One service transaction across related writes |
-| Deferral creation | One service transaction across related database writes |
+| Postponement creation | One service transaction across related database writes |
 | Approval or rejection | One service transaction across the decision and any related writes |
 | Read-only lists and lookups | Use `readOnly = true` where compatible |
 
@@ -857,13 +857,13 @@ Therefore the application does not currently provide full ACID-style guarantees 
 
 ### Supporting PDF storage
 
-For local development, supporting PDFs are stored as `WEB-INF/uploadedForms/<Def_ID>.pdf` when the filesystem storage configuration is used. The Heroku deployment is configured for private Google Drive storage, with Drive file IDs stored in PostgreSQL. Upload/download against the live Google Drive folder has not been independently verified. Programme deferrals use one PDF for each generated deferral ID. Uploads are limited to 5 MB and checked for a `%PDF-` header and `%%EOF` marker; these checks do not replace full PDF parsing or malware scanning.
+For local development, supporting PDFs are stored as `WEB-INF/uploadedForms/<Pos_ID>.pdf` when the filesystem storage configuration is used. The Heroku deployment is configured for private Google Drive storage, with Drive file IDs stored in PostgreSQL. Upload/download against the live Google Drive folder has not been independently verified. Programme postponements use one PDF for each generated postponement ID. Uploads are limited to 5 MB and checked for a `%PDF-` header and `%%EOF` marker; these checks do not replace full PDF parsing or malware scanning.
 
 The transactional service registers cleanup for files created by a submission if its database transaction rolls back. Cleanup failures are logged. Neither the filesystem nor Google Drive is a transactional resource: process crashes, unknown upload or transaction outcomes, and failed cleanup can leave documents and database records inconsistent.
 
 ### Email notification
 
-The controller calls `Mail.sendModuleDeferralMail(...)` or `Mail.sendProgrammeDeferralMail(...)` after submission. Email delivery is an external SMTP side effect.
+The controller calls `Mail.sendModulePostponementMail(...)` or `Mail.sendProgrammePostponementMail(...)` after submission. Email delivery is an external SMTP side effect.
 
 The controller sends email only after the transactional submission service returns successfully. SMTP remains outside the transaction: delivery failure is logged and shown as a warning without reversing the committed submission. There is no durable outbox or retry mechanism.
 
@@ -886,21 +886,21 @@ An HSQLDB test covers a file collision and rollback cleanup; it cannot prove cra
 
 ## 11. Transaction Test Matrix
 
-`DeferralTransactionTest` uses the real proxied Spring service, transaction manager, HSQLDB database writes and temporary files. It verifies database state through separate `JdbcTemplate` queries after service calls, without a test-level transaction. Test results are limited to the environment in which they run.
+`PostponementTransactionTest` uses the real proxied Spring service, transaction manager, HSQLDB database writes and temporary files. It verifies database state through separate `JdbcTemplate` queries after service calls, without a test-level transaction. Test results are limited to the environment in which they run.
 
 | Test | Operation and failure | Verified result | Status |
 |---|---|---|---|
-| `successfulSubmissionAndApprovalCommit()` | Creates a module deferral, then approves it; no injected failure | Commit: student ID is stored and status becomes `True` | Implemented and tested |
-| `laterSubmissionFailureRollsBackEarlierInsert()` | Invokes the real batch-insert programme DAO, then injects an exception | Rollback: no deferrals remain for the test student | Implemented and tested |
+| `successfulSubmissionAndApprovalCommit()` | Creates a module postponement, then approves it; no injected failure | Commit: student ID is stored and status becomes `True` | Implemented and tested |
+| `laterSubmissionFailureRollsBackEarlierInsert()` | Invokes the real batch-insert programme DAO, then injects an exception | Rollback: no postponements remain for the test student | Implemented and tested |
 | `statusUpdateFailureRollsBackDecision()` | Performs a real status update, then injects an exception | Rollback: status remains `False` | Implemented and tested |
-| `duplicateDecisionAndWrongLecturerAreRejected()` | Approves a deferral, then attempts further decisions including one with another lecturer ID | Validation: both later calls throw and status stays `True` | Implemented and tested; pending-record authorisation is covered separately below |
+| `duplicateDecisionAndWrongLecturerAreRejected()` | Approves a postponement, then attempts further decisions including one with another lecturer ID | Validation: both later calls throw and status stays `True` | Implemented and tested; pending-record authorisation is covered separately below |
 | `programmeSubmissionCommitsEveryRecordAndDocument()` | Submits a programme with two registered modules | Both generated records and their documents exist | Implemented and tested |
 | `documentFailureRollsBackProgrammeAndRemovesOnlyNewFiles()` | A later generated document collides with an existing file | Database rows roll back, the new file is removed, and the existing file remains unchanged | Implemented and tested |
-| `invalidRegistrationDoesNotCreateSubmission()` | Submits a mismatched module or a programme with no registrations | No deferrals or documents are created | Implemented and tested |
+| `invalidRegistrationDoesNotCreateSubmission()` | Submits a mismatched module or a programme with no registrations | No postponements or documents are created | Implemented and tested |
 | `assignedLecturerCanRejectAndOptionalReasonIsStored()` | Attempts an unauthorised pending decision, then rejects with the assigned lecturer | Unauthorised decision is rejected; lecturer and optional reason are stored | Implemented and tested |
 | `concurrentDecisionsCannotBothSucceed()` | Competing approval and rejection on HSQLDB | Exactly one succeeds and its status and lecturer are stored | Implemented and tested on HSQLDB |
-| `nonexistentDeferralDecisionMakesNoChange()` | Attempts to decide a missing deferral ID | A business exception is returned and no database change occurs | Implemented and tested |
-| `duplicatePendingSubmissionIsRejected()` | Submits the same module twice while the first remains pending | The duplicate is rejected and only one deferral remains | Implemented and tested |
+| `nonexistentPostponementDecisionMakesNoChange()` | Attempts to decide a missing postponement ID | A business exception is returned and no database change occurs | Implemented and tested |
+| `duplicatePendingSubmissionIsRejected()` | Submits the same module twice while the first remains pending | The duplicate is rejected and only one postponement remains | Implemented and tested |
 
 ### Outstanding test coverage
 
@@ -908,8 +908,8 @@ An HSQLDB test covers a file collision and rollback cleanup; it cannot prove cra
 |---|---|
 | Successful programme submission and generated records | Tested for a two-module programme |
 | Checked-exception rollback | File-collision `IOException` rollback tested; other checked failures not exhaustively tested |
-| Nonexistent deferral decision | Missing-row translation and no-change behavior are tested |
-| Wrong lecturer deciding a pending deferral | Assigned-lecturer scope is tested at service level |
+| Nonexistent postponement decision | Missing-row translation and no-change behavior are tested |
+| Wrong lecturer deciding a pending postponement | Assigned-lecturer scope is tested at service level |
 | Dedicated rejection success test | Optional reason and no-reason rejection tested |
 | Rejection failure after an earlier database write | Outstanding |
 | Concurrent approval/rejection attempts | Tested on HSQLDB; MySQL-specific verification outstanding |
@@ -925,11 +925,11 @@ The original README grouped the desired scenarios under the labels below. These 
 |---|---|---|
 | S1 | Successful module and programme submissions commit their records | Module database submission and programme submission with documents tested |
 | S2-S3 | A failure after a submission write rolls back earlier writes | Batch DAO failure and programme document-collision rollback tested |
-| S4 | A later document-reference write failure rolls back earlier writes | PostgreSQL stores the Drive ID in the deferral record; real Drive failure handling remains unverified |
+| S4 | A later document-reference write failure rolls back earlier writes | PostgreSQL stores the Drive ID in the postponement record; real Drive failure handling remains unverified |
 | S5 | A checked exception rolls back submission | Document-collision `IOException` tested |
-| A1 | Successful approval commits the decision | Module deferral approval tested |
+| A1 | Successful approval commits the decision | Module postponement approval tested |
 | A2-A3 | Failure during or after a status write rolls back the decision | Injected failure after a status update tested |
-| A4 | A decision on a missing deferral makes no changes | Missing-row exception and no-change behavior tested |
+| A4 | A decision on a missing postponement makes no changes | Missing-row exception and no-change behavior tested |
 | A5-A6 | Duplicate or conflicting decisions do not change an already-decided record | Sequential and concurrent conflicting attempts tested on HSQLDB |
 | R1-R6 | Rejection succeeds or rolls back fully on staged failures | Rejection success tested; dedicated rejection failure injection outstanding |
 | Admin | Failure after an earlier write in a multi-record administrator operation rolls back all writes | Requires an identified operation and a dedicated test |
@@ -944,11 +944,11 @@ Test-level `@Transactional` must not conceal the service proxy's commit or rollb
 
 Service methods that are mutation workflows use `rollbackFor = Exception.class` so checked business failures can also mark the transaction for rollback.
 
-`InvalidDeferralStateException` represents invalid or conflicting deferral decisions. The controller catches decision failures and adds an error message to the model.
+`InvalidPostponementStateException` represents invalid or conflicting postponement decisions. The controller catches decision failures and adds an error message to the model.
 
 Controllers should catch only appropriate request/business exceptions, add diagnostic information to the model or logs, avoid exposing database details, and never display success after rollback.
 
-Submission validation, database and file errors return an error view and do not send the admissions notification. SMTP failure after commit is logged and shown as a warning; the committed deferral is not rolled back. Rollback cleanup is best effort, not a substitute for transactional filesystem storage.
+Submission validation, database and file errors return an error view and do not send the admissions notification. SMTP failure after commit is logged and shown as a warning; the committed postponement is not rolled back. Rollback cleanup is best effort, not a substitute for transactional filesystem storage.
 
 ---
 
@@ -960,23 +960,23 @@ Submission validation, database and file errors return an error view and do not 
 | Root/child application contexts | Implemented |
 | JDBC persistence | Implemented |
 | JDBC-backed Spring Security | Implemented |
-| Module deferral submission | Implemented |
-| Programme deferral submission | Implemented |
+| Module postponement submission | Implemented |
+| Programme postponement submission | Implemented |
 | Supporting PDF upload | Implemented |
 | Admissions email notification | Implemented |
 | Service-level transactions | Implemented for selected workflows |
 | Conditional decision updates | Implemented |
 | Approval and rejection states | Implemented |
-| Decision authorisation | Lecturer identity must match the deferral's assigned lecturer; administrators may oversee decisions |
+| Decision authorisation | Lecturer identity must match the postponement's assigned lecturer; administrators may oversee decisions |
 | Failure-injection rollback tests | Implemented for selected workflows |
 | Dedicated concurrency tests | Conflicting decisions tested on HSQLDB; MySQL testing outstanding |
 | Checked-exception rollback tests | Document-collision rollback tested |
 | Atomic PDF/database coordination | Not fully atomic; rollback cleanup implemented |
 | Email processing | Sent after service commit; durable retries outstanding |
-| Rejection-reason persistence | Optional reason stored on the deferral |
+| Rejection-reason persistence | Optional reason stored on the postponement |
 | Decision-history audit trail | Not implemented |
 | Separate document-reference table | Not implemented |
-| Administrator URL enforcement | `/admin/**` management routes require `ROLE_ADMIN`; student deferral submissions and lecturer decision routes have more specific rules |
+| Administrator URL enforcement | `/admin/**` management routes require `ROLE_ADMIN`; student postponement submissions and lecturer decision routes have more specific rules |
 
 ---
 
@@ -984,9 +984,9 @@ Submission validation, database and file errors return an error view and do not 
 
 ## 14. Database
 
-Run `DatabaseSetup-deferment_system_v2.sql` to create the MySQL schema for the upgraded application (see [Upgrade database: deferment_system_v2](#upgrade-database-deferment_system_v2)). `DatabaseSetup.sql` is the setup script of the previous `spring_project` database, which is retained as a fallback.
+Run `DatabaseSetup-postponement_system_v2.sql` to create the MySQL schema for the upgraded application (see [Upgrade database: postponement_system_v2](#upgrade-database-postponement_system_v2)). `DatabaseSetup.sql` is the setup script of the previous `spring_project` database, which is retained as a fallback.
 
-For an existing MySQL or PostgreSQL database, back it up and apply `add-deferral-decision-details.sql` **once** before running the updated application. It adds nullable `Decision_Lect_ID` and `Rejection_Reason` columns; existing decisions remain without recorded details. Do not apply it to a new database already created with the updated schema. The migration is not run automatically.
+For an existing MySQL or PostgreSQL database, back it up and apply `add-postponement-decision-details.sql` **once** before running the updated application. It adds nullable `Decision_Lect_ID` and `Rejection_Reason` columns; existing decisions remain without recorded details. Do not apply it to a new database already created with the updated schema. The migration is not run automatically.
 
 For an existing MySQL database, also apply `add-password-hash-support.sql` once before password hashes are written, after taking a backup. For PostgreSQL, use `ALTER TABLE users ALTER COLUMN password TYPE VARCHAR(100);`. Successful authentication transparently upgrades legacy plaintext passwords to BCrypt; already encoded passwords continue to authenticate.
 
@@ -994,7 +994,7 @@ The principal tables are:
 
 | Table | Responsibility |
 |---|---|
-| `deferrals` | Deferral request, coordinator, module, status, decision lecturer, and optional rejection reason |
+| `postponements` | Postponement request, coordinator, module, status, decision lecturer, and optional rejection reason |
 | `student` | Student records |
 | `lecturer` | Lecturer records |
 | `modules` | Module and CRN information |
@@ -1004,9 +1004,9 @@ The principal tables are:
 | `users` | Login accounts |
 | `user_roles` | Spring Security roles |
 
-Supporting PDF bytes are not stored in these tables. PostgreSQL deferral records store Drive file IDs; local MySQL continues to use filesystem names and has no document-reference table.
+Supporting PDF bytes are not stored in these tables. PostgreSQL postponement records store Drive file IDs; local MySQL continues to use filesystem names and has no document-reference table.
 
-### Deferral status
+### Postponement status
 
 The `Approved` column is a bounded string in the current MySQL setup and in HSQLDB test setup:
 
@@ -1020,8 +1020,8 @@ The HSQLDB test schema is defined in `src/test/resources/test-schema.sql`. It in
 
 In particular:
 
-- HSQLDB uses an identity definition for `Def_ID`.
-- MySQL uses a composite primary key for deferrals and includes a deferral-to-module foreign key; the HSQLDB test table uses `Def_ID` as its sole primary key and omits that foreign key.
+- HSQLDB uses an identity definition for `Pos_ID`.
+- MySQL uses a composite primary key for postponements and includes a postponement-to-module foreign key; the HSQLDB test table uses `Pos_ID` as its sole primary key and omits that foreign key.
 - MySQL semester dates use enumerated values; the HSQLDB schema uses bounded strings.
 - HSQLDB status comparison is case-insensitive because `VARCHAR_IGNORECASE` is used.
 - MySQL is configured with `InnoDB` for the production-style schema.
@@ -1033,42 +1033,42 @@ MySQL concurrency and locking behaviour therefore should not be assumed to have 
 
 ## Database Installation and Default Test Accounts
 
-### Upgrade database: deferment_system_v2
+### Upgrade database: postponement_system_v2
 
-**Why it exists.** The upgraded application adds programme grouping, lecturer assignments, application tracking and history, and archiving (new tables and columns). Instead of migrating the existing database in place, the upgrade uses a new, independent database named **`deferment_system_v2`**. The previous database, **`spring_project`**, is retained unchanged as a fallback.
+**Why it exists.** The upgraded application adds programme grouping, lecturer assignments, application tracking and history, and archiving (new tables and columns). Instead of migrating the existing database in place, the upgrade uses a new, independent database named **`postponement_system_v2`**. The previous database, **`spring_project`**, is retained unchanged as a fallback.
 
 This creates a clean database with the default development data. It does **not** copy student applications or historical decisions from `spring_project`.
 
-**Create it.** The script is [`DatabaseSetup-deferment_system_v2.sql`](./DatabaseSetup-deferment_system_v2.sql). Run it as an account that may create databases (for example `root`):
+**Create it.** The script is [`DatabaseSetup-postponement_system_v2.sql`](./DatabaseSetup-postponement_system_v2.sql). Run it as an account that may create databases (for example `root`):
 
 ```powershell
-mysql -h 127.0.0.1 -P 3307 -u root -p < DatabaseSetup-deferment_system_v2.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p < DatabaseSetup-postponement_system_v2.sql
 ```
 
 Then grant the application's database user access to the new database, using the same privileges that user has on `spring_project`, for example:
 
 ```sql
-GRANT SELECT, INSERT, UPDATE, DELETE ON `deferment_system_v2`.* TO '<application-user>'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `postponement_system_v2`.* TO '<application-user>'@'localhost';
 ```
 
 The script:
 
-- Creates `deferment_system_v2` if it does not exist (character set `utf8`) and never drops anything.
-- Creates the 11 InnoDB tables `lecturer`, `student`, `programme`, `semester`, `modules`, `registration`, `deferrals`, `programme_application`, `deferral_history`, `users` and `user_roles`, with all primary keys, unique keys, indexes and the 11 foreign keys defined inside each `CREATE TABLE`.
-- Inserts the default data with `INSERT IGNORE`: 2 students, 3 lecturers, 2 programmes (with coordinators), 4 semesters, 4 module offerings (with lecturer assignments), 3 registrations, 6 users, 6 role assignments and 1 sample pending deferral. The data is the same as in [Default academic data](#default-academic-data).
+- Creates `postponement_system_v2` if it does not exist (character set `utf8`) and never drops anything.
+- Creates the 11 InnoDB tables `lecturer`, `student`, `programme`, `semester`, `modules`, `registration`, `postponements`, `programme_application`, `postponement_history`, `users` and `user_roles`, with all primary keys, unique keys, indexes and the 11 foreign keys defined inside each `CREATE TABLE`.
+- Inserts the default data with `INSERT IGNORE`: 2 students, 3 lecturers, 2 programmes (with coordinators), 4 semesters, 4 module offerings (with lecturer assignments), 3 registrations, 6 users, 6 role assignments and 1 sample pending postponement. The data is the same as in [Default academic data](#default-academic-data).
 - Can be run again safely; existing tables and rows are not overwritten.
 
-Its structure is identical to the one created by the current `DatabaseSetup.sql`, with one addition: the index `deferrals_group` on `deferrals.Group_ID`.
+Its structure is identical to the one created by the current `DatabaseSetup.sql`, with one addition: the index `postponements_group` on `postponements.Group_ID`.
 
 **Configure the connection.** Set the database name in the ignored `src/main/resources/prop.properties` (see [Local database](#local-database)):
 
 ```properties
-jdbc.url=jdbc:mysql://localhost:3307/deferment_system_v2
+jdbc.url=jdbc:mysql://localhost:3307/postponement_system_v2
 ```
 
 Credentials are unchanged and stay out of source control. The file is read when the application starts, so restart or redeploy after changing it.
 
-**Start the application.** Build and start it as described in [Building and Running](#17-building-and-running), with `prop.properties` pointing at `deferment_system_v2`. An environment `DATABASE_URL` (PostgreSQL) takes precedence over `prop.properties` if it is set.
+**Start the application.** Build and start it as described in [Building and Running](#17-building-and-running), with `prop.properties` pointing at `postponement_system_v2`. An environment `DATABASE_URL` (PostgreSQL) takes precedence over `prop.properties` if it is set.
 
 **Initial login accounts.** All six accounts use the development password `123456`:
 
@@ -1080,15 +1080,15 @@ Credentials are unchanged and stay out of source control. The file is read when 
 
 Replace these credentials before any real use.
 
-**Tests.** The unit tests (`mvn test`) and the browser tests (see [Selenium UI tests](#selenium-ui-tests)) use their own in-memory HSQLDB and test server. They do not connect to `deferment_system_v2` or `spring_project`, so they pass whichever database `prop.properties` names.
+**Tests.** The unit tests (`mvn test`) and the browser tests (see [Selenium UI tests](#selenium-ui-tests)) use their own in-memory HSQLDB and test server. They do not connect to `postponement_system_v2` or `spring_project`, so they pass whichever database `prop.properties` names.
 
 **Verification performed.** The script was run twice against a freshly created, throwaway MySQL 5.7 server: both runs completed without errors, the tables, row counts and foreign keys were as listed above, there were no orphaned references, and the structure was compared with the one created by `DatabaseSetup.sql`. The real application was then started against that database, all six accounts signed in and reached their role dashboards (wrong passwords were rejected), and the seeded data appeared in the lecturer, student and administrator pages. It has not been run against your own MySQL service; run the script there as described above.
 
 **Fallback and cautions.**
 
 - `spring_project` was not modified. To go back, set `jdbc.url` to `spring_project` again. Note that the upgraded application needs the new columns and tables, so it only runs against `spring_project` after `add-assignments-and-tracking.sql` has been applied to it, which has not been done.
-- Uploaded supporting PDFs are stored as `<deferral id>.pdf` in the webapp's `WEB-INF/uploadedForms` folder and an existing file is never overwritten. `deferment_system_v2` numbers deferrals from 782 as the previous setup did, so if the same deployed webapp folder was also used with `spring_project`, a leftover PDF with the same id would make a submission fail. Use a clean deployment or upload folder for the new database.
-- The sample deferral (id 1) has no supporting PDF.
+- Uploaded supporting PDFs are stored as `<postponement id>.pdf` in the webapp's `WEB-INF/uploadedForms` folder and an existing file is never overwritten. `postponement_system_v2` numbers postponements from 782 as the previous setup did, so if the same deployed webapp folder was also used with `spring_project`, a leftover PDF with the same id would make a submission fail. Use a clean deployment or upload folder for the new database.
+- The sample postponement (id 1) has no supporting PDF.
 
 ### Previous database installation (spring_project, fallback)
 
@@ -1097,7 +1097,7 @@ The installation script is [`DatabaseSetup.sql`](./DatabaseSetup.sql). It target
 - Creates `spring_project` if it does not exist.
 - Uses `spring_project`.
 - Creates all nine application tables.
-- Inserts the default academic records, accounts, roles and pending deferral.
+- Inserts the default academic records, accounts, roles and pending postponement.
 - Uses `INSERT IGNORE` for seed rows so existing matching keys are not overwritten.
 - Preserves existing database objects and records; it does not drop the database.
 
@@ -1125,7 +1125,7 @@ ORDER BY u.USER_ID;
 Verify the pending application:
 
 ```sql
-SELECT * FROM deferrals;
+SELECT * FROM postponements;
 ```
 
 Verify the academic tables:
@@ -1139,13 +1139,13 @@ SELECT * FROM registration;
 SELECT * FROM semester;
 ```
 
-Expected installed counts are 2 students, 3 lecturers, 4 module offerings, 2 programmes, 4 semesters, 3 registrations, 6 users, 6 role assignments and 1 deferral.
+Expected installed counts are 2 students, 3 lecturers, 4 module offerings, 2 programmes, 4 semesters, 3 registrations, 6 users, 6 role assignments and 1 postponement.
 
 ### Database structure
 
 | Table | Purpose |
 |---|---|
-| `deferrals` | Student applications, assigned lecturer, status, decision lecturer and rejection reason |
+| `postponements` | Student applications, assigned lecturer, status, decision lecturer and rejection reason |
 | `lecturer` | Lecturer academic/personnel records |
 | `modules` | Module offerings and their CRN, lecturer and semester |
 | `programme` | Programme years and coordinating lecturer |
@@ -1230,7 +1230,7 @@ Do not reuse these credentials in production. Replace or remove the development 
 
 ### Default test application
 
-The database includes one pending deferral:
+The database includes one pending postponement:
 
 - Student: Bill O'Donoghue (`R0004444`)
 - Module: `COMP8040`
@@ -1240,11 +1240,11 @@ The database includes one pending deferral:
 
 Use the accounts to test:
 
-- **Student:** log in as `R0004444` or `R0020934`; view personal applications; submit a module or programme deferral; upload supporting PDF documentation.
+- **Student:** log in as `R0004444` or `R0020934`; view personal applications; submit a module or programme postponement; upload supporting PDF documentation.
 - **Lecturer:** log in as `L001`, `L002`, or `L003`; view applications assigned to that lecturer; download authorised documents; approve or reject assigned applications.
-- **Administrator:** log in as `ADMIN`; open the administrator dashboard; view all deferrals and access administrative management screens.
+- **Administrator:** log in as `ADMIN`; open the administrator dashboard; view all postponements and access administrative management screens.
 
-The application was not launched with the `spring_project` seed accounts. The identical accounts and password hash in `deferment_system_v2` were checked by signing in through the running application; see [Upgrade database: deferment_system_v2](#upgrade-database-deferment_system_v2).
+The application was not launched with the `spring_project` seed accounts. The identical accounts and password hash in `postponement_system_v2` were checked by signing in through the running application; see [Upgrade database: postponement_system_v2](#upgrade-database-postponement_system_v2).
 
 ---
 
@@ -1290,12 +1290,12 @@ Create an ignored `src/main/resources/prop.properties` file using environment-ap
 
 ```properties
 jdbc.driverClassName=com.mysql.cj.jdbc.Driver
-jdbc.url=jdbc:mysql://localhost:3307/deferment_system_v2
+jdbc.url=jdbc:mysql://localhost:3307/postponement_system_v2
 jdbc.username=<local-database-user>
 jdbc.password=<local-database-password>
 ```
 
-`deferment_system_v2` is the database for the upgraded application; create it with `DatabaseSetup-deferment_system_v2.sql` (see [Upgrade database: deferment_system_v2](#upgrade-database-deferment_system_v2)). The previous database, `spring_project`, is retained unchanged as a fallback.
+`postponement_system_v2` is the database for the upgraded application; create it with `DatabaseSetup-postponement_system_v2.sql` (see [Upgrade database: postponement_system_v2](#upgrade-database-postponement_system_v2)). The previous database, `spring_project`, is retained unchanged as a fallback.
 
 Do not commit database credentials or SMTP credentials.
 
@@ -1315,9 +1315,9 @@ Create the schema **once in a new, empty PostgreSQL 18 database with ICU support
 psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f DatabaseSetup-postgresql.sql
 ```
 
-Confirm the target is the intended Heroku database before running the command. The script creates the eleven tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `deferrals.Module_ID` relationship because `modules.Module_ID` is not unique. It does not modify MySQL or copy or seed any records. Provision initial accounts and roles securely before use; the MySQL development accounts and passwords are not included.
+Confirm the target is the intended Heroku database before running the command. The script creates the eleven tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship because `modules.Module_ID` is not unique. It does not modify MySQL or copy or seed any records. Provision initial accounts and roles securely before use; the MySQL development accounts and passwords are not included.
 
-**Verification and limitations:** the schema, connection via `DATABASE_URL`, user/role reads, and representative module and programme deferral inserts were checked against an isolated PostgreSQL 18 instance using synthetic data. The Heroku application deployment has been verified by the project owner; these isolated checks do not establish that every PostgreSQL workflow or collation edge case has been independently verified against the deployed database. The schema uses a case- and accent-insensitive ICU collation for usernames and student, lecturer, programme and module identifiers, including their related foreign-key columns. Password comparisons remain exact. Email addresses are stored and retrieved but are not used in repository comparison queries. ICU is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison; other text columns, including approval statuses, retain PostgreSQL's default collation.
+**Verification and limitations:** the schema, connection via `DATABASE_URL`, user/role reads, and representative module and programme postponement inserts were checked against an isolated PostgreSQL 18 instance using synthetic data. The Heroku application deployment has been verified by the project owner; these isolated checks do not establish that every PostgreSQL workflow or collation edge case has been independently verified against the deployed database. The schema uses a case- and accent-insensitive ICU collation for usernames and student, lecturer, programme and module identifiers, including their related foreign-key columns. Password comparisons remain exact. Email addresses are stored and retrieved but are not used in repository comparison queries. ICU is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison; other text columns, including approval statuses, retain PostgreSQL's default collation.
 
 ### Heroku Google Drive storage
 
@@ -1332,15 +1332,15 @@ Heroku dynos select Google Drive storage automatically and require `DATABASE_URL
 
 Enable the Drive API, grant the shared account access to the folder, and authorize the OAuth client for the Drive access required by that folder (the `https://www.googleapis.com/auth/drive` scope provides access to an existing shared folder). Client credentials JSON alone does not provide a refresh token: obtain one with offline access for the shared account. Google may expire refresh tokens for external OAuth apps in testing mode after seven days. Keep secrets out of source control and logs; the ignored `assets/oauth` directory is not packaged into the WAR. A missing setting prevents Heroku startup rather than falling back to temporary storage.
 
-The PostgreSQL setup script includes `deferrals.Drive_File_ID`. If using a PostgreSQL schema created before this change, add this column before running the application against that schema:
+The PostgreSQL setup script includes `postponements.Drive_File_ID`. If using a PostgreSQL schema created before this change, add this column before running the application against that schema:
 
 ```sql
-ALTER TABLE deferrals ADD COLUMN Drive_File_ID varchar(255);
+ALTER TABLE postponements ADD COLUMN Drive_File_ID varchar(255);
 ```
 
 Google Drive upload and download have not been verified against the real folder. Configure SMTP using the settings below and verify delivery; notification failures are not retried durably.
 
-The optional `PostgresqlCompatibilityTest` is intended only for a disposable database initialized with the schema above. Set `DEFERMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn -Dtest=PostgresqlCompatibilityTest test`. The test rolls back its synthetic records, but PostgreSQL identity sequences can still advance. Never point it at a production database.
+The optional `PostgresqlCompatibilityTest` is intended only for a disposable database initialized with the schema above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn -Dtest=PostgresqlCompatibilityTest test`. The test rolls back its synthetic records, but PostgreSQL identity sequences can still advance. Never point it at a production database.
 
 ### SMTP
 
@@ -1372,7 +1372,7 @@ Build the WAR:
 mvn clean package
 ```
 
-On Windows, Maven uses `%LOCALAPPDATA%\Deferment\build` instead of the OneDrive `target` directory. The old `target` directory is not removed. On other operating systems the build continues to use `target`. Multiple checkouts on the same Windows account share the local build directory; do not build them concurrently.
+On Windows, Maven uses `%LOCALAPPDATA%\Postponement\build` instead of the OneDrive `target` directory. The old `target` directory is not removed. On other operating systems the build continues to use `target`. Multiple checkouts on the same Windows account share the local build directory; do not build them concurrently.
 
 The default build excludes browser UI tests through the Maven Surefire configuration.
 
@@ -1381,12 +1381,12 @@ To build without running tests, use `mvn clean package -DskipTests`.
 For the embedded server on Windows, the package phase copies runtime dependencies, including embedded Tomcat, to the local build directory:
 
 ```powershell
-java -cp "$env:LOCALAPPDATA\Deferment\build\classes;$env:LOCALAPPDATA\Deferment\build\lib\*" com.defermentsystem.controllers.HerokuMain
+java -cp "$env:LOCALAPPDATA\Postponement\build\classes;$env:LOCALAPPDATA\Postponement\build\lib\*" com.postponementsystem.controllers.HerokuMain
 ```
 
 The command is for Windows. Ensure the configured database and document directory are appropriate before starting the application.
 
-The standalone target is Tomcat 11 with Java 25 and `%LOCALAPPDATA%\Deferment\build\SpringWebProject.war` on Windows (`target/SpringWebProject.war` elsewhere). A disposable, test-configured WAR started on an isolated standalone Tomcat 11 instance against isolated MySQL 8.4 and passed selected browser flows. This standalone test is separate from the owner-verified Heroku deployment and does not establish that every production workflow or external integration is verified.
+The standalone target is Tomcat 11 with Java 25 and `%LOCALAPPDATA%\Postponement\build\PostponementSystem.war` on Windows (`target/PostponementSystem.war` elsewhere). A disposable, test-configured WAR started on an isolated standalone Tomcat 11 instance against isolated MySQL 8.4 and passed selected browser flows. This standalone test is separate from the owner-verified Heroku deployment and does not establish that every production workflow or external integration is verified.
 
 The application is deployed to Heroku, and the project owner has verified the deployment. Its `system.properties` selects Java 25; the `Procfile` launches `HerokuMain`, which starts the current embedded Tomcat 11 configuration, listens on Heroku's `$PORT` (or port `8080` locally), and serves the WAR unpacked during Maven packaging. This deployment verification is not a claim that live Google Drive or SMTP functionality has been independently verified.
 
@@ -1417,11 +1417,11 @@ Latest supplied Maven package results:
 | Skipped | 1 |
 | Build | SUCCESS |
 
-The successful package produced `SpringWebProject.war`. The skipped test is the optional PostgreSQL compatibility test; it is recorded as skipped, not as a passing PostgreSQL integration test.
+The successful package produced `PostponementSystem.war`. The skipped test is the optional PostgreSQL compatibility test; it is recorded as skipped, not as a passing PostgreSQL integration test.
 
 The isolated MySQL setup script creates a fresh server data directory and a restricted test account. It refuses to reuse an existing data directory or credentials file. `-MySqlBase` selects the server installation, and `-PropertiesFile` selects a Git-ignored credentials file. It does not configure the normal Maven suite to use MySQL. Never point DBUnit or UI tests at an existing application database: they modify test data.
 
-On a fresh isolated MySQL 8.4.6 instance, Connector/J 9.7 connected and 11 transaction tests passed. The existing schema initially failed on the default MySQL 8.4 setting because `deferrals.Module_ID` references a non-unique prefix of the `modules` primary key. For the isolated test only, the schema-creation session used `SET SESSION restrict_fk_on_non_standard_key=OFF`. This is a deprecated MySQL compatibility feature, not a production migration solution; the data model and migration path require review. The repository schema and existing application database were not changed.
+On a fresh isolated MySQL 8.4.6 instance, Connector/J 9.7 connected and 11 transaction tests passed. The existing schema initially failed on the default MySQL 8.4 setting because `postponements.Module_ID` references a non-unique prefix of the `modules` primary key. For the isolated test only, the schema-creation session used `SET SESSION restrict_fk_on_non_standard_key=OFF`. This is a deprecated MySQL compatibility feature, not a production migration solution; the data model and migration path require review. The repository schema and existing application database were not changed.
 
 ### DAO integration tests
 
@@ -1429,7 +1429,7 @@ On a fresh isolated MySQL 8.4.6 instance, Connector/J 9.7 connected and 11 trans
 mvn "-Dtest=*JdbcDaoSupportTest" test
 ```
 
-DAO integration tests create their in-memory HSQLDB tables from `src/test/resources/test-schema.sql`, and DBUnit loads the test dataset before each test. An example is `DeferralJdbcDaoSupportTest`. The suite also contains individual unit/smoke tests, such as `HeadlessChromeDriverTest`; those do not establish database transaction behaviour.
+DAO integration tests create their in-memory HSQLDB tables from `src/test/resources/test-schema.sql`, and DBUnit loads the test dataset before each test. An example is `PostponementJdbcDaoSupportTest`. The suite also contains individual unit/smoke tests, such as `HeadlessChromeDriverTest`; those do not establish database transaction behaviour.
 
 ### Transaction integration tests
 
@@ -1437,7 +1437,7 @@ DAO integration tests create their in-memory HSQLDB tables from `src/test/resour
 mvn "-Dtest=*Transaction*Test" test
 ```
 
-This runs `DeferralTransactionTest`, including:
+This runs `PostponementTransactionTest`, including:
 
 - `successfulSubmissionAndApprovalCommit`
 - `laterSubmissionFailureRollsBackEarlierInsert`
@@ -1449,15 +1449,15 @@ This runs `DeferralTransactionTest`, including:
 - `assignedLecturerCanRejectAndOptionalReasonIsStored`
 - `concurrentDecisionsCannotBothSucceed`
 
-`DeferralControllerTest` covers failure handling and MVC routes; `DeferralDecisionSecurityTest` checks the decision filter chain and CSRF token handling.
+`PostponementControllerTest` covers failure handling and MVC routes; `PostponementDecisionSecurityTest` checks the decision filter chain and CSRF token handling.
 
 ### Authentication, authorization, and mail tests
 
 ```powershell
-mvn "-Dtest=DeferralDecisionSecurityTest,RoleBasedAuthenticationSuccessHandlerTest,MailTest" test
+mvn "-Dtest=PostponementDecisionSecurityTest,RoleBasedAuthenticationSuccessHandlerTest,MailTest" test
 ```
 
-`MailTest` verifies sender, recipient, subject, and student/module/programme content using a fake JavaMail sender; it does not verify SMTP connectivity or real delivery. `DeferralDecisionSecurityTest` exercises role routing, role URL restrictions, BCrypt upgrade from a legacy credential, and CSRF behavior.
+`MailTest` verifies sender, recipient, subject, and student/module/programme content using a fake JavaMail sender; it does not verify SMTP connectivity or real delivery. `PostponementDecisionSecurityTest` exercises role routing, role URL restrictions, BCrypt upgrade from a legacy credential, and CSRF behavior.
 
 ### Static configuration test
 
@@ -1497,7 +1497,7 @@ Configuration diagnostics prove configuration and proxy structure. They do not p
 ### Combined configuration checker
 
 ```powershell
-.\Check-Deferment-Configuration.ps1
+.\Check-Postponement-Configuration.ps1
 ```
 
 The checker runs `StaticConfigurationTest` and `WebApplicationContextDiagnosticTest` without starting Tomcat. `PASS` denotes a successful check, `FAIL` a required failure, and `WARNING` an item to review. The script exits nonzero when Maven or a required check fails. Maven writes build output to the local Windows build directory described above, or `target/` on other operating systems; the Root context needs local database configuration or `DATABASE_URL` to initialise. The semester repository has no transactional methods and is reported as a warning rather than a required transaction proxy.
@@ -1510,7 +1510,7 @@ mvn -Pui-tests clean package
 
 The `ui-tests` profile runs the six existing Selenium classes through a suite that starts the application and database for the duration of the browser tests. It uses the embedded Tomcat dependencies and the HSQLDB test dependency already in the project; it does not require an externally deployed Tomcat or a running MySQL server.
 
-The suite creates an isolated in-memory database from `src/test/resources/test-schema.sql`, starts the web application in embedded Tomcat at `http://localhost:8080/SpringWebProject`, and shuts both down after the suite. DBUnit `CLEAN_INSERT` therefore targets only the test database, not the normal application database. The suite fails explicitly if the configured loopback port is already in use or the application does not become ready.
+The suite creates an isolated in-memory database from `src/test/resources/test-schema.sql`, starts the web application in embedded Tomcat at `http://localhost:8080/PostponementSystem`, and shuts both down after the suite. DBUnit `CLEAN_INSERT` therefore targets only the test database, not the normal application database. The suite fails explicitly if the configured loopback port is already in use or the application does not become ready.
 
 Requirements are Java 25, Maven 3.9.12, and Google Chrome or Chromium. Selenium Manager obtains a compatible ChromeDriver; no manually downloaded driver is required.
 
@@ -1518,7 +1518,7 @@ The base URL and browser mode can be overridden:
 
 ```powershell
 mvn -Pui-tests clean package `
-  -Ddeferment.ui.baseUrl=http://localhost:8080/SpringWebProject `
+  -Dpostponement.ui.baseUrl=http://localhost:8080/PostponementSystem `
   -Dselenium.headless=true
 ```
 
@@ -1535,8 +1535,8 @@ Execution status (separate from the default Maven package tests above):
 
 Historical context for the earlier 32-test run:
 
-- The tests' navigation and selectors were updated for the redesigned UI (no "Menu Options" menu). Assertions changed: Programme title and modify-list size, the ` | Deferment` title suffix in Lecturer and Student tests, and the Deferral row count (now previous count + 1). The deferral "Download Deferral Form" click was removed and the student ID field is now prefilled and read-only.
-- Seven JSPs that depended on jQuery were rewritten in plain JavaScript, and `DeferralJdbcDaoSupport` now requests generated keys on the module-deferral insert, which fixed an HSQLDB failure.
+- The tests' navigation and selectors were updated for the redesigned UI (no "Menu Options" menu). Assertions changed: Programme title and modify-list size, the ` | Postponement` title suffix in Lecturer and Student tests, and the Postponement row count (now previous count + 1). The postponement "Download Postponement Form" click was removed and the student ID field is now prefilled and read-only.
+- Seven JSPs that depended on jQuery were rewritten in plain JavaScript, and `PostponementJdbcDaoSupport` now requests generated keys on the module-postponement insert, which fixed an HSQLDB failure.
 - That earlier run covered the embedded Tomcat + HSQLDB UI-test setup, not MySQL or every production workflow. It was local; no GitHub Actions result exists.
 
 ### GitHub Actions
@@ -1562,9 +1562,9 @@ Authentication and authorization are separate concerns:
 
 The JDBC user-details service reads authorities from `user_roles`. Successful login routes administrators, lecturers, and students to their corresponding dashboards. Legacy plaintext passwords are upgraded to BCrypt after a successful login; existing BCrypt credentials are checked with Spring Security's password encoder.
 
-The default chain requires `ROLE_ADMIN` for `/admin/**`, with explicit student-submission and document-download rules before that catch-all. A separate earlier chain allows lecturer/admin access to decision URLs; the controller/service enforce assigned-lecturer scope, and administrators may oversee decisions. Students can only submit as their own account and view/download their own deferrals. Lecturers see pending/processed applications assigned to their account.
+The default chain requires `ROLE_ADMIN` for `/admin/**`, with explicit student-submission and document-download rules before that catch-all. A separate earlier chain allows lecturer/admin access to decision URLs; the controller/service enforce assigned-lecturer scope, and administrators may oversee decisions. Students can only submit as their own account and view/download their own postponements. Lecturers see pending/processed applications assigned to their account.
 
-CSRF protection is enabled on both security chains. Logout is handled by Spring Security and invalidates the session. Destructive deferral and CRUD routes use POST. Role assignment and account creation are not exposed through a user interface: provision them through a controlled database process.
+CSRF protection is enabled on both security chains. Logout is handled by Spring Security and invalidates the session. Destructive postponement and CRUD routes use POST. Role assignment and account creation are not exposed through a user interface: provision them through a controlled database process.
 
 ### Security limitations and outstanding work
 
@@ -1607,7 +1607,7 @@ The JSP, Jakarta Tags, Spring MVC, Spring JDBC, and embedded WAR architecture ar
 
 ## 21. Known Limitations
 
-- Legacy operations outside the deferral and administrator CRUD areas should still be audited for transaction propagation.
+- Legacy operations outside the postponement and administrator CRUD areas should still be audited for transaction propagation.
 - PDF rollback cleanup is best effort and not crash-safe; SMTP delivery has no durable outbox or retry.
 - Audit/decision-history records and an administrative audit-history view are not implemented.
 - Decision authorization is scoped to the assigned lecturer, with administrator oversight.
@@ -1625,17 +1625,17 @@ The JSP, Jakarta Tags, Spring MVC, Spring JDBC, and embedded WAR architecture ar
 ## 22. Project Structure
 
 ```text
-Deferment/
+Postponement/
 ├── pom.xml
 ├── DatabaseSetup.sql
-├── DatabaseSetup-deferment_system_v2.sql
-├── add-deferral-decision-details.sql
+├── DatabaseSetup-postponement_system_v2.sql
+├── add-postponement-decision-details.sql
 ├── add-password-hash-support.sql
 ├── Procfile
 ├── .github/workflows/maven.yml
 ├── src/
 │   ├── main/
-│   │   ├── java/com/defermentsystem/
+│   │   ├── java/com/postponementsystem/
 │   │   │   ├── controllers/        # MVC controllers and embedded-Tomcat launcher
 │   │   │   ├── domain/             # Domain models and row mappers
 │   │   │   ├── exceptions/         # Application exceptions
@@ -1656,7 +1656,7 @@ Deferment/
 │   │           ├── spring-security.xml
 │   │           └── views.xml       # Spring JSP view definitions; uses the shared JSP layout
 │   └── test/
-│       ├── java/com/defermentsystem/
+│       ├── java/com/postponementsystem/
 │       └── resources/              # Including the HSQLDB test schema
 └── target/                         # Maven build output on non-Windows systems; may contain old Windows builds
 ```
@@ -1671,4 +1671,4 @@ Pio O'Connell
 
 ## Repository
 
-[Deferment on GitHub](https://github.com/pio-o-connell/Deferment)
+[Postponement on GitHub](https://github.com/pio-o-connell/Postponement)

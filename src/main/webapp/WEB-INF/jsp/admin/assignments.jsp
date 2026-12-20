@@ -7,13 +7,13 @@
 <c:if test="${unassignedProgrammes > 0 or unassignedModules > 0}">
 	<div class="notice notice-warning" role="alert">
 		<strong>Assignments are missing.</strong>
-		Students cannot submit deferrals for
+		Students cannot submit postponements for
 		<c:out value="${unassignedProgrammes}"/> unassigned programme(s) and
 		<c:out value="${unassignedModules}"/> unassigned module(s) until an assignment is configured below.
 	</div>
 </c:if>
 <p class="hint">New applications use the current assignment. Applications that have already been submitted keep their assigned lecturer
-	unless you explicitly reassign them on the Deferrals screen.</p>
+	unless you explicitly reassign them on the Postponements screen.</p>
 
 <%-- ===== Programme assignments ===== --%>
 <div class="toolbar">
@@ -174,7 +174,7 @@
 		<div class="modal-head"><h2 id="rpaTitle">Remove programme assignment</h2></div>
 		<div class="modal-body">
 			<p>Remove <strong data-text="coordinatorName"></strong> as coordinator of <strong data-text="programmeId"></strong>?</p>
-			<p class="hint">Programme deferrals cannot be submitted for this programme until a coordinator is assigned. Existing applications are not changed.</p>
+			<p class="hint">Programme postponements cannot be submitted for this programme until a coordinator is assigned. Existing applications are not changed.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>
@@ -251,7 +251,7 @@
 		<div class="modal-head"><h2 id="rmaTitle">Remove module assignment</h2></div>
 		<div class="modal-body">
 			<p>Remove <strong data-text="lecturerName"></strong> from <strong data-text="moduleName"></strong>?</p>
-			<p class="hint">Deferrals for this module cannot be submitted until a lecturer is assigned. Existing applications are not changed.</p>
+			<p class="hint">Postponements for this module cannot be submitted until a lecturer is assigned. Existing applications are not changed.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

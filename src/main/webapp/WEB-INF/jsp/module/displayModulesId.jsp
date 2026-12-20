@@ -36,16 +36,16 @@
 		</tbody>
 
 	</table>
-	<c:if test="${not empty deferrals}">
+	<c:if test="${not empty postponements}">
 		<div data-role="main" class="ui-content">
 			<a
-				href="<%= request.getContextPath() %>/deferral/list/moduleId/${id}"
-				class="ui-btn ui-corner-all">View deferrals from this module</a>
+				href="<%= request.getContextPath() %>/postponement/list/moduleId/${id}"
+				class="ui-btn ui-corner-all">View postponements from this module</a>
 		</div>
 	</c:if>
-	<c:if test="${empty deferrals}">
+	<c:if test="${empty postponements}">
 		<div class="notification warning">
-			<p>No deferrals from this module</p>
+			<p>No postponements from this module</p>
 		</div>
 	</c:if>
 

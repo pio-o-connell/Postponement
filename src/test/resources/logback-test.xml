@@ -6,7 +6,7 @@
         </encoder>
     </appender>
     <appender name="CGLIB_WARNINGS" class="ch.qos.logback.core.FileAppender">
-        <file>${deferment.build.directory:-target}/cglib-proxy-warnings.log</file>
+        <file>${postponement.build.directory:-target}/cglib-proxy-warnings.log</file>
         <append>true</append>
         <encoder>
             <pattern>%d{ISO8601} %-5level [%thread] %logger - %msg%n</pattern>

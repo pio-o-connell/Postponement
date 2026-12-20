@@ -10,7 +10,7 @@
            http://www.springframework.org/schema/jdbc http://www.springframework.org/schema/jdbc/spring-jdbc.xsd
            http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd">
 
-    <context:component-scan base-package="com.defermentsystem.repository,com.defermentsystem.service"/>
+    <context:component-scan base-package="com.postponementsystem.repository,com.postponementsystem.service"/>
     <tx:annotation-driven transaction-manager="transactionManager" proxy-target-class="true"/>
 
     <jdbc:embedded-database id="dataSource" type="HSQL">

@@ -1,8 +1,8 @@
 -- Lecturer assignments, programme application grouping, application tracking, history and archiving.
 -- Back up the database first. The script is guarded with information_schema checks, so it is safe to
 -- re-run and safe on a database already created from the updated DatabaseSetup.sql. It requires
--- add-deferral-decision-details.sql to have been applied. It is never run automatically.
--- Test it on the isolated test database (Create-Deferment-TestDatabase.ps1) before the live one.
+-- add-postponement-decision-details.sql to have been applied. It is never run automatically.
+-- Test it on the isolated test database (Create-Postponement-TestDatabase.ps1) before the live one.
 USE `spring_project`;
 
 DROP PROCEDURE IF EXISTS `dm_add_column`;
@@ -66,7 +66,7 @@ DELIMITER ;
 CALL `dm_nullable_lecturer_fk`('modules', 'Lect_ID', 'varchar(20)');
 CALL `dm_nullable_lecturer_fk`('programme', 'Coord_ID', 'varchar(10)');
 
--- 2. One parent record per programme deferral. Its module-level records in `deferrals`
+-- 2. One parent record per programme postponement. Its module-level records in `postponements`
 --    reference it through Group_ID.
 CREATE TABLE IF NOT EXISTS `programme_application` (
   `Group_ID` int(11) NOT NULL AUTO_INCREMENT,
@@ -82,23 +82,23 @@ CREATE TABLE IF NOT EXISTS `programme_application` (
 
 -- 3. Genuine progression timestamps, the student's reason and grouping/archival fields.
 --    Existing rows keep NULL timestamps: no historical event is invented for them.
-CALL `dm_add_column`('deferrals', 'Application_Type', "varchar(10) NOT NULL DEFAULT 'MODULE'");
-CALL `dm_add_column`('deferrals', 'Group_ID', 'int(11) DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'CRN', 'int(10) DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Reason', 'varchar(1000) DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Submitted_At', 'datetime DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Document_Received_At', 'datetime DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Decision_At', 'datetime DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Withdrawn_At', 'datetime DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Archived_At', 'datetime DEFAULT NULL');
-CALL `dm_add_column`('deferrals', 'Archived_By', 'varchar(45) DEFAULT NULL');
-CALL `dm_add_index`('deferrals', 'deferrals_group', '`Group_ID`');
+CALL `dm_add_column`('postponements', 'Application_Type', "varchar(10) NOT NULL DEFAULT 'MODULE'");
+CALL `dm_add_column`('postponements', 'Group_ID', 'int(11) DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'CRN', 'int(10) DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Reason', 'varchar(1000) DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Submitted_At', 'datetime DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Document_Received_At', 'datetime DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Decision_At', 'datetime DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Withdrawn_At', 'datetime DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Archived_At', 'datetime DEFAULT NULL');
+CALL `dm_add_column`('postponements', 'Archived_By', 'varchar(45) DEFAULT NULL');
+CALL `dm_add_index`('postponements', 'postponements_group', '`Group_ID`');
 
 -- 4. Append-only history of submissions, decisions, reassignments, corrections and archival.
---    Def_ID is deliberately not a foreign key so history survives any later record removal.
-CREATE TABLE IF NOT EXISTS `deferral_history` (
+--    Pos_ID is deliberately not a foreign key so history survives any later record removal.
+CREATE TABLE IF NOT EXISTS `postponement_history` (
   `History_ID` int(11) NOT NULL AUTO_INCREMENT,
-  `Def_ID` int(11) NOT NULL,
+  `Pos_ID` int(11) NOT NULL,
   `Event_Type` varchar(30) NOT NULL,
   `Actor` varchar(45) DEFAULT NULL,
   `Previous_Value` varchar(200) DEFAULT NULL,
@@ -106,10 +106,10 @@ CREATE TABLE IF NOT EXISTS `deferral_history` (
   `Reason` varchar(1000) DEFAULT NULL,
   `Created_At` datetime NOT NULL,
   PRIMARY KEY (`History_ID`),
-  KEY `deferral_history_def` (`Def_ID`)
+  KEY `postponement_history_def` (`Pos_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
--- 5. Archiving: records that deferrals refer to are hidden instead of deleted, so history is preserved.
+-- 5. Archiving: records that postponements refer to are hidden instead of deleted, so history is preserved.
 CALL `dm_add_column`('student', 'Archived_At', 'datetime DEFAULT NULL');
 CALL `dm_add_column`('lecturer', 'Archived_At', 'datetime DEFAULT NULL');
 CALL `dm_add_column`('modules', 'Archived_At', 'datetime DEFAULT NULL');
