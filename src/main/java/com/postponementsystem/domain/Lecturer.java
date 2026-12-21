@@ -1,9 +1,19 @@
 package com.postponementsystem.domain;
 
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 
+@Entity
+@Table(name = "lecturer")
+@AttributeOverride(name = "email", column = @Column(name = "Lecturer_Email"))
 public class Lecturer extends Person {
 
+	@Id
+	@Column(name = "Lect_ID")
 	@Size(min=2, max=4, message="Lecturer id must be not less than two and not more than four characters")
 	private String lectId;
 

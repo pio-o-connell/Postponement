@@ -30,9 +30,45 @@
 		<constructor-arg value="${jdbc.password:}"/>
 	</bean>
 	
-	<bean id="transactionManager" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
-		<property name="dataSource" ref="dataSource"></property>		
+	<bean id="transactionManager" class="org.springframework.orm.jpa.JpaTransactionManager">
+		<property name="entityManagerFactory" ref="entityManagerFactory"></property>
 	</bean>
+
+	<!-- JPA / Hibernate: entities are the annotated classes of the domain package -->
+	<bean id="jpaVendorAdapter" class="org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter">
+		<property name="generateDdl" value="false"/>
+		<property name="showSql" value="${hibernate.show_sql:false}"/>
+	</bean>
+
+	<!--
+		The existing schema is never generated or altered by Hibernate. The dialect is derived from the JDBC URL
+		(MySQL locally, PostgreSQL when deployed), so the application context starts without needing a database
+		connection.
+	-->
+	<bean id="entityManagerFactory" class="org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean">
+		<property name="dataSource" ref="dataSource"/>
+		<property name="packagesToScan" value="com.postponementsystem.domain"/>
+		<property name="jpaVendorAdapter" ref="jpaVendorAdapter"/>
+		<property name="jpaPropertyMap">
+			<map>
+				<entry key="hibernate.dialect"
+					value="#{T(com.postponementsystem.repository.DatabaseDialects).forUrl(dataSource.url)}"/>
+				<entry key="hibernate.boot.allow_jdbc_metadata_access" value="false"/>
+				<entry key="hibernate.hbm2ddl.auto" value="none"/>
+				<entry key="jakarta.persistence.validation.mode" value="none"/>
+			</map>
+		</property>
+	</bean>
+
+	<!--
+		Translates JPA/Hibernate exceptions thrown by the @Repository classes into Spring DataAccessExceptions
+		(deliberate IllegalArgumentExceptions for invalid requests pass through unchanged)
+	-->
+	<bean id="persistenceExceptionTranslationPostProcessor"
+		class="com.postponementsystem.persistence.RepositoryExceptionTranslationPostProcessor">
+		<property name="proxyTargetClass" value="true"/>
+	</bean>
+
 	
 	
 	<bean id="txTemplate" class="org.springframework.transaction.support.TransactionTemplate">

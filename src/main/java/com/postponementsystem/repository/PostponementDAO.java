@@ -3,20 +3,12 @@ package com.postponementsystem.repository;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.sql.DataSource;
-
 import org.springframework.stereotype.Repository;
 
 import com.postponementsystem.domain.Postponement;
 
 @Repository
 public interface PostponementDAO {
-	
-	/**
-	 * This is the method to be used to initialize database resources ie.
-	 * connection.
-	 */
-	public void setDataSource(DataSource ds);
 	
 	/**
 	 * This is the method to be used to create a Postponement entry and return the

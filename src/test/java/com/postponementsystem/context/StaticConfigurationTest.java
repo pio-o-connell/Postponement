@@ -67,7 +67,10 @@ public class StaticConfigurationTest {
             scan(root, ROOT, set("com.postponementsystem.service", "com.postponementsystem.repository"));
             beans(root, ROOT, map(
                     "dataSource", "com.postponementsystem.repository.HerokuDataSourceFactory",
-                    "transactionManager", "org.springframework.jdbc.datasource.DataSourceTransactionManager",
+                    "transactionManager", "org.springframework.orm.jpa.JpaTransactionManager",
+                    "entityManagerFactory", "org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean",
+                    "jpaVendorAdapter", "org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter",
+                    "persistenceExceptionTranslationPostProcessor", "com.postponementsystem.persistence.RepositoryExceptionTranslationPostProcessor",
                     "txTemplate", "org.springframework.transaction.support.TransactionTemplate",
                     "mailSender", "org.springframework.mail.javamail.JavaMailSenderImpl",
                     "mail", "com.postponementsystem.domain.Mail"));
@@ -92,6 +95,7 @@ public class StaticConfigurationTest {
             scan(security, SECURITY, Collections.<String>emptySet());
             beans(security, SECURITY, map(
                     "roleBasedAuthenticationSuccessHandler", "com.postponementsystem.security.RoleBasedAuthenticationSuccessHandler",
+                    "restAuthenticationEntryPoint", "org.springframework.security.web.authentication.HttpStatusEntryPoint",
                     "bcryptPasswordEncoder", "org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder",
                     "jdbcUserDetailsService", "org.springframework.security.core.userdetails.jdbc.JdbcDaoImpl",
                     "jspSecurityExpressionHandler", "com.postponementsystem.security.JspSecurityExpressionHandler",
@@ -101,7 +105,10 @@ public class StaticConfigurationTest {
             scan(repository, REPOSITORY, set("com.postponementsystem.repository"));
             beans(repository, REPOSITORY, map(
                     "dataSource", "org.springframework.jdbc.datasource.DriverManagerDataSource",
-                    "transactionManager", "org.springframework.jdbc.datasource.DataSourceTransactionManager",
+                    "transactionManager", "org.springframework.orm.jpa.JpaTransactionManager",
+                    "entityManagerFactory", "org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean",
+                    "jpaVendorAdapter", "org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter",
+                    "persistenceExceptionTranslationPostProcessor", "com.postponementsystem.persistence.RepositoryExceptionTranslationPostProcessor",
                     "txTemplate", "org.springframework.transaction.support.TransactionTemplate"));
             transactionConfiguration(repository, REPOSITORY);
         }

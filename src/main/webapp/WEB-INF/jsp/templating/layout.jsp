@@ -4,11 +4,14 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="_csrf" content="<c:out value='${_csrf.token}'/>">
+	<meta name="_csrf_header" content="<c:out value='${_csrf.headerName}'/>">
 	<title><c:out value="${layoutTitle}" /> | Postponement</title>
 	<link rel="icon" type="image/jpeg" href="<c:url value="/resources/images/favicon-2.jpg" />">
 	<link href="<c:url value="/resources/css/Group2.css" />" rel="stylesheet">
-	<script src="<c:url value="/resources/js/admin.js" />" postpone></script></head>
-<body>
+	<script src="<c:url value="/resources/js/admin.js" />" postpone></script>
+	<script src="<c:url value="/resources/js/postponement-api.js" />" defer></script></head>
+<body data-context-path="<c:out value='${pageContext.request.contextPath}'/>">
 	<div class="site-shell">
 		<jsp:include page="/WEB-INF/jsp/templating/header.jsp" />
 

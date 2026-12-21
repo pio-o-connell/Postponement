@@ -2,20 +2,12 @@ package com.postponementsystem.repository;
 
 import java.util.List;
 
-import javax.sql.DataSource;
-
 import org.springframework.stereotype.Repository;
 
 import com.postponementsystem.domain.Module;
 
 @Repository
 public interface ModuleDAO {
-
-	/**
-	 * This is the method to be used to initialize database resources ie.
-	 * connection.
-	 */
-	public void setDataSource(DataSource ds);
 
 	/**
 	 * This is the method to be used to create a record in the Module table.

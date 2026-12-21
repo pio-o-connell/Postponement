@@ -3,13 +3,37 @@ package com.postponementsystem.domain;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A login account and its authorities (roles). The password hash is never exposed. */
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+
+/**
+ * A login account and its authorities (roles). The password hash is write-only: it is mapped to the
+ * database but has no getter, so it is never exposed to views or JSON. Roles live in the user_roles
+ * table (see {@link UserRole}) and are loaded by the repository.
+ */
+@Entity
+@Table(name = "users")
 public class UserAccount {
 
+	@Id
+	@Column(name = "USER_ID")
 	private int userId;
+	@Column(name = "USERNAME", nullable = false)
 	private String username;
+	@Column(name = "PASSWORD", nullable = false)
+	@SuppressWarnings("unused")
+	private String passwordHash;
+	@Column(name = "ENABLED", nullable = false)
 	private boolean enabled;
+	@Transient
 	private List<String> roles = new ArrayList<String>();
+
+	public void setPasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
 
 	public int getUserId() {
 		return userId;

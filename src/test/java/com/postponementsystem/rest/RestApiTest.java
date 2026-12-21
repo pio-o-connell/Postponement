@@ -1,0 +1,378 @@
+package com.postponementsystem.rest;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import javax.sql.DataSource;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestExecutionListeners;
+import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import com.github.springtestdbunit.DbUnitTestExecutionListener;
+import com.github.springtestdbunit.annotation.DatabaseOperation;
+import com.github.springtestdbunit.annotation.DatabaseSetup;
+import com.jayway.jsonpath.JsonPath;
+
+/**
+ * Exercises the REST API through the real Spring MVC stack and the real Spring Security chain
+ * (spring-security.xml), the services, the JPA repositories and an in-memory database.
+ */
+@RunWith(SpringJUnit4ClassRunner.class)
+@WebAppConfiguration
+@ContextConfiguration({ "classpath:test-repository-context.xml", "classpath:test-rest-context.xml",
+		"file:src/main/webapp/WEB-INF/spring-security.xml" })
+@TestExecutionListeners({ DependencyInjectionTestExecutionListener.class, DbUnitTestExecutionListener.class })
+@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+public class RestApiTest {
+
+	private static final MediaType JSON = MediaType.APPLICATION_JSON;
+
+	@Autowired
+	private WebApplicationContext context;
+	@Autowired
+	private DataSource dataSource;
+
+	private MockMvc mvc;
+
+	@Before
+	public void setUp() {
+		mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("delete from postponement_history");
+		jdbc.update("delete from programme_application");
+		SecurityContextHolder.clearContext();
+	}
+
+	private static RequestPostProcessor admin() {
+		return user("ADMIN").roles("ADMIN");
+	}
+
+	private static RequestPostProcessor student(String id) {
+		return user(id).roles("USER");
+	}
+
+	private static RequestPostProcessor lecturer(String id) {
+		return user(id).roles("LECTURER");
+	}
+
+	/** Creates a module postponement for Bill (R0004444, module CRN 24248 taught by L001) as administrator. */
+	private int createBillsPostponement() throws Exception {
+		String body = mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"type\":\"MODULE\",\"studentId\":\"R0004444\",\"crn\":24248,\"reason\":\"Illness\"}"))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", startsWith("/api/postponements/")))
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.read(body, "$.ids[0]");
+	}
+
+	// ----- Authentication and authorisation -----
+
+	@Test
+	public void unauthenticatedRequestsGetA401NotARedirect() throws Exception {
+		mvc.perform(get("/api/postponements/mine")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/students")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	public void eachRoleOnlyReachesItsOwnEndpoints() throws Exception {
+		mvc.perform(get("/api/postponements").with(student("R0004444"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/postponements").with(lecturer("L001"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/postponements").with(admin())).andExpect(status().isOk());
+
+		mvc.perform(get("/api/postponements/mine").with(lecturer("L001"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/postponements/pending").with(student("R0004444"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/students").with(lecturer("L001"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/modules").with(student("R0004444"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/unknown").with(admin())).andExpect(status().isForbidden());
+	}
+
+	@Test
+	public void changesWithoutACsrfTokenAreRefused() throws Exception {
+		mvc.perform(post("/api/postponements").with(admin()).contentType(JSON)
+				.content("{\"type\":\"MODULE\",\"studentId\":\"R0004444\",\"crn\":24248,\"reason\":\"Illness\"}"))
+				.andExpect(status().isForbidden());
+	}
+
+	// ----- Postponement workflow -----
+
+	@Test
+	public void studentSeesTheirApplicationAndOtherStudentsDoNot() throws Exception {
+		int id = createBillsPostponement();
+
+		mvc.perform(get("/api/postponements/mine").with(student("R0004444")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].id", is(id)))
+				.andExpect(jsonPath("$[0].status", is("PENDING")))
+				.andExpect(jsonPath("$[0].studentName", is("Bill O'donoghue")))
+				.andExpect(jsonPath("$[0].moduleName", is("Cloud Application Frameworks")))
+				.andExpect(jsonPath("$[0].lecturerId", is("L001")))
+				.andExpect(jsonPath("$[0].lecturerName", is("Mary Griffin")))
+				.andExpect(jsonPath("$[0].submittedAt").exists());
+
+		mvc.perform(get("/api/postponements/mine").with(student("R0020934")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$", empty()));
+		mvc.perform(get("/api/postponements/" + id).with(student("R0004444"))).andExpect(status().isOk());
+		mvc.perform(get("/api/postponements/" + id).with(student("R0020934"))).andExpect(status().isForbidden());
+		mvc.perform(get("/api/postponements/" + id + "/history").with(student("R0004444")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$[0].eventType", is("CREATED_BY_ADMIN")));
+	}
+
+	@Test
+	public void assignedLecturerListsAndDecidesPendingApplications() throws Exception {
+		int id = createBillsPostponement();
+
+		mvc.perform(get("/api/postponements/pending").with(lecturer("L001")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+		mvc.perform(get("/api/postponements/pending").with(lecturer("L002")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$", empty()));
+
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"APPROVED\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status", is("APPROVED")))
+				.andExpect(jsonPath("$.decisionLecturerId", is("L001")))
+				.andExpect(jsonPath("$.decisionAt").exists());
+
+		mvc.perform(get("/api/postponements/pending").with(lecturer("L001")))
+				.andExpect(jsonPath("$", empty()));
+		mvc.perform(get("/api/postponements/processed").with(lecturer("L001")))
+				.andExpect(jsonPath("$", hasSize(1)));
+
+		// A decided application cannot be decided again.
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"REJECTED\",\"rejectionReason\":\"Too late\"}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status", is(409)))
+				.andExpect(jsonPath("$.message", containsString("no longer pending")));
+	}
+
+	@Test
+	public void rejectionNeedsAReasonAndOnlyTheAssignedLecturerMayDecide() throws Exception {
+		int id = createBillsPostponement();
+
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"REJECTED\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status", is(400)))
+				.andExpect(jsonPath("$.fieldErrors[0].message", containsString("reason is required")));
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"MAYBE\"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L002")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"APPROVED\"}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.message", containsString("not authorised")));
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(student("R0004444")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"APPROVED\"}"))
+				.andExpect(status().isForbidden());
+
+		mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+				.contentType(JSON).content("{\"decision\":\"REJECTED\",\"rejectionReason\":\"No evidence\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status", is("REJECTED")))
+				.andExpect(jsonPath("$.rejectionReason", is("No evidence")));
+	}
+
+	@Test
+	public void studentWithdrawsAndAdministratorArchivesAndRestores() throws Exception {
+		int id = createBillsPostponement();
+
+		mvc.perform(post("/api/postponements/" + id + "/withdrawal").with(student("R0020934")).with(csrf()))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/api/postponements/" + id + "/withdrawal").with(student("R0004444")).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status", is("WITHDRAWN")));
+		mvc.perform(post("/api/postponements/" + id + "/withdrawal").with(student("R0004444")).with(csrf()))
+				.andExpect(status().isConflict());
+
+		mvc.perform(delete("/api/postponements/" + id).param("reason", "Entered in error").with(admin()).with(csrf()))
+				.andExpect(status().isNoContent());
+		mvc.perform(get("/api/postponements").with(admin())).andExpect(jsonPath("$", empty()));
+		mvc.perform(get("/api/postponements").param("archived", "true").with(admin()))
+				.andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].archived", is(true)));
+
+		mvc.perform(post("/api/postponements/" + id + "/restore").with(admin()).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.archived", is(false)));
+		mvc.perform(get("/api/postponements/" + id + "/history").with(admin()))
+				.andExpect(jsonPath("$[*].eventType",
+						hasItems("CREATED_BY_ADMIN", "WITHDRAWN", "ARCHIVED", "RESTORED")));
+	}
+
+	@Test
+	public void administratorCorrectsAndReassignsAnApplication() throws Exception {
+		int id = createBillsPostponement();
+
+		mvc.perform(put("/api/postponements/" + id + "/lecturer").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"lecturerId\":\"L003\",\"reason\":\"L001 is on leave\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.lecturerId", is("L003")));
+		mvc.perform(put("/api/postponements/" + id + "/lecturer").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"lecturerId\":\"NOPE\",\"reason\":\"x\"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(put("/api/postponements/" + id).with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"status\":\"APPROVED\",\"correctionReason\":\"Confirmed by phone\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.status", is("APPROVED")));
+		mvc.perform(put("/api/postponements/" + id).with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"status\":\"REJECTED\"}"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	public void administrativeCreationValidatesTheRequestAndTheRegistration() throws Exception {
+		mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"type\":\"MODULE\",\"studentId\":\"R0004444\",\"reason\":\"\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors", hasSize(2)));
+		// The student is not registered for this module.
+		mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"type\":\"MODULE\",\"studentId\":\"R0004444\",\"crn\":23317,\"reason\":\"Illness\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message", containsString("not registered")));
+		mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON).content("{not json"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	public void programmeApplicationGroupsTheModuleRecords() throws Exception {
+		String body = mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"type\":\"PROGRAMME\",\"studentId\":\"R0020934\",\"reason\":\"Moving abroad\"}"))
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		int firstId = JsonPath.read(body, "$.ids[0]");
+
+		String mine = mvc.perform(get("/api/programme-applications/mine").with(student("R0020934")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].programmeId", is("KCLDC_Y4")))
+				.andExpect(jsonPath("$[0].coordinatorId", is("L002")))
+				.andExpect(jsonPath("$[0].overallStatus", is("Pending")))
+				.andExpect(jsonPath("$[0].modules", hasSize(2)))
+				.andReturn().getResponse().getContentAsString();
+		int groupId = JsonPath.read(mine, "$[0].groupId");
+
+		mvc.perform(get("/api/programme-applications/coordinated").with(lecturer("L002")))
+				.andExpect(jsonPath("$", hasSize(1)));
+		mvc.perform(get("/api/programme-applications/coordinated").with(lecturer("L001")))
+				.andExpect(jsonPath("$", empty()));
+		mvc.perform(get("/api/programme-applications/" + groupId).with(student("R0004444")))
+				.andExpect(status().isForbidden());
+
+		// Module records of a programme application are withdrawn through the application.
+		mvc.perform(post("/api/postponements/" + firstId + "/withdrawal").with(student("R0020934")).with(csrf()))
+				.andExpect(status().isConflict());
+		mvc.perform(post("/api/programme-applications/" + groupId + "/withdrawal").with(student("R0020934"))
+				.with(csrf())).andExpect(status().isOk()).andExpect(jsonPath("$.overallStatus", is("Withdrawn")));
+
+		mvc.perform(put("/api/programme-applications/" + groupId + "/coordinator").with(admin()).with(csrf())
+				.contentType(JSON).content("{\"lecturerId\":\"L003\",\"reason\":\"Cover\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.coordinatorId", is("L003")));
+	}
+
+	// ----- Reference data -----
+
+	@Test
+	public void studentsCanBeCreatedReadUpdatedAndDeleted() throws Exception {
+		mvc.perform(get("/api/students").with(admin()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].studentId", is("R0004444")));
+		mvc.perform(get("/api/students/R9999999").with(admin())).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status", is(404)));
+
+		String body = "{\"studentId\":\"R0030001\",\"firstName\":\"Anna\",\"lastName\":\"Kelly\","
+				+ "\"email\":\"annakelly@myCIT.ie\"}";
+		mvc.perform(post("/api/students").with(admin()).with(csrf()).contentType(JSON).content(body))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", is("/api/students/R0030001")))
+				.andExpect(jsonPath("$.lastName", is("Kelly")));
+		mvc.perform(post("/api/students").with(admin()).with(csrf()).contentType(JSON).content(body))
+				.andExpect(status().isConflict());
+		mvc.perform(post("/api/students").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"studentId\":\"X\",\"firstName\":\"\",\"lastName\":\"Kelly\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors", hasSize(3)));
+
+		mvc.perform(put("/api/students/R0030001").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"studentId\":\"R0030001\",\"firstName\":\"Anna\",\"lastName\":\"Walsh\","
+						+ "\"email\":\"annawalsh@myCIT.ie\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.lastName", is("Walsh")));
+		mvc.perform(delete("/api/students/R0030001").with(admin()).with(csrf())).andExpect(status().isNoContent());
+		mvc.perform(get("/api/students/R0030001").with(admin())).andExpect(status().isNotFound());
+	}
+
+	@Test
+	public void deletingAReferencedStudentArchivesItInstead() throws Exception {
+		createBillsPostponement();
+
+		mvc.perform(delete("/api/students/R0004444").with(admin()).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.archived", is(true)));
+		mvc.perform(get("/api/students").with(admin())).andExpect(jsonPath("$", hasSize(1)));
+		mvc.perform(get("/api/students").param("archived", "true").with(admin()))
+				.andExpect(jsonPath("$[0].studentId", is("R0004444"))).andExpect(jsonPath("$[0].archived", is(true)));
+		mvc.perform(post("/api/students/R0004444/restore").with(admin()).with(csrf()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.archived", is(false)));
+	}
+
+	@Test
+	public void lecturersAndModulesAreManagedByAdministrators() throws Exception {
+		mvc.perform(get("/api/lecturers").with(admin())).andExpect(jsonPath("$", hasSize(3)));
+		mvc.perform(post("/api/lecturers").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"lecturerId\":\"L004\",\"firstName\":\"Sean\",\"lastName\":\"Byrne\","
+						+ "\"email\":\"seanbyrne@myCIT.ie\"}"))
+				.andExpect(status().isCreated());
+		mvc.perform(delete("/api/lecturers/L003").with(admin()).with(csrf())).andExpect(status().isNoContent());
+
+		mvc.perform(post("/api/modules").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"moduleId\":\"COMP9000\",\"crn\":99001,\"name\":\"Distributed Systems\","
+						+ "\"lecturerId\":\"L004\",\"semesterId\":\"KCLDC_Y4_S2\"}"))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.lecturerId", is("L004")));
+		mvc.perform(put("/api/modules/99001").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"moduleId\":\"COMP9000\",\"crn\":99001,\"name\":\"Distributed Computing\","
+						+ "\"lecturerId\":\"\",\"semesterId\":\"KCLDC_Y4_S2\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.name", is("Distributed Computing")))
+				.andExpect(jsonPath("$.lecturerId").doesNotExist());
+		mvc.perform(delete("/api/modules/99001").with(admin()).with(csrf())).andExpect(status().isNoContent());
+		mvc.perform(get("/api/modules/99001").with(admin())).andExpect(status().isNotFound());
+	}
+
+	@Test
+	public void programmesAreCreatedWithTheirYearRecords() throws Exception {
+		mvc.perform(post("/api/programmes").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"programmeId\":\"BSCMX\",\"numYears\":2,\"coordinatorId\":\"L003\",\"startMonth\":\"Jan\"}"))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[1].programmeId", is("BSCMX_Y2")));
+		mvc.perform(post("/api/programmes").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"programmeId\":\"BSCM\",\"numYears\":9,\"coordinatorId\":\"L\"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(put("/api/programmes/BSCMX_Y1").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"numYears\":2,\"progYear\":1,\"coordinatorId\":\"L001\"}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.coordinatorId", is("L001")));
+		mvc.perform(delete("/api/programmes/BSCMX").with(admin()).with(csrf())).andExpect(status().isNoContent());
+		mvc.perform(get("/api/programmes/BSCMX_Y1").with(admin())).andExpect(status().isNotFound());
+	}
+}

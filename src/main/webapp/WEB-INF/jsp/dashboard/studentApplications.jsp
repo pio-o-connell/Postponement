@@ -7,8 +7,10 @@
 
 <div class="toolbar">
 	<h2>My postponement applications</h2>
+	<button type="button" id="refreshApplications" class="button button-secondary js-only" hidden>Refresh status</button>
 	<a class="button" href="${ctx}/student/submit">Submit a postponement</a>
 </div>
+<div id="apiNotice" class="notice" role="status" aria-live="polite" hidden></div>
 
 <h3>Programme applications</h3>
 <c:choose>
@@ -18,7 +20,7 @@
 				<thead><tr><th>Type</th><th>Programme</th><th>Modules</th><th>Submitted</th><th>Status</th><th>Document</th><th>Actions</th></tr></thead>
 				<tbody>
 					<c:forEach var="application" items="${programmeApplications}">
-						<tr>
+						<tr data-group-id="${application.groupId}">
 							<td>Programme</td>
 							<td><c:out value="${application.programmeId}"/></td>
 							<td><c:out value="${fn:length(application.modules)}"/>:
@@ -29,7 +31,7 @@
 							<td><c:choose>
 								<c:when test="${not empty application.submittedAt}"><fmt:formatDate value="${application.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
-							<td><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
+							<td data-status-cell><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
 							<td><c:if test="${application.documentPosId > 0}"><a href="${ctx}/admin/postponement/downloadForm/id/${application.documentPosId}" target="_blank">Document</a></c:if></td>
 							<td><div class="action-pills">
 								<a class="pill pill-view" href="${ctx}/student/applications/group/${application.groupId}">View details</a>
@@ -56,15 +58,15 @@
 				<thead><tr><th>Type</th><th>Programme</th><th>Module</th><th>Submitted</th><th>Status</th><th>Lecturer's decision</th><th>Document</th><th>Actions</th></tr></thead>
 				<tbody>
 					<c:forEach var="postponement" items="${moduleApplications}">
-						<tr>
+						<tr data-module-id="${postponement.posId}">
 							<td>Module</td>
 							<td><c:out value="${postponement.programmeId}"/></td>
 							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></td>
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
-							<td><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
-							<td><c:choose>
+							<td data-status-cell><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
+							<td data-decision-cell><c:choose>
 								<c:when test="${postponement.approved}">Approved</c:when>
 								<c:when test="${postponement.rejected}">Rejected<c:if test="${not empty postponement.rejectionReason}">: <c:out value="${postponement.rejectionReason}"/></c:if></c:when>
 								<c:otherwise><span class="muted">&ndash;</span></c:otherwise></c:choose></td>

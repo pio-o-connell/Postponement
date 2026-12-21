@@ -8,6 +8,48 @@
     http://www.springframework.org/schema/security/spring-security.xsd">
 
 
+	<!--
+		REST API (JSON). It shares the form-login session of the JSP application: a browser that has signed in can
+		call it (the JavaScript sends the CSRF token in the X-CSRF-TOKEN header). Unauthenticated calls receive a
+		401 status instead of a redirect to the login page, and authorisation mirrors the JSP areas:
+		students /mine, lecturers decide, administrators manage. The services enforce the per-record rules again.
+	-->
+	<security:http pattern="/api/**" use-expressions="true" create-session="never"
+		entry-point-ref="restAuthenticationEntryPoint">
+		<security:intercept-url pattern="/api/students/**" access="hasRole('ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/lecturers/**" access="hasRole('ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/modules/**" access="hasRole('ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/programmes/**" access="hasRole('ROLE_ADMIN')" />
+
+		<security:intercept-url pattern="/api/postponements/mine" method="GET" access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/api/postponements/pending" method="GET"
+			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/postponements/processed" method="GET"
+			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/postponements/*/decision" method="PUT"
+			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/postponements/*/withdrawal" method="POST"
+			access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/api/postponements/*" method="GET"
+			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/postponements/*/history" method="GET"
+			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/postponements/**" access="hasRole('ROLE_ADMIN')" />
+
+		<security:intercept-url pattern="/api/programme-applications/mine" method="GET"
+			access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/api/programme-applications/coordinated" method="GET"
+			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/programme-applications/*/withdrawal" method="POST"
+			access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/api/programme-applications/*" method="GET"
+			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/programme-applications/**" access="hasRole('ROLE_ADMIN')" />
+
+		<security:intercept-url pattern="/api/**" access="denyAll" />
+		<security:csrf />
+	</security:http>
+
 	<security:http pattern="/admin/postponement/modify/**" auto-config="true" use-expressions="true">
 		<security:intercept-url pattern="/admin/postponement/modify/**"
 			access="hasAnyRole('ROLE_LECTURER','ROLE_ADMIN')" />
@@ -61,6 +103,10 @@
 		class="com.postponementsystem.security.JspSecurityExpressionHandler" />
 	<beans:bean id="roleBasedAuthenticationSuccessHandler"
 		class="com.postponementsystem.security.RoleBasedAuthenticationSuccessHandler" />
+	<beans:bean id="restAuthenticationEntryPoint"
+		class="org.springframework.security.web.authentication.HttpStatusEntryPoint">
+		<beans:constructor-arg value="UNAUTHORIZED" />
+	</beans:bean>
 	<beans:bean id="bcryptPasswordEncoder"
 		class="org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder" />
 	<beans:bean id="jdbcUserDetailsService"

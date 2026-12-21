@@ -13,6 +13,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import jakarta.persistence.EntityManager;
+
 import org.junit.Test;
 import org.springframework.aop.TargetSource;
 import org.springframework.aop.Advisor;
@@ -23,11 +25,11 @@ import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.io.FileSystemResourceLoader;
-import org.springframework.jdbc.core.support.JdbcDaoSupport;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.orm.jpa.EntityManagerFactoryInfo;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -47,6 +49,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class WebApplicationContextDiagnosticTest {
 
@@ -58,7 +61,12 @@ public class WebApplicationContextDiagnosticTest {
 			"assignmentController", "postponementAdminController", "postponementController", "homeController",
 			"lecturerController", "loginController", "moduleController", "programmeController",
 			"roleDashboardController", "studentController", "studentPortalController",
-			"userAccountController" };
+			"userAccountController", "postponementRestController", "programmeApplicationRestController",
+			"studentRestController", "lecturerRestController", "moduleRestController",
+			"programmeRestController" };
+
+	/** A @RestControllerAdvice: registered with the controllers but it handles no requests itself. */
+	private static final String[] ADVICE_BEANS = { "restExceptionHandler" };
 
 	private static final String[] SERVICE_BEANS = {
 			"assignmentServiceImpl", "postponementServiceImpl", "googleDriveDocumentStorage",
@@ -67,13 +75,13 @@ public class WebApplicationContextDiagnosticTest {
 			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl" };
 
 	private static final String[] REPOSITORY_BEANS = {
-			"assignmentJdbcDaoSupport", "postponementJdbcDaoSupport", "lecturerJdbcDaoSupport",
-			"moduleJdbcDaoSupport", "programmeJdbcDaoSupport",
-			"registrationJdbcDaoSupport", "semesterJdbcDaoSupport",
-			"studentJdbcDaoSupport", "userAccountJdbcDaoSupport" };
+			"assignmentJpaRepository", "postponementJpaRepository", "lecturerJpaRepository",
+			"moduleJpaRepository", "programmeJpaRepository",
+			"registrationJpaRepository", "semesterJpaRepository",
+			"studentJpaRepository", "userAccountJpaRepository" };
 
 	private static final String[] ROOT_INFRASTRUCTURE_BEANS = {
-			"dataSource", "transactionManager", "txTemplate", "mailSender", "mail" };
+			"dataSource", "entityManagerFactory", "transactionManager", "txTemplate", "mailSender", "mail" };
 
 	private static final String[] CHILD_MVC_INFRASTRUCTURE_BEANS = {
 			"validator", "viewResolver", "multipartResolver" };
@@ -236,13 +244,15 @@ public class WebApplicationContextDiagnosticTest {
 		Set<String> childRepositories = localPackageBeans(child, "com.postponementsystem.repository.");
 		reportCategory("Root services", rootServices, new TreeSet<String>(Arrays.asList(SERVICE_BEANS)));
 		reportCategory("Root repositories", rootRepositories, new TreeSet<String>(Arrays.asList(REPOSITORY_BEANS)));
-		reportCategory("Child controllers", childControllers, new TreeSet<String>(Arrays.asList(CONTROLLER_BEANS)));
+		Set<String> expectedChildControllers = new TreeSet<String>(Arrays.asList(CONTROLLER_BEANS));
+		expectedChildControllers.addAll(Arrays.asList(ADVICE_BEANS));
+		reportCategory("Child controllers", childControllers, expectedChildControllers);
 		reportCategory("Controllers in Root", rootControllers, Collections.<String>emptySet());
 		reportCategory("Services in Child", childServices, Collections.<String>emptySet());
 		reportCategory("Repositories in Child", childRepositories, Collections.<String>emptySet());
 		assertEquals("Root service registrations", new TreeSet<String>(Arrays.asList(SERVICE_BEANS)), rootServices);
 		assertEquals("Root repository registrations", new TreeSet<String>(Arrays.asList(REPOSITORY_BEANS)), rootRepositories);
-		assertEquals("Child controller registrations", new TreeSet<String>(Arrays.asList(CONTROLLER_BEANS)), childControllers);
+		assertEquals("Child controller registrations", expectedChildControllers, childControllers);
 		assertTrue("Controllers must not be local to Root: " + rootControllers, rootControllers.isEmpty());
 		assertTrue("Services must not be local to Child: " + childServices, childServices.isEmpty());
 		assertTrue("Repositories must not be local to Child: " + childRepositories, childRepositories.isEmpty());
@@ -481,10 +491,13 @@ public class WebApplicationContextDiagnosticTest {
 
 			Object repository = getBean(context, beanName, contextName);
 			Object target = unwrapProxy(repository, contextName, beanName);
-			assertTrue(contextName + "." + beanName + " must extend JdbcDaoSupport",
-					target instanceof JdbcDaoSupport);
+			assertTrue(contextName + "." + beanName + " must be a JPA repository",
+					target.getClass().getSimpleName().endsWith("JpaRepository"));
+			assertTrue(contextName + "." + beanName + " must use a shared EntityManager",
+					ReflectionTestUtils.getField(target, "em") instanceof EntityManager);
 			assertSame(contextName + "." + beanName + " must use the Root dataSource",
-					context.getBean("dataSource"), ((JdbcDaoSupport) target).getDataSource());
+					context.getBean("dataSource"),
+					((EntityManagerFactoryInfo) context.getBean("entityManagerFactory")).getDataSource());
 			AnnotationTransactionAttributeSource annotations = new AnnotationTransactionAttributeSource();
 			boolean transactional = false;
 			for (Method method : AopUtils.getTargetClass(repository).getMethods()) {
@@ -512,10 +525,7 @@ public class WebApplicationContextDiagnosticTest {
 				}
 			}
 			if (!transactional) {
-				assertEquals(beanName + " must have transaction advice for its transactional methods",
-						"semesterJdbcDaoSupport", beanName);
-				System.out.printf("WARNING: %s has no @Transactional methods; no transaction proxy is required.%n",
-						beanName);
+				fail(beanName + " must have transaction advice for its transactional methods");
 			}
 			System.out.printf("[%s] %s | target=%s | AOP proxy=%s"
 							+ " | transactionManager local=%s | available=%s%n",

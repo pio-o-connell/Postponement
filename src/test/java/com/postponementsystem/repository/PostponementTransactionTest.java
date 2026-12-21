@@ -103,7 +103,7 @@ public class PostponementTransactionTest {
 	public void laterSubmissionFailureRollsBackEarlierInsert() {
 		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl",
 				PostponementServiceImpl.class);
-		PostponementDAO realDao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		PostponementDAO realDao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		PostponementDAO failingDao = failingDao(realDao, 1);
 		setServiceDao(service, failingDao);
 
@@ -125,7 +125,7 @@ public class PostponementTransactionTest {
 	public void statusUpdateFailureRollsBackDecision() {
 		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl",
 				PostponementServiceImpl.class);
-		PostponementDAO realDao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		PostponementDAO realDao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		int id = realDao.createPostponementGetId("R0004444", "L001", "KCMSD_Y5", "COMP8040");
 		PostponementDAO failingDao = failingStatusUpdateDao(realDao);
 		setServiceDao(service, failingDao);
@@ -150,7 +150,7 @@ public class PostponementTransactionTest {
 	public void duplicateDecisionAndWrongLecturerAreRejected() {
 		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl",
 				PostponementServiceImpl.class);
-		PostponementDAO realDao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		PostponementDAO realDao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		int id = realDao.createPostponementGetId("R0004444", "L001", "KCMSD_Y5", "COMP8040");
 
 		setAuthentication("L002", "ROLE_LECTURER");
@@ -269,7 +269,7 @@ public class PostponementTransactionTest {
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
 	public void documentFailureRollsBackProgrammeAndRemovesOnlyNewFiles() throws IOException {
 		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl", PostponementServiceImpl.class);
-		final PostponementDAO realDao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		final PostponementDAO realDao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		final Path directory = temporaryFolder.newFolder().toPath();
 		final ArrayList<Integer> generatedIds = new ArrayList<Integer>();
 		PostponementDAO dao = (PostponementDAO) Proxy.newProxyInstance(PostponementDAO.class.getClassLoader(),
@@ -333,7 +333,7 @@ public class PostponementTransactionTest {
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
 	public void assignedLecturerCanRejectAndOptionalReasonIsStored() {
 		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl", PostponementServiceImpl.class);
-		PostponementDAO dao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		PostponementDAO dao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		int id = dao.createPostponementGetId("R0020934", "L002", "KCLDC_Y4", "COMP8038");
 		try {
 			service.decidePostponement(id, "L001", "Rejected", "reason");
@@ -402,7 +402,7 @@ public class PostponementTransactionTest {
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
 	public void concurrentDecisionsCannotBothSucceed() throws Exception {
 		final PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl", PostponementServiceImpl.class);
-		PostponementDAO dao = applicationContext.getBean("postponementJdbcDaoSupport", PostponementDAO.class);
+		PostponementDAO dao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		final int id = dao.createPostponementGetId("R0004444", "L001", "KCMSD_Y5", "COMP8040");
 		final CountDownLatch start = new CountDownLatch(1);
 		ExecutorService executor = Executors.newFixedThreadPool(2);

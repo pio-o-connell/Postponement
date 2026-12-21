@@ -4,22 +4,58 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
+import jakarta.persistence.Transient;
+
 /**
  * A programme postponement: one parent record that groups the module-level postponements created for the
  * student's registered modules. Each module-level record keeps its own lecturer and decision.
  */
+@Entity
+@Table(name = "programme_application")
 public class ProgrammeApplication {
 
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	@Column(name = "Group_ID")
 	private int groupId;
+	@Column(name = "Student_ID", nullable = false)
 	private String studentId;
+	@Transient
 	private String studentName;
+	@Column(name = "Programme_ID", nullable = false)
 	private String programmeId;
+	@Column(name = "Coordinator_ID")
 	private String coordinatorId;
+	@Transient
 	private String coordinatorName;
+	@Column(name = "Reason")
 	private String reason;
+	@Temporal(TemporalType.TIMESTAMP)
+	@Column(name = "Submitted_At", nullable = false)
 	private Date submittedAt;
+	@Temporal(TemporalType.TIMESTAMP)
+	@Column(name = "Document_Received_At")
 	private Date documentReceivedAt;
+	/** The module-level postponements of this application, loaded by the repository (not a mapped collection). */
+	@Transient
 	private List<Postponement> modules = new ArrayList<Postponement>();
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "Student_ID", insertable = false, updatable = false)
+	private Student student;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "Coordinator_ID", insertable = false, updatable = false)
+	private Lecturer coordinator;
 
 	public int getGroupId() {
 		return groupId;
@@ -164,5 +200,15 @@ public class ProgrammeApplication {
 	/** The identifier under which the single uploaded document is available for the whole application. */
 	public int getDocumentPosId() {
 		return modules.isEmpty() ? 0 : modules.get(0).getPosId();
+	}
+
+	/** Read-only association to the applicant (lazy). */
+	public Student getStudent() {
+		return student;
+	}
+
+	/** Read-only association to the programme coordinator (lazy; null when unassigned). */
+	public Lecturer getCoordinator() {
+		return coordinator;
 	}
 }

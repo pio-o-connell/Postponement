@@ -1,0 +1,146 @@
+package com.postponementsystem.repository;
+
+import java.util.Date;
+import java.util.List;
+
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Registration;
+import com.postponementsystem.domain.Semester;
+
+/** JPA/Hibernate implementation of the module persistence operations (EntityManager based). */
+@Repository
+@Transactional(readOnly = true)
+public class ModuleJpaRepository extends AbstractJpaRepository implements ModuleDAO {
+
+	@Override
+	@Transactional
+	public void createModule(String moduleId, int crnNumber, String name, String lectId, String semesterId) {
+		insert(new Module(moduleId, crnNumber, name, lectId, semesterId));
+	}
+
+	@Override
+	@Transactional
+	public void deleteModule(String moduleId, int crnNumber) {
+		execute(em.createQuery("delete from ModuleOffering m where m.moduleId = :id and m.crnNumber = :crn")
+				.setParameter("id", moduleId).setParameter("crn", crnNumber));
+	}
+
+	@Override
+	@Transactional
+	public void createMultipleModules(final List<Module> modules) {
+		for (Module module : modules) {
+			em.persist(new Module(module.getModuleId(), module.getCrnNumber(), module.getName(), module.getLectId(),
+					module.getSemesterId()));
+		}
+		em.flush();
+	}
+
+	@Override
+	@Transactional(noRollbackFor = EmptyResultDataAccessException.class)
+	public Module getModule(String moduleId, int crnNumber) {
+		Module module = em.find(Module.class, new Module.Key(moduleId, crnNumber));
+		if (module == null) {
+			throw new EmptyResultDataAccessException(1);
+		}
+		return detached(module);
+	}
+
+	@Override
+	@Transactional(noRollbackFor = EmptyResultDataAccessException.class)
+	public Module getModuleByName(String name, int crnNumber) {
+		return detached(one(em.createQuery("select m from ModuleOffering m where m.name = :name and m.crnNumber = :crn",
+				Module.class).setParameter("name", name).setParameter("crn", crnNumber)));
+	}
+
+	@Override
+	public List<Module> listStudentModules(String studId) {
+		return detached(em.createQuery("select m from ModuleOffering m, Registration r "
+				+ "where r.crnNumber = m.crnNumber and r.studentId = :student and m.archivedAt is null "
+				+ "order by m.crnNumber", Module.class).setParameter("student", studId).getResultList());
+	}
+
+	@Override
+	public List<Module> listModules() {
+		return detached(em.createQuery("select m from ModuleOffering m where m.archivedAt is null "
+				+ "order by m.moduleId, m.crnNumber", Module.class).getResultList());
+	}
+
+	@Override
+	public List<Module> listArchivedModules() {
+		return detached(em.createQuery("select m from ModuleOffering m where m.archivedAt is not null "
+				+ "order by m.moduleId, m.crnNumber", Module.class).getResultList());
+	}
+
+	@Override
+	@Transactional
+	public void setModuleArchived(String moduleId, int crnNumber, boolean archived) {
+		execute(em.createQuery("update ModuleOffering m set m.archivedAt = :stamp "
+				+ "where m.moduleId = :id and m.crnNumber = :crn")
+				.setParameter("stamp", archived ? new Date() : null).setParameter("id", moduleId)
+				.setParameter("crn", crnNumber));
+	}
+
+	/** The registration takes the programme from the semester of the module being registered. */
+	@Override
+	@Transactional
+	public void registerStudentForModule(String studId, int crnNumber) {
+		Module module = one(em.createQuery("select m from ModuleOffering m where m.crnNumber = :crn", Module.class)
+				.setParameter("crn", crnNumber));
+		Semester semester = em.find(Semester.class, module.getSemesterId());
+		if (semester == null) {
+			throw new EmptyResultDataAccessException(1);
+		}
+		insert(new Registration(studId, crnNumber, semester.getProgrammeId()));
+	}
+
+	@Override
+	public int countRows() {
+		return count(em.createQuery("select count(m) from ModuleOffering m", Long.class));
+	}
+
+	@Override
+	@Transactional
+	public void updateModuleName(String id, int crn, String name) {
+		execute(em.createQuery("update ModuleOffering m set m.name = :name where m.moduleId = :id and m.crnNumber = :crn")
+				.setParameter("name", name).setParameter("id", id).setParameter("crn", crn));
+	}
+
+	@Override
+	@Transactional
+	public void updateModule(String moduleId, int crnNumber, String name, String lectId, String semesterId) {
+		execute(em.createQuery("update ModuleOffering m set m.name = :name, m.lectId = :lect, m.semesterId = :semester "
+				+ "where m.moduleId = :id and m.crnNumber = :crn").setParameter("name", name)
+				.setParameter("lect", lectId).setParameter("semester", semesterId).setParameter("id", moduleId)
+				.setParameter("crn", crnNumber));
+	}
+
+	@Override
+	@Transactional(noRollbackFor = EmptyResultDataAccessException.class)
+	public Module getModuleByCrn(int crnNumber) {
+		return detached(one(em.createQuery("select m from ModuleOffering m where m.crnNumber = :crn", Module.class)
+				.setParameter("crn", crnNumber)));
+	}
+
+	@Override
+	public List<Module> listModulesByLecturer(String lectId) {
+		return detached(em.createQuery("select m from ModuleOffering m where m.lectId = :lect order by m.crnNumber",
+				Module.class).setParameter("lect", lectId).getResultList());
+	}
+
+	@Override
+	public List<Module> listModulesById(String moduleId) {
+		return detached(em.createQuery("select m from ModuleOffering m where m.moduleId = :id order by m.crnNumber",
+				Module.class).setParameter("id", moduleId).getResultList());
+	}
+
+	@Override
+	public List<Module> listModulesByStudentId(String studId) {
+		return detached(em.createQuery("select m from ModuleOffering m where m.crnNumber in "
+				+ "(select r.crnNumber from Registration r where r.studentId = :student) "
+				+ "order by m.moduleId, m.crnNumber", Module.class).setParameter("student", studId).getResultList());
+	}
+}

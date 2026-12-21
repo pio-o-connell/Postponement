@@ -8,6 +8,14 @@ This document describes the **current Postponement application**, including the 
 
 The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
 
+## JPA/Hibernate persistence and REST API
+
+Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC. The domain classes are the entities (mapped onto the existing schema; Hibernate never generates or alters it), the `*JpaRepository` classes in `com.postponementsystem.repository` implement the unchanged `*DAO` interfaces, and the service layer is unchanged. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set).
+
+A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
+
+Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The browser tests (`mvc.*`, including `AsyncApiUiTest`) run only with the `ui-tests` profile.
+
 ## Contents
 
 - [Postponement System](#postponement-system)
@@ -96,7 +104,8 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
   - [17. Building and Running](#17-building-and-running)
   - [18. Testing](#18-testing)
     - [Maven package](#maven-package)
-    - [DAO integration tests](#dao-integration-tests)
+    - [Repository (JPA) integration tests](#repository-jpa-integration-tests)
+    - [REST API tests](#rest-api-tests)
     - [Transaction integration tests](#transaction-integration-tests)
     - [Authentication, authorization, and mail tests](#authentication-authorization-and-mail-tests)
     - [Static configuration test](#static-configuration-test)
@@ -109,6 +118,7 @@ The application has completed its Java 25/Jakarta migration and is deployed to H
     - [Authentication and authorisation](#authentication-and-authorisation)
     - [Security limitations and outstanding work](#security-limitations-and-outstanding-work)
   - [20. Not Implemented / Out of Scope](#20-not-implemented--out-of-scope)
+  - [REST API Reference](#rest-api-reference)
   - [21. Known Limitations](#21-known-limitations)
   - [22. Project Structure](#22-project-structure)
   - [23. Author](#23-author)
@@ -466,6 +476,8 @@ The responsive design retains the shared application layout while making the int
 The application provides:
 
 - JDBC-backed Spring Security form login
+- JPA/Hibernate persistence behind the existing DAO interfaces
+- A JSON REST API (`/api/**`) alongside the JSP pages
 - Module postponement submission
 - Programme postponement submission
 - PDF supporting-document upload
@@ -475,7 +487,7 @@ The application provides:
 - Admissions email notifications
 - JSP views composed with a shared layout
 
-The application uses Java 25, Spring MVC 7, Spring JDBC, Jakarta JSP and embedded Tomcat 11. Apache Tiles has been replaced by Spring view definitions and a shared JSP layout. It is not a Spring Boot, REST, JPA, SPA, or microservices application.
+The application uses Java 25, Spring MVC 7, JPA with Hibernate ORM 7.3, Jakarta JSP and embedded Tomcat 11. Apache Tiles has been replaced by Spring view definitions and a shared JSP layout. It is not a Spring Boot, SPA, or microservices application; the JSP frontend is retained and the REST API complements it.
 
 The Java/Jakarta migration is complete, and the Heroku deployment has been verified by the project owner. The latest Maven package and runtime context diagnostic passed. Not all application workflows or external integrations have been independently verified. The application's local development port 3307 is served by MySQL 5.7; a separate MySQL 8.4 server is also installed. Selected isolated MySQL 8.4 tests passed only after allowing a deprecated legacy foreign key during schema creation.
 
@@ -488,7 +500,9 @@ This table compares the original Maven baseline with the current migration. The 
 | Java compiler target | Java 8 | Java 25 | Changed |
 | Spring Framework | 4.0.0.RELEASE | 7.1.0 | Changed |
 | Spring Security | 3.2.5.RELEASE | 7.2.0 | Changed |
-| Application architecture | Spring MVC, Spring JDBC, Spring transactions, XML configuration, JSP, Maven WAR | Same architecture | Unchanged |
+| Application architecture | Spring MVC, Spring JDBC, Spring transactions, XML configuration, JSP, Maven WAR | Spring MVC, JPA/Hibernate, Spring transactions, XML configuration, JSP, Maven WAR, REST API | Persistence changed from JDBC to JPA; layering unchanged |
+| Hibernate ORM | Not used | 7.3.13.Final | Added |
+| Jackson (JSON for REST) | Not used | 3.3.1 (`tools.jackson`) | Added |
 | Servlet API | Java EE `javax.servlet` 3.1.0 | Jakarta Servlet 6.1.0 | Changed |
 | JSP tag library | JSTL 1.2 | Jakarta Tags API 3.0.2 and implementation 3.0.1 | Changed |
 | Page layouts | Apache Tiles 3.0.1 | Spring view definitions and shared JSP layout | Replaced |
@@ -595,8 +609,10 @@ The MVC flow resolves a returned `ModelAndView` through Spring view beans and re
 Loaded by `ContextLoaderListener` from `root-context.xml` and `spring-security.xml`, the Root context contains:
 
 - `DataSource`
-- `DataSourceTransactionManager`
+- `LocalContainerEntityManagerFactoryBean` (`entityManagerFactory`) and the Hibernate JPA vendor adapter
+- `JpaTransactionManager` (`transactionManager`)
 - `TransactionTemplate`
+- `RepositoryExceptionTranslationPostProcessor`, which translates JPA/Hibernate failures thrown by `@Repository` classes into Spring `DataAccessException`s (deliberate `IllegalArgumentException`s pass through unchanged)
 - JavaMail infrastructure
 - The explicitly registered `com.postponementsystem.domain.Mail` bean
 - Repository/DAO beans
@@ -635,12 +651,12 @@ The child may access inherited infrastructure, services and repositories from th
 
 Restricting each context's component scan prevents broad scanning from creating duplicate service and repository instances in both contexts. The Root context should not depend on MVC controllers.
 
-The latest runtime context diagnostic verified 10/10 Root services and 9/9 Root repositories, with 12/12 controllers in the MVC Child context. It found no controllers in Root, no services or repositories in Child, and no duplicate application component registrations. Required service-to-repository injection and repository transaction-proxy checks passed; the diagnostic passed.
+The latest runtime context diagnostic verified 10/10 Root services and 9/9 Root repositories, with 18/18 controllers (12 MVC and 6 REST) plus the REST exception advice in the MVC Child context. It found no controllers in Root, no services or repositories in Child, and no duplicate application component registrations. Required service-to-repository injection and repository transaction-proxy checks passed (each repository uses the shared `EntityManager` and the Root `transactionManager`); the diagnostic passed.
 
 ### Dependency-injection lifecycle
 
-1. The Root context creates the `DataSource`.
-2. The Root context creates repositories and injects their `DataSource`.
+1. The Root context creates the `DataSource` and the `EntityManagerFactory`.
+2. The Root context creates repositories, which receive a shared `EntityManager` through `@PersistenceContext`.
 3. The Root context creates services and injects their repositories.
 4. The `DispatcherServlet` creates the MVC child context and its controllers.
 5. Controllers inject services inherited from the Root context.
@@ -653,8 +669,8 @@ The latest runtime context diagnostic verified 10/10 Root services and 9/9 Root 
 
 | File | Responsibility |
 |---|---|
-| `src/main/webapp/WEB-INF/root-context.xml` | Root infrastructure, component scanning, database configuration, transactions, mail |
-| `src/main/webapp/WEB-INF/spring-security.xml` | JDBC authentication, Spring Security filter chain |
+| `src/main/webapp/WEB-INF/root-context.xml` | Root infrastructure, component scanning, database configuration, JPA entity manager factory, transactions, mail |
+| `src/main/webapp/WEB-INF/spring-security.xml` | JDBC authentication, Spring Security filter chains (form login for the JSP application, a stateless-entry-point chain for `/api/**`) |
 | `src/main/webapp/WEB-INF/mvc-dispatcher-servlet.xml` | Controllers, MVC validation, view resolution, multipart handling, static resources |
 | `src/main/webapp/WEB-INF/web.xml` | Root context listener, DispatcherServlet, Spring Security filter |
 | `src/main/resources/repository-context.xml` | Repository test and command-line `App` context |
@@ -680,8 +696,11 @@ The MVC child has one annotation-driven declaration; the duplicate plain declara
 | Package | Responsibility |
 |---|---|
 | `com.postponementsystem.controllers` | Spring MVC controllers and embedded-Tomcat launcher |
-| `com.postponementsystem.domain` | Domain models and JDBC row mappers |
-| `com.postponementsystem.repository` | DAO interfaces and `JdbcDaoSupport` implementations |
+| `com.postponementsystem.controllers.rest` | REST controllers (`@RestController`) and the `@RestControllerAdvice` error handler |
+| `com.postponementsystem.dto` | JSON request/response records with Jakarta Validation constraints |
+| `com.postponementsystem.domain` | Domain classes, which are also the JPA entities (`@Entity`, `@Table`, `@Column`, read-only `@ManyToOne` associations) |
+| `com.postponementsystem.repository` | DAO interfaces and `*JpaRepository` implementations (`EntityManager`), `AbstractJpaRepository`, `DatabaseDialects` |
+| `com.postponementsystem.persistence` | Repository exception translation |
 | `com.postponementsystem.service` | Service interfaces and implementations |
 | `com.postponementsystem.exceptions` | Form-upload and postponement-state exceptions |
 
@@ -772,7 +791,7 @@ The schema has no separate decision-history/audit table or document-reference ta
 
 <a id="transaction-architecture"></a>
 
-The application uses `DataSourceTransactionManager` from Spring JDBC. Annotation-driven transactions are enabled in `root-context.xml`:
+The application uses `JpaTransactionManager`, which binds one JPA `EntityManager` (and its JDBC connection) to each Spring transaction. Annotation-driven transactions are enabled in `root-context.xml`:
 
 - `tx:annotation-driven`
 - Transaction manager: `transactionManager`
@@ -805,7 +824,7 @@ Current relevant usage includes:
 ![Transaction Lifecycle](./assets/images/transaction-lifecycle/lifecycle-white.jpeg#gh-light-mode-only)
 ![Transaction Lifecycle](./assets/images/transaction-lifecycle/lifecycle-dark.jpg#gh-dark-mode-only)
 
-The browser/controller layer receives the request and performs the validation present in each flow. The controller calls the service proxy, which establishes the Spring transaction before invoking the service method. The service coordinates the operation; the DAO and `JdbcTemplate` perform database operations. When the transaction boundary is reached, a successful operation commits and an applicable exception causes rollback. Repository operations marked `REQUIRED` join this surrounding service transaction.
+The browser/controller layer receives the request and performs the validation present in each flow. The controller calls the service proxy, which establishes the Spring transaction before invoking the service method. The service coordinates the operation; the JPA repositories perform database operations through the shared `EntityManager`. State changes that must apply only in a given state (decide, withdraw, archive) are single conditional JPQL `UPDATE` statements, so the "still pending" check stays atomic; the repositories flush before and clear the persistence context after such bulk statements so later reads in the same transaction see the new state. Entities are returned detached, so the view layer never triggers lazy loading. When the transaction boundary is reached, a successful operation commits and an applicable exception causes rollback. Repository operations marked `REQUIRED` join this surrounding service transaction.
 
 The controller must not display a success response after a database operation that failed and propagated an exception.
 
@@ -1257,8 +1276,9 @@ The application was not launched with the `spring_project` seed accounts. The id
 | Language/runtime | Java 25 |
 | Web framework | Spring MVC 7.1.0 |
 | Security | Spring Security 7.2.0 |
-| Persistence | Spring JDBC / `JdbcTemplate` / `JdbcDaoSupport` |
-| Transaction management | Spring `DataSourceTransactionManager` |
+| Persistence | JPA (Jakarta Persistence) with Hibernate ORM 7.3 and `EntityManager`-based repositories |
+| Transaction management | Spring `JpaTransactionManager` |
+| REST / JSON | Spring MVC `@RestController`, Jackson 3, DTO records with Jakarta Validation |
 | Spring configuration | XML-based Root, MVC, and Security configuration |
 | View layer | Jakarta JSP / JSTL, Spring view definitions and shared layout |
 | Validation | Jakarta Validation 3.1 / Hibernate Validator 9.2.0.Final |
@@ -1407,29 +1427,39 @@ mvn clean package
 This performs the default build and excludes browser UI tests.
 The normal tests use HSQLDB; selected MySQL and browser validation was run separately against isolated servers and disposable application copies. Standalone browser checks included login, roles, synthetic PDF submission and download, lecturer decisions, and programme creation and deletion. These checks do not establish complete workflow coverage.
 
-Latest supplied Maven package results:
+Latest Maven test results (after the JPA/Hibernate and REST changes; run with `mvn test`):
 
 | Measure | Result |
 |---|---:|
-| Tests run | 138 |
+| Tests run | 162 |
 | Failures | 0 |
 | Errors | 0 |
 | Skipped | 1 |
 | Build | SUCCESS |
 
-The successful package produced `PostponementSystem.war`. The skipped test is the optional PostgreSQL compatibility test; it is recorded as skipped, not as a passing PostgreSQL integration test.
+A WAR package was produced by earlier builds; `mvn package` was not re-run after the JPA/REST changes. The skipped test is the optional PostgreSQL compatibility test; it is recorded as skipped, not as a passing PostgreSQL integration test.
+
+**Important:** the isolated MySQL 8.4 result below, and every other MySQL/PostgreSQL/Heroku verification described in this document, was obtained with the previous Spring JDBC persistence layer. The JPA/Hibernate layer has been tested only against HSQLDB (and its dialect selection is unit-configured, not exercised against MySQL or PostgreSQL). It must be re-verified against both databases (including `POSTPONEMENT_POSTGRES_TEST_URL` for the PostgreSQL test) before it is relied on in those environments.
 
 The isolated MySQL setup script creates a fresh server data directory and a restricted test account. It refuses to reuse an existing data directory or credentials file. `-MySqlBase` selects the server installation, and `-PropertiesFile` selects a Git-ignored credentials file. It does not configure the normal Maven suite to use MySQL. Never point DBUnit or UI tests at an existing application database: they modify test data.
 
 On a fresh isolated MySQL 8.4.6 instance, Connector/J 9.7 connected and 11 transaction tests passed. The existing schema initially failed on the default MySQL 8.4 setting because `postponements.Module_ID` references a non-unique prefix of the `modules` primary key. For the isolated test only, the schema-creation session used `SET SESSION restrict_fk_on_non_standard_key=OFF`. This is a deprecated MySQL compatibility feature, not a production migration solution; the data model and migration path require review. The repository schema and existing application database were not changed.
 
-### DAO integration tests
+### Repository (JPA) integration tests
 
 ```powershell
-mvn "-Dtest=*JdbcDaoSupportTest" test
+mvn "-Dtest=*JpaRepositoryTest,JpaMappingTest" test
 ```
 
-DAO integration tests create their in-memory HSQLDB tables from `src/test/resources/test-schema.sql`, and DBUnit loads the test dataset before each test. An example is `PostponementJdbcDaoSupportTest`. The suite also contains individual unit/smoke tests, such as `HeadlessChromeDriverTest`; those do not establish database transaction behaviour.
+Repository integration tests create their in-memory HSQLDB tables from `src/test/resources/test-schema.sql`, and DBUnit loads the test dataset before each test. Examples are `PostponementJpaRepositoryTest` (ported from the former JDBC DAO tests, with two tests removed that exercised a private helper of the old JDBC class) and `JpaMappingTest`, which covers entity associations, identity key generation (HSQLDB identities start at 0), composite keys, archive filtering, exception translation, rollback of a failed or rolled-back transaction, and bulk-update visibility within a transaction. The suite also contains individual unit/smoke tests, such as `HeadlessChromeDriverTest`; those do not establish database transaction behaviour.
+
+### REST API tests
+
+```powershell
+mvn -Dtest=RestApiTest test
+```
+
+`RestApiTest` runs the real Spring MVC stack, the real Spring Security chain from `spring-security.xml`, the services, the JPA repositories and HSQLDB through MockMvc. It covers: 401 (not a redirect) when unauthenticated, role-based 403s, CSRF enforcement, the full student/lecturer/administrator postponement workflow (create, view, decide, withdraw, archive, restore, reassign, correct), validation errors (`400` with `fieldErrors`), not-found (`404`), conflicts (`409`), and CRUD for students, lecturers, modules and programmes including archive-instead-of-delete.
 
 ### Transaction integration tests
 
@@ -1508,7 +1538,7 @@ The checker runs `StaticConfigurationTest` and `WebApplicationContextDiagnosticT
 mvn -Pui-tests clean package
 ```
 
-The `ui-tests` profile runs the six existing Selenium classes through a suite that starts the application and database for the duration of the browser tests. It uses the embedded Tomcat dependencies and the HSQLDB test dependency already in the project; it does not require an externally deployed Tomcat or a running MySQL server.
+The `ui-tests` profile runs the existing Selenium classes plus `AsyncApiUiTest` through a suite that starts the application and database for the duration of the browser tests. It uses the embedded Tomcat dependencies and the HSQLDB test dependency already in the project; it does not require an externally deployed Tomcat or a running MySQL server. To run one class: `mvn -Pui-tests "-Dpostponement.ui.only=AsyncApiUiTest" test-compile surefire:test@autonomous-ui-tests`.
 
 The suite creates an isolated in-memory database from `src/test/resources/test-schema.sql`, starts the web application in embedded Tomcat at `http://localhost:8080/PostponementSystem`, and shuts both down after the suite. DBUnit `CLEAN_INSERT` therefore targets only the test database, not the normal application database. The suite fails explicitly if the configured loopback port is already in use or the application does not become ready.
 
@@ -1582,13 +1612,11 @@ The development database passwords are documented in [Database Installation and 
 
 ## 20. Not Implemented / Out of Scope
 
-The application is intentionally not migrating to a REST or modern SPA architecture.
+The application is intentionally not migrating to a modern SPA architecture. The REST API complements the JSP frontend; it does not replace it.
 
 The following are outside the current implementation scope:
 
-- REST APIs
 - Spring Boot migration
-- JPA/Hibernate migration
 - Microservices
 - A single-page application
 - React
@@ -1598,8 +1626,36 @@ The following are outside the current implementation scope:
 - Payment processing
 - Payment gateways
 - Automated payment collection
+- REST endpoints for user/role administration, document upload/download, or the module/lecturer assignment screens (these remain JSP-only)
+- Token or API-key authentication (the API uses the existing form-login session)
 
-The JSP, Jakarta Tags, Spring MVC, Spring JDBC, and embedded WAR architecture are retained; Apache Tiles has been replaced.
+The JSP, Jakarta Tags, Spring MVC, JPA/Hibernate, and embedded WAR architecture are retained; Apache Tiles has been replaced.
+
+---
+
+<a id="rest-api-reference"></a>
+
+## REST API Reference
+
+All endpoints return JSON, require authentication (an unauthenticated call returns `401`), and require the CSRF token (`X-CSRF-TOKEN`, header name and value in the page `<meta name="_csrf_header">` / `<meta name="_csrf">` tags) on `POST`, `PUT` and `DELETE`. Per-record rules are enforced again by the service layer.
+
+| Endpoint | Roles | Purpose |
+|---|---|---|
+| `GET /api/postponements` (`?archived=true`) | Admin | All postponements |
+| `GET /api/postponements/mine` | Student | The student's own applications |
+| `GET /api/postponements/pending`, `/processed` | Lecturer, Admin | The lecturer's undecided / decided applications |
+| `GET /api/postponements/{id}`, `/{id}/history` | Student (own), assigned Lecturer / coordinator, Admin | One application and its history |
+| `POST /api/postponements` | Admin | Create a MODULE (`crn`) or PROGRAMME postponement, routed to the assigned lecturer(s); `201` + `Location` |
+| `PUT /api/postponements/{id}/decision` | Assigned Lecturer, Admin | `{"decision":"APPROVED"\|"REJECTED","rejectionReason":"..."}`; a reason is required to reject |
+| `PUT /api/postponements/{id}` | Admin | Correct reason and/or status (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`) with a correction reason |
+| `PUT /api/postponements/{id}/lecturer` | Admin | Reassign to another lecturer |
+| `POST /api/postponements/{id}/withdrawal` | Student | Withdraw an own pending module application |
+| `DELETE /api/postponements/{id}`, `POST /api/postponements/{id}/restore` | Admin | Archive (history preserved) / restore |
+| `GET /api/programme-applications/mine`, `/coordinated`, `/{groupId}` | Student, Lecturer (coordinator), Admin | Programme applications with their module records |
+| `POST /api/programme-applications/{groupId}/withdrawal`, `PUT .../{groupId}/coordinator` | Student / Admin | Withdraw pending modules / reassign oversight |
+| `/api/students`, `/api/lecturers`, `/api/modules/{crn}`, `/api/programmes` | Admin | CRUD (`GET`, `POST`, `PUT`, `DELETE`, `POST .../restore`); deleting a record still referenced by postponements archives it and returns `200 {"archived":true}` instead of `204` |
+
+API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the database keeps its legacy values (`False`, `True`, `Rejected`, `Withdrawn`). Errors have the form `{"timestamp","status","error","message","path","fieldErrors":[{"field","message"}]}`: `400` for invalid input or business-rule violations, `403` for access denied, `404` for a missing record, `409` for state conflicts and integrity violations.
 
 ---
 
@@ -1617,7 +1673,10 @@ The JSP, Jakarta Tags, Spring MVC, Spring JDBC, and embedded WAR architecture ar
 - Standalone Tomcat 11 startup was verified with a disposable test-configured WAR; the owner-verified Heroku deployment is separate, and remaining workflows and external integrations may not have been independently verified.
 - Connector/J 9.7 release notes specify MySQL 8.0 and later, while the general download page describes broader compatibility; successful isolated tests do not resolve this discrepancy for MySQL 5.7.
 - Fresh MySQL 8.4 schema creation fails with its default foreign-key restriction; the tested legacy compatibility setting is deprecated.
-
+- The JPA/Hibernate layer and the REST API have been verified only on HSQLDB. MySQL, PostgreSQL and Heroku behaviour (including Hibernate dialect selection from the JDBC URL and the `Approved` column's case-insensitive comparison on HSQLDB) must be re-verified.
+- The asynchronous JavaScript (`postponement-api.js`) has browser tests in `AsyncApiUiTest`, but two of its four tests failed in the last run and were not re-run after fixes; the quick approve/reject and in-place details controls should be treated as unverified in a browser. The existing Selenium classes were not re-run after the JSP changes.
+- Entities map the identifier columns as plain attributes with read-only associations, so referential integrity relies on the existing database foreign keys, not on cascades in the entity model.
+- `postponements.Drive_File_ID` exists only in the PostgreSQL schema, not in the MySQL scripts. It is therefore mapped by a separate entity (`PostponementDocument`) that is queried only when a document reference is read or written, and it must never be added to `Postponement`; `JpaMappingTest` guards this. The HSQLDB test schema contains the column, so tests alone cannot detect a MySQL schema mismatch: after any entity change, check the listed columns against `DatabaseSetup-postponement_system_v2.sql` and run the application against the local MySQL database.
 ---
 
 <a id="project-structure"></a>
@@ -1637,9 +1696,12 @@ Postponement/
 │   ├── main/
 │   │   ├── java/com/postponementsystem/
 │   │   │   ├── controllers/        # MVC controllers and embedded-Tomcat launcher
-│   │   │   ├── domain/             # Domain models and row mappers
+│   │   │   │   └── rest/           # REST controllers and JSON error handler
+│   │   │   ├── domain/             # Domain classes, which are the JPA entities
+│   │   │   ├── dto/                # REST request/response records
 │   │   │   ├── exceptions/         # Application exceptions
-│   │   │   ├── repository/         # DAO interfaces and JDBC implementations
+│   │   │   ├── persistence/        # Repository exception translation
+│   │   │   ├── repository/         # DAO interfaces and JPA repository implementations
 │   │   │   ├── security/           # Login routing and legacy password migration
 │   │   │   └── service/            # Service interfaces and implementations
 │   │   ├── resources/

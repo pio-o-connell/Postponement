@@ -345,6 +345,12 @@ dialog.modal dd { margin: 0; overflow-wrap: anywhere; }
 form.inline { display: inline; margin: 0; }
 .field-error { color: var(--danger); }
 
+/* Asynchronous (REST API) enhancements: see resources/js/postponement-api.js */
+.notice:empty { display: none; }
+.row-details td { background: #f7f7f2; font-size: .92em; }
+.row-details .history-list { margin: 6px 0 0; padding-left: 18px; }
+.row-updated { outline: 2px solid var(--soft-green); }
+
 @media (max-width: 700px) {
 	dialog.modal dl, .detail-list { grid-template-columns: 1fr; }
 	.toolbar { align-items: flex-start; }

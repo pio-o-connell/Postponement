@@ -32,8 +32,33 @@
 		<property name="password" value="${jdbc.password}"/>
 	</bean>
 	
-	<bean id="transactionManager" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
-		<property name="dataSource" ref="dataSource"></property>		
+	<bean id="transactionManager" class="org.springframework.orm.jpa.JpaTransactionManager">
+		<property name="entityManagerFactory" ref="entityManagerFactory"></property>
+	</bean>
+
+	<!-- JPA / Hibernate: entities are the annotated classes of the domain package -->
+	<bean id="jpaVendorAdapter" class="org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter">
+		<property name="generateDdl" value="false"/>
+	</bean>
+
+	<bean id="entityManagerFactory" class="org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean">
+		<property name="dataSource" ref="dataSource"/>
+		<property name="packagesToScan" value="com.postponementsystem.domain"/>
+		<property name="jpaVendorAdapter" ref="jpaVendorAdapter"/>
+		<property name="jpaPropertyMap">
+			<map>
+				<entry key="hibernate.dialect"
+					value="#{T(com.postponementsystem.repository.DatabaseDialects).forUrl(dataSource.url)}"/>
+				<entry key="hibernate.boot.allow_jdbc_metadata_access" value="false"/>
+				<entry key="hibernate.hbm2ddl.auto" value="none"/>
+				<entry key="jakarta.persistence.validation.mode" value="none"/>
+			</map>
+		</property>
+	</bean>
+
+	<bean id="persistenceExceptionTranslationPostProcessor"
+		class="com.postponementsystem.persistence.RepositoryExceptionTranslationPostProcessor">
+		<property name="proxyTargetClass" value="true"/>
 	</bean>
 	
 	

@@ -14,9 +14,9 @@ import org.junit.Test;
 import org.springframework.core.io.FileSystemResourceLoader;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.support.XmlWebApplicationContext;
@@ -47,7 +47,7 @@ public class PostgresqlCompatibilityTest {
             UserAccountDAO accounts = context.getBean(UserAccountDAO.class);
             UserDetailsService users = context.getBean("jdbcUserDetailsService", UserDetailsService.class);
             TransactionTemplate transaction = new TransactionTemplate(
-                    context.getBean("transactionManager", DataSourceTransactionManager.class));
+                    context.getBean("transactionManager", JpaTransactionManager.class));
             transaction.execute(status -> {
                 status.setRollbackOnly();
                 jdbc.update("insert into lecturer (Lect_ID, Firstname, Surname, Lecturer_Email) values (?, ?, ?, ?)",

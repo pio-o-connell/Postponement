@@ -4,6 +4,7 @@
 <c:if test="${not empty message}">
 	<div class="notice" role="status"><c:out value="${message}"/></div>
 </c:if>
+<div id="apiNotice" class="notice" role="status" aria-live="polite" hidden></div>
 
 <h2><c:choose><c:when test="${processedView}">Processed applications</c:when><c:otherwise>Pending applications</c:otherwise></c:choose></h2>
 <p class="hint">Only applications assigned to you are shown. For programme postponements you see the individual module applications assigned to you.</p>
@@ -26,7 +27,7 @@
 				</thead>
 				<tbody>
 					<c:forEach var="postponement" items="${postponements}">
-						<tr>
+						<tr data-posting-id="${postponement.posId}">
 							<td><c:out value="${empty postponement.studentName ? postponement.studentId : postponement.studentName}"/></td>
 							<td><c:out value="${postponement.programmeId}"/></td>
 							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></td>
@@ -34,18 +35,39 @@
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
-							<td><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
+							<td data-status-cell><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
 							<c:if test="${processedView}">
 								<td><c:if test="${not empty postponement.decisionAt}"><fmt:formatDate value="${postponement.decisionAt}" pattern="dd MMM yyyy HH:mm"/></c:if></td>
 							</c:if>
 							<td><div class="action-pills">
 								<a class="pill ${postponement.pending ? 'pill-edit' : 'pill-view'}" href="${ctx}/admin/postponement/modify/id/${postponement.posId}"><c:out value="${postponement.pending ? 'Review' : 'View'}"/></a>
+								<%-- Asynchronous actions (REST API); hidden until postponement-api.js enables them. --%>
+								<button type="button" class="pill pill-neutral js-only" hidden data-api-details="${postponement.posId}" aria-expanded="false">Details</button>
+								<c:if test="${postponement.pending}">
+									<button type="button" class="pill pill-view js-only" hidden data-api-decision="APPROVED">Quick approve</button>
+									<button type="button" class="pill pill-delete js-only" hidden data-api-decision="REJECTED">Quick reject</button>
+								</c:if>
 							</div></td>
 						</tr>
 					</c:forEach>
 				</tbody>
 			</table>
 		</div>
+		<dialog id="rejectDialog" class="modal" aria-labelledby="rejectDialogTitle">
+			<form method="dialog">
+				<div class="modal-head"><h2 id="rejectDialogTitle">Reject application</h2></div>
+				<div class="modal-body">
+					<p>Reject the application of <strong data-text="student"></strong>? The student will see your reason.</p>
+					<label for="rejectReason">Reason</label>
+					<textarea id="rejectReason" rows="4" maxlength="1000"></textarea>
+					<p class="notice notice-warning" data-error role="alert"></p>
+				</div>
+				<div class="modal-actions">
+					<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>
+					<button type="submit" class="button button-danger">Reject</button>
+				</div>
+			</form>
+		</dialog>
 	</c:when>
 	<c:otherwise>
 		<p class="muted">No applications are available for this view.</p>

@@ -1,0 +1,99 @@
+package com.postponementsystem.repository;
+
+import java.util.List;
+
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.postponementsystem.domain.UserAccount;
+import com.postponementsystem.domain.UserRole;
+
+/** JPA/Hibernate implementation of the login account and role persistence operations. */
+@Repository
+@Transactional(readOnly = true)
+public class UserAccountJpaRepository extends AbstractJpaRepository implements UserAccountDAO {
+
+	private UserAccount withRoles(UserAccount account) {
+		if (account != null) {
+			account.setRoles(em.createQuery("select r.authority from UserRole r where r.userId = :id "
+					+ "order by r.userRoleId", String.class).setParameter("id", account.getUserId()).getResultList());
+			em.detach(account);
+		}
+		return account;
+	}
+
+	@Override
+	public List<UserAccount> listUsers() {
+		List<UserAccount> accounts = em.createQuery("select u from UserAccount u order by u.username",
+				UserAccount.class).getResultList();
+		for (UserAccount account : accounts) {
+			withRoles(account);
+		}
+		return accounts;
+	}
+
+	@Override
+	public UserAccount getUser(int userId) {
+		return withRoles(em.find(UserAccount.class, userId));
+	}
+
+	@Override
+	public UserAccount findByUsername(String username) {
+		List<UserAccount> found = em.createQuery("select u from UserAccount u where u.username = :name",
+				UserAccount.class).setParameter("name", username).getResultList();
+		return found.isEmpty() ? null : withRoles(found.get(0));
+	}
+
+	@Override
+	@Transactional
+	public int createUser(String username, String passwordHash, boolean enabled) {
+		int id = em.createQuery("select coalesce(max(u.userId), 0) + 1 from UserAccount u", Integer.class)
+				.getSingleResult();
+		UserAccount account = new UserAccount();
+		account.setUserId(id);
+		account.setUsername(username);
+		account.setPasswordHash(passwordHash);
+		account.setEnabled(enabled);
+		insert(account);
+		return id;
+	}
+
+	@Override
+	@Transactional
+	public int updateUser(int userId, String username, boolean enabled) {
+		return execute(em.createQuery("update UserAccount u set u.username = :name, u.enabled = :enabled "
+				+ "where u.userId = :id").setParameter("name", username).setParameter("enabled", enabled)
+				.setParameter("id", userId));
+	}
+
+	@Override
+	@Transactional
+	public int updatePassword(int userId, String passwordHash) {
+		return execute(em.createQuery("update UserAccount u set u.passwordHash = :hash where u.userId = :id")
+				.setParameter("hash", passwordHash).setParameter("id", userId));
+	}
+
+	@Override
+	@Transactional
+	public int deleteUser(int userId) {
+		execute(em.createQuery("delete from UserRole r where r.userId = :id").setParameter("id", userId));
+		return execute(em.createQuery("delete from UserAccount u where u.userId = :id").setParameter("id", userId));
+	}
+
+	@Override
+	@Transactional
+	public void replaceRoles(int userId, List<String> roles) {
+		execute(em.createQuery("delete from UserRole r where r.userId = :id").setParameter("id", userId));
+		for (String role : roles) {
+			int id = em.createQuery("select coalesce(max(r.userRoleId), -1) + 1 from UserRole r", Integer.class)
+					.getSingleResult();
+			insert(new UserRole(id, userId, role));
+		}
+	}
+
+	@Override
+	public int countEnabledAdministrators() {
+		return count(em.createQuery("select count(distinct u.userId) from UserAccount u, UserRole r "
+				+ "where r.userId = u.userId and r.authority = 'ROLE_ADMIN' and u.enabled = true", Long.class));
+	}
+}

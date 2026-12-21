@@ -7,6 +7,7 @@ import org.junit.runners.Suite;
 @RunWith(SeleniumUiTestSuite.ProgressSuite.class)
 @Suite.SuiteClasses({
 		AdminWorkflowUiTest.class,
+		AsyncApiUiTest.class,
 		PostponementTest.class,
 		LecturerTest.class,
 		LoginTest.class,
