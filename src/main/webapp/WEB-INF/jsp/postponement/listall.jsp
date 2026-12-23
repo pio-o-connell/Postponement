@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message and not fn:startsWith(message, 'List of')}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
 
 <div class="toolbar">
 	<h2>Postponement applications</h2>

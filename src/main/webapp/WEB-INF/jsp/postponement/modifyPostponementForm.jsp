@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
 
 <h2>Review application</h2>
 <div class="panel">

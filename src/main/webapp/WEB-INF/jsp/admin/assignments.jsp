@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
 <c:if test="${unassignedProgrammes > 0 or unassignedModules > 0}">
 	<div class="notice notice-warning" role="alert">
 		<strong>Assignments are missing.</strong>

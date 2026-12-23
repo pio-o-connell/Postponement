@@ -7,10 +7,6 @@
 	<c:otherwise><p><a href="${ctx}/admin/postponement/listall">&larr; Back to postponements</a></p></c:otherwise>
 </c:choose>
 
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
-
 <div class="toolbar">
 	<h2>Programme postponement application</h2>
 	<c:if test="${not studentView and not lecturerView}">
