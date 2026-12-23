@@ -11,9 +11,13 @@ import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Programme;
+import com.postponementsystem.domain.ProgrammeApplication;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
 import com.postponementsystem.service.ModuleService;
@@ -42,19 +46,32 @@ public class RoleDashboardController {
 	}
 
 	@RequestMapping(value = "/lecturer/pending", method = RequestMethod.GET)
-	public String pendingPostponements(Principal principal, ModelMap model) {
+	public String pendingPostponements(Principal principal,
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "oversightPage", required = false, defaultValue = "0") int oversightPage,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
 		requirePrincipal(principal);
-		model.addAttribute("postponements", postponementService.listPendingPostponementDetailsByLecturer(principal.getName()));
+		PagedResult<Postponement> postponementPage = postponementService
+				.listPendingPostponementDetailsByLecturer(principal.getName(), page, size);
+		model.addAttribute("postponementPage", postponementPage);
+		model.addAttribute("postponements", postponementPage.getContent());
 		model.addAttribute("processedView", Boolean.FALSE);
-		model.addAttribute("oversightApplications",
-				postponementService.listProgrammeApplicationsByCoordinator(principal.getName()));
+		PagedResult<ProgrammeApplication> oversightApplicationPage = postponementService
+				.listProgrammeApplicationsByCoordinator(principal.getName(), oversightPage, size);
+		model.addAttribute("oversightApplicationPage", oversightApplicationPage);
+		model.addAttribute("oversightApplications", oversightApplicationPage.getContent());
 		return "lecturerPostponements";
 	}
 
 	@RequestMapping(value = "/lecturer/processed", method = RequestMethod.GET)
-	public String processedPostponements(Principal principal, ModelMap model) {
+	public String processedPostponements(Principal principal,
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
 		requirePrincipal(principal);
-		model.addAttribute("postponements", postponementService.listProcessedPostponementDetailsByLecturer(principal.getName()));
+		PagedResult<Postponement> postponementPage = postponementService
+				.listProcessedPostponementDetailsByLecturer(principal.getName(), page, size);
+		model.addAttribute("postponementPage", postponementPage);
+		model.addAttribute("postponements", postponementPage.getContent());
 		model.addAttribute("processedView", Boolean.TRUE);
 		return "lecturerPostponements";
 	}

@@ -53,6 +53,19 @@ public class StudentJpaRepository extends AbstractJpaRepository implements Stude
 	}
 
 	@Override
+	public List<Student> listStudents(boolean includeArchived, int offset, int limit) {
+		String where = includeArchived ? "" : " where s.archivedAt is null";
+		return detached(em.createQuery("select s from Student s" + where + " order by s.studentId",
+				Student.class).setFirstResult(offset).setMaxResults(limit).getResultList());
+	}
+
+	@Override
+	public long countStudents(boolean includeArchived) {
+		return em.createQuery("select count(s) from Student s"
+				+ (includeArchived ? "" : " where s.archivedAt is null"), Long.class).getSingleResult();
+	}
+
+	@Override
 	public List<Student> listArchivedStudents() {
 		return detached(em.createQuery("select s from Student s where s.archivedAt is not null order by s.studentId",
 				Student.class).getResultList());

@@ -22,6 +22,7 @@ import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.InvalidPostponementStateException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.ModuleService;
@@ -54,16 +55,19 @@ public class StudentPortalController {
 	}
 
 	@RequestMapping(value = "/applications", method = RequestMethod.GET)
-	public String applications(Principal principal, ModelMap model) {
+	public String applications(Principal principal,
+			@RequestParam(value = "modulePage", required = false, defaultValue = "0") int modulePage,
+			@RequestParam(value = "programmePage", required = false, defaultValue = "0") int programmePage,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
 		String studentId = requireStudent(principal);
-		List<Postponement> moduleApplications = new ArrayList<Postponement>();
-		for (Postponement postponement : postponementService.listPostponementDetailsByStudent(studentId)) {
-			if (postponement.getGroupId() == null) {
-				moduleApplications.add(postponement);
-			}
-		}
-		model.addAttribute("moduleApplications", moduleApplications);
-		model.addAttribute("programmeApplications", postponementService.listProgrammeApplicationsByStudent(studentId));
+		PagedResult<Postponement> moduleApplicationPage = postponementService
+				.listModuleApplicationsByStudent(studentId, modulePage, size);
+		PagedResult<ProgrammeApplication> programmeApplicationPage = postponementService
+				.listProgrammeApplicationsByStudent(studentId, programmePage, size);
+		model.addAttribute("moduleApplicationPage", moduleApplicationPage);
+		model.addAttribute("moduleApplications", moduleApplicationPage.getContent());
+		model.addAttribute("programmeApplicationPage", programmeApplicationPage);
+		model.addAttribute("programmeApplications", programmeApplicationPage.getContent());
 		return "studentApplications";
 	}
 

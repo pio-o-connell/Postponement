@@ -69,6 +69,10 @@ public interface ModuleDAO {
 	 */
 	public List<Module> listModules();
 
+	public List<Module> listModules(boolean includeArchived, int offset, int limit);
+
+	public long countModules(boolean includeArchived);
+
 	/**
 	 * This is the method to be used to register a student for a specfic module.
 	 */

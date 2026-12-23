@@ -134,6 +134,19 @@ public class LecturerJpaRepositoryTest {
 		String expectedResult="Lecturer [LectId=L002, FirstName=John, LastName=Murphy, Email=JohnMurphy88@myCIT.ie]";
 		assertEquals(result,expectedResult);
 	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void testPaginatedLecturersUseStableOrderAndMatchingCounts() {
+		lecturerJpaRepository = (LecturerJpaRepository) autoWireContext.getBean("lecturerJpaRepository");
+
+		List<Lecturer> lastPage = lecturerJpaRepository.listLecturers(false, 2, 1);
+
+		assertEquals(3, lecturerJpaRepository.countLecturers(false));
+		assertEquals("L003", lastPage.get(0).getLectId());
+		assertTrue(lecturerJpaRepository.listLecturers(false, 3, 1).isEmpty());
+		assertEquals(3, lecturerJpaRepository.countLecturers(true));
+	}
 }
 
 

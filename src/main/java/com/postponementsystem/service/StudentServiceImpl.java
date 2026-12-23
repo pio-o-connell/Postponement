@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.StudentDAO;
@@ -110,6 +111,19 @@ public class StudentServiceImpl implements StudentService {
 	public List<Student> listStudents() {
 		
 		return studentDAO.listStudents();
+	}
+
+	@Override
+	public PagedResult<Student> listStudents(boolean archived, int page, int pageSize) {
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = studentDAO.countStudents(archived);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Student>(studentDAO.listStudents(archived, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 	

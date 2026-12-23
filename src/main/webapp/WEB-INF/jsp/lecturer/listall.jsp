@@ -8,10 +8,14 @@
 <div class="toolbar">
 	<h2>Lecturers</h2>
 	<div class="action-pills">
+		<c:url var="lecturerArchiveToggleUrl" value="/admin/lecturer/listall">
+			<c:param name="archived" value="${not showArchived}"/>
+			<c:param name="size" value="${lecturerPage.pageSize}"/>
+		</c:url>
 		<c:choose>
-			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${ctx}/admin/lecturer/listall">Hide archived</a></c:when>
+			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${lecturerArchiveToggleUrl}">Hide archived</a></c:when>
 			<c:otherwise>
-				<a class="pill pill-neutral" href="${ctx}/admin/lecturer/listall?archived=true">Show archived</a>
+				<a class="pill pill-neutral" href="${lecturerArchiveToggleUrl}">Show archived</a>
 				<button type="button" class="button" data-dialog="addLecturer">Add New Lecturer</button>
 			</c:otherwise>
 		</c:choose>
@@ -76,6 +80,12 @@
 		<div class="notification warning">No lecturers.</div>
 	</c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${lecturerPage}" scope="request"/>
+<c:set var="paginationPath" value="/admin/lecturer/listall" scope="request"/>
+<c:set var="paginationPageParameter" value="page" scope="request"/>
+<c:set var="paginationLabel" value="Lecturer list pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <dialog id="viewLecturer" class="modal" aria-labelledby="viewLecturerTitle">
 	<div class="modal-head"><h2 id="viewLecturerTitle">Lecturer details</h2></div>

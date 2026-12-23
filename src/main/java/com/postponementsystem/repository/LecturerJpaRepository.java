@@ -53,6 +53,19 @@ public class LecturerJpaRepository extends AbstractJpaRepository implements Lect
 	}
 
 	@Override
+	public List<Lecturer> listLecturers(boolean includeArchived, int offset, int limit) {
+		String where = includeArchived ? "" : " where l.archivedAt is null";
+		return detached(em.createQuery("select l from Lecturer l" + where + " order by l.lectId",
+				Lecturer.class).setFirstResult(offset).setMaxResults(limit).getResultList());
+	}
+
+	@Override
+	public long countLecturers(boolean includeArchived) {
+		return em.createQuery("select count(l) from Lecturer l"
+				+ (includeArchived ? "" : " where l.archivedAt is null"), Long.class).getSingleResult();
+	}
+
+	@Override
 	public List<Lecturer> listArchivedLecturers() {
 		return detached(em.createQuery("select l from Lecturer l where l.archivedAt is not null order by l.lectId",
 				Lecturer.class).getResultList());

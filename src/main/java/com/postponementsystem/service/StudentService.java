@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.StudentDAO;
 
 @Service
@@ -64,6 +65,8 @@ public interface StudentService {
 	 * Student table.
 	 */
 	public List<Student> listStudents();
+
+	public PagedResult<Student> listStudents(boolean archived, int page, int pageSize);
 
 	public List<Student> listArchivedStudents();
 

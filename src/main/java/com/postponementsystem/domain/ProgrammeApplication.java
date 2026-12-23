@@ -50,6 +50,20 @@ public class ProgrammeApplication {
 	/** The module-level postponements of this application, loaded by the repository (not a mapped collection). */
 	@Transient
 	private List<Postponement> modules = new ArrayList<Postponement>();
+	@Transient
+	private boolean summaryCountsLoaded;
+	@Transient
+	private int summaryModuleCount;
+	@Transient
+	private int summaryApprovedCount;
+	@Transient
+	private int summaryPendingCount;
+	@Transient
+	private int summaryRejectedCount;
+	@Transient
+	private int summaryWithdrawnCount;
+	@Transient
+	private int summaryDocumentPosId;
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "Student_ID", insertable = false, updatable = false)
 	private Student student;
@@ -137,7 +151,41 @@ public class ProgrammeApplication {
 		this.modules = modules;
 	}
 
+	public boolean hasSummaryCounts() {
+		return summaryCountsLoaded;
+	}
+
+	public void setSummaryCounts(int moduleCount, int approvedCount, int pendingCount, int rejectedCount,
+			int withdrawnCount, int documentPosId) {
+		this.summaryCountsLoaded = true;
+		this.summaryModuleCount = moduleCount;
+		this.summaryApprovedCount = approvedCount;
+		this.summaryPendingCount = pendingCount;
+		this.summaryRejectedCount = rejectedCount;
+		this.summaryWithdrawnCount = withdrawnCount;
+		this.summaryDocumentPosId = documentPosId;
+	}
+
+	public int getModuleCount() {
+		return summaryCountsLoaded ? summaryModuleCount : modules.size();
+	}
+
 	private int count(String state) {
+		if (summaryCountsLoaded) {
+			if (Postponement.APPROVED.equalsIgnoreCase(state)) {
+				return summaryApprovedCount;
+			}
+			if (Postponement.PENDING.equalsIgnoreCase(state)) {
+				return summaryPendingCount;
+			}
+			if (Postponement.REJECTED.equalsIgnoreCase(state)) {
+				return summaryRejectedCount;
+			}
+			if (Postponement.WITHDRAWN.equalsIgnoreCase(state)) {
+				return summaryWithdrawnCount;
+			}
+			return 0;
+		}
 		int total = 0;
 		for (Postponement module : modules) {
 			if (state.equalsIgnoreCase(module.getApproval())) {
@@ -164,18 +212,18 @@ public class ProgrammeApplication {
 	}
 
 	public boolean isFullyWithdrawn() {
-		return !modules.isEmpty() && getWithdrawnCount() == modules.size();
+		return getModuleCount() > 0 && getWithdrawnCount() == getModuleCount();
 	}
 
 	/** Reflects the real module decisions: never "Approved" while any decision is outstanding. */
 	public String getOverallStatus() {
-		if (modules.isEmpty()) {
+		if (getModuleCount() == 0) {
 			return "Pending";
 		}
 		if (isFullyWithdrawn()) {
 			return "Withdrawn";
 		}
-		int active = modules.size() - getWithdrawnCount();
+		int active = getModuleCount() - getWithdrawnCount();
 		int pending = getPendingCount();
 		if (pending == active) {
 			return "Pending";
@@ -199,7 +247,7 @@ public class ProgrammeApplication {
 
 	/** The identifier under which the single uploaded document is available for the whole application. */
 	public int getDocumentPosId() {
-		return modules.isEmpty() ? 0 : modules.get(0).getPosId();
+		return summaryCountsLoaded ? summaryDocumentPosId : modules.isEmpty() ? 0 : modules.get(0).getPosId();
 	}
 
 	/** Read-only association to the applicant (lazy). */

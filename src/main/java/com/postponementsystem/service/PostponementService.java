@@ -8,6 +8,7 @@ import java.util.List;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.PostponementHistory;
 import com.postponementsystem.domain.ProgrammeApplication;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.PostponementDAO;
 
 public interface PostponementService {
@@ -166,11 +167,19 @@ public interface PostponementService {
 
 	List<Postponement> listPostponementDetails(boolean includeArchived);
 
+	PagedResult<Postponement> listPostponementDetails(boolean includeArchived, int page, int pageSize);
+
 	List<Postponement> listPostponementDetailsByStudent(String studentId);
+
+	PagedResult<Postponement> listModuleApplicationsByStudent(String studentId, int page, int pageSize);
 
 	List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId);
 
+	PagedResult<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int page, int pageSize);
+
 	List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId);
+
+	PagedResult<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int page, int pageSize);
 
 	ProgrammeApplication getProgrammeApplication(int groupId);
 
@@ -179,8 +188,12 @@ public interface PostponementService {
 
 	List<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId);
 
+	PagedResult<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId, int page, int pageSize);
+
 	List<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId);
 
+	PagedResult<ProgrammeApplication> listProgrammeApplicationsByCoordinator(
+			String coordinatorId, int page, int pageSize);
 	List<PostponementHistory> listHistory(int postponementId);
 
 	/** A student withdraws one of their own pending module applications. */

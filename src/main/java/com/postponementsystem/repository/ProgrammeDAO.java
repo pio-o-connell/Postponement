@@ -21,6 +21,10 @@ public interface ProgrammeDAO {
 	 */
 	public  List<Programme> deleteProgramme(String programmeId);
 
+	public boolean hasActiveProgrammesWithPostponementsStartingWith(String programmeId);
+
+	public void deleteProgrammesStartingWith(String programmeId);
+
 	/**
 	 * This is the method to be used to return a student's registered Programme
 	 * ID.
@@ -32,6 +36,10 @@ public interface ProgrammeDAO {
 	 * Programme table.
 	 */
 	public List<Programme> listProgrammes();
+
+	public List<Programme> listProgrammes(boolean includeArchived, int offset, int limit);
+
+	public long countProgrammes(boolean includeArchived);
 	
 	/**
 	 * This is the method to be used to show a specific record from the

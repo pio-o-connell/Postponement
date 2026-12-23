@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.ModuleService;
@@ -47,18 +48,19 @@ public class StudentController {
 		
 		@RequestMapping(value="/listall", method = RequestMethod.GET) 
 		public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
-				ModelMap model) {			
-				
-				List<Student> listStudents=studentService.listStudents();
-				model.addAttribute("students", listStudents);
-				model.addAttribute("message", "List of Students");
-				if (archived) {
-					model.addAttribute("students", studentService.listArchivedStudents());
-					model.addAttribute("message", "List of archived students");
-				}
-				model.addAttribute("showArchived", archived);
-			    return "displayStudents";			
-			} 
+				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+				@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
+			addStudentPage(model, archived, page, size);
+			model.addAttribute("message", archived ? "List of archived students" : "List of Students");
+			return "displayStudents";
+		}
+
+		private void addStudentPage(ModelMap model, boolean archived, int page, int size) {
+			PagedResult<Student> studentPage = studentService.listStudents(archived, page, size);
+			model.addAttribute("studentPage", studentPage);
+			model.addAttribute("students", studentPage.getContent());
+			model.addAttribute("showArchived", archived);
+		}
 		
 		
 		@RequestMapping(value= "/display/id/{id}", method = RequestMethod.GET)
@@ -120,8 +122,7 @@ public class StudentController {
 			} catch (RecordInUseException e) {
 				model.addAttribute("message", e.getMessage());
 			}
-			List<Student> listStudents=studentService.listStudents();
-			model.addAttribute("students", listStudents);
+			addStudentPage(model, false, 0, 10);
 			return "displayStudents";
 		}
 
@@ -129,7 +130,7 @@ public class StudentController {
 		public String restoreStudent(@PathVariable String id, ModelMap model){
 			studentService.restoreStudent(id);
 			model.addAttribute("message", "Student "+ id + " has been restored");
-			model.addAttribute("students", studentService.listStudents());
+			addStudentPage(model, false, 0, 10);
 			return "displayStudents";
 		}
 
@@ -149,7 +150,7 @@ public class StudentController {
 					model.addAttribute("message", "Modification of student "+ studentId+ " failed");
 				}
 			}
-			model.addAttribute("students", studentService.listStudents());
+			addStudentPage(model, false, 0, 10);
 			return "displayStudents";
 		}
 		
@@ -178,11 +179,11 @@ public class StudentController {
 				studentService.createStudent(student.getStudentId(), student.getFirstName(),student.getLastName(),
 						student.getEmail());
 				model.addAttribute("message", "Student " + student.getStudentId()+ " has been added");
-				model.addAttribute("students", studentService.listStudents());
+				addStudentPage(model, false, 0, 10);
 			} catch (Exception e) {
 				System.out.println("creation of student failed");
 				model.addAttribute("message", "Creation of new student failed. ");
-				model.addAttribute("students", studentService.listStudents());
+				addStudentPage(model, false, 0, 10);
 				
 			}
 			

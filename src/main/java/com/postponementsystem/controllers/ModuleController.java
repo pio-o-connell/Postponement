@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
@@ -43,15 +44,20 @@ public class ModuleController {
 	
 	@RequestMapping(value="/listall",method=RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
-			ModelMap model){
-		List<Module> listModules = archived ? moduleService.listArchivedModules() : moduleService.listModules();
-		model.addAttribute("showArchived", archived);
-		model.addAttribute("modules",listModules);
-		Date date = new java.util.Date();
-		model.addAttribute("now", date);
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model){
+		addModulePage(model, archived, page, size);
 		model.addAttribute("message", "List of modules");
-		addSelectionLists(model);
 		return "displayModules";
+	}
+
+	private void addModulePage(ModelMap model, boolean archived, int page, int size) {
+		PagedResult<Module> modulePage = moduleService.listModules(archived, page, size);
+		model.addAttribute("modulePage", modulePage);
+		model.addAttribute("modules", modulePage.getContent());
+		model.addAttribute("showArchived", archived);
+		model.addAttribute("now", new java.util.Date());
+		addSelectionLists(model);
 	}
 	
 	
@@ -120,14 +126,12 @@ public class ModuleController {
 					newModule.getSemesterId());
 			model.addAttribute("message", "Module "+ newModule.getModuleId() + " with CRN "+ newModule.getCrnNumber()+
 					" has been added");
-			List<Module> listModules = moduleService.listModules();
-			model.addAttribute("modules",listModules);
+			addModulePage(model, false, 0, 10);
 		} catch (Exception e) {
 			model.addAttribute("message", "Creation of new module failed. ");
-			model.addAttribute("modules", moduleService.listModules());
+			addModulePage(model, false, 0, 10);
 			
 		}
-		addSelectionLists(model);
 		return "displayModules";
 	} 
 	
@@ -145,9 +149,7 @@ public class ModuleController {
 		} catch (RecordInUseException e) {
 			model.addAttribute("message", e.getMessage());
 		}
-		List<Module> listModules = moduleService.listModules();
-		model.addAttribute("modules",listModules);
-		addSelectionLists(model);
+		addModulePage(model, false, 0, 10);
 		return "displayModules";
 		
 		}
@@ -157,8 +159,7 @@ public class ModuleController {
 	{
 		moduleService.restoreModule(moduleId, crnNumber);
 		model.addAttribute("message", "Module "+ moduleId + " has been restored. Check its lecturer on the Assignments screen");
-		model.addAttribute("modules", moduleService.listModules());
-		addSelectionLists(model);
+		addModulePage(model, false, 0, 10);
 		return "displayModules";
 	}
 
@@ -181,8 +182,7 @@ public class ModuleController {
 				model.addAttribute("message", "Modification of module " + moduleId + " has failed");
 			}
 		}
-		model.addAttribute("modules", moduleService.listModules());
-		addSelectionLists(model);
+		addModulePage(model, false, 0, 10);
 		return "displayModules";
 	}
 

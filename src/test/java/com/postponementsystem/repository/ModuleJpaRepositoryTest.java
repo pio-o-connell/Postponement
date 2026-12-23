@@ -199,5 +199,18 @@ public class ModuleJpaRepositoryTest {
 		assertTrue(moduleNamesList.contains("Cloud Computing with Python"));
 		assertTrue(moduleNamesList.contains("Cloud Application Frameworks"));
 	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void testPaginatedModulesUseStableCompositeOrderAndMatchingCounts() {
+		moduleJpaRepository = (ModuleJpaRepository) autoWireContext.getBean("moduleJpaRepository");
+
+		List<Module> middlePage = moduleJpaRepository.listModules(false, 2, 1);
+
+		assertEquals(4, moduleJpaRepository.countModules(false));
+		assertEquals("COMP8038", middlePage.get(0).getModuleId());
+		assertTrue(moduleJpaRepository.listModules(false, 4, 1).isEmpty());
+		assertEquals(4, moduleJpaRepository.countModules(true));
+	}
 		
 }

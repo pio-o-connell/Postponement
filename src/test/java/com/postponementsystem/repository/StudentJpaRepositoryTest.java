@@ -15,7 +15,9 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.StudentJpaRepository;
+import com.postponementsystem.service.StudentServiceImpl;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
@@ -173,6 +175,30 @@ public class StudentJpaRepositoryTest {
 		
 		assertEquals(numAfter, numBefore-2);
 	
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void testPaginatedStudentsUseStableOrderAndMatchingCounts() {
+		studentJpaRepository = (StudentJpaRepository) autoWireContext.getBean("studentJpaRepository");
+
+		List<Student> firstPage = studentJpaRepository.listStudents(false, 0, 1);
+		List<Student> lastPage = studentJpaRepository.listStudents(false, 1, 1);
+
+		assertEquals(2, studentJpaRepository.countStudents(false));
+		assertEquals("R0004444", firstPage.get(0).getStudentId());
+		assertEquals("R0020934", lastPage.get(0).getStudentId());
+		assertTrue(studentJpaRepository.listStudents(false, 2, 1).isEmpty());
+		assertEquals(2, studentJpaRepository.countStudents(true));
+
+		StudentServiceImpl studentService = new StudentServiceImpl();
+		studentService.setStudentDAO(studentJpaRepository);
+		PagedResult<Student> invalidPage = studentService.listStudents(false, 100, 1);
+		assertEquals(1, invalidPage.getPage());
+		assertEquals("R0020934", invalidPage.getContent().get(0).getStudentId());
+		assertEquals(1, studentService.listStudents(false, 10, 0).getPageSize());
+		PagedResult<Student> cappedPageSize = studentService.listStudents(false, 0, 500);
+		assertEquals(100, cappedPageSize.getPageSize());
 	}
 	
 }

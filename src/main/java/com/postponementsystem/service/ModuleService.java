@@ -3,6 +3,7 @@ package com.postponementsystem.service;
 import java.util.List;
 
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.ModuleDAO;
 
 public interface ModuleService {
@@ -71,6 +72,8 @@ public interface ModuleService {
 	 * Module table.
 	 */
 	public List<Module> listModules();
+
+	public PagedResult<Module> listModules(boolean archived, int page, int pageSize);
 
 	/**
 	 * This is the method to be used to register a student for a specfic module.

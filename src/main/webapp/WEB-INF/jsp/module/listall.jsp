@@ -8,10 +8,14 @@
 <div class="toolbar">
 	<h2>Modules</h2>
 	<div class="action-pills">
+		<c:url var="moduleArchiveToggleUrl" value="/admin/module/listall">
+			<c:param name="archived" value="${not showArchived}"/>
+			<c:param name="size" value="${modulePage.pageSize}"/>
+		</c:url>
 		<c:choose>
-			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${ctx}/admin/module/listall">Hide archived</a></c:when>
+			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${moduleArchiveToggleUrl}">Hide archived</a></c:when>
 			<c:otherwise>
-				<a class="pill pill-neutral" href="${ctx}/admin/module/listall?archived=true">Show archived</a>
+				<a class="pill pill-neutral" href="${moduleArchiveToggleUrl}">Show archived</a>
 				<button type="button" class="button" data-dialog="addModule">Add New Module</button>
 			</c:otherwise>
 		</c:choose>
@@ -89,6 +93,12 @@
 		<div class="notification warning">No modules.</div>
 	</c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${modulePage}" scope="request"/>
+<c:set var="paginationPath" value="/admin/module/listall" scope="request"/>
+<c:set var="paginationPageParameter" value="page" scope="request"/>
+<c:set var="paginationLabel" value="Module list pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <dialog id="viewModule" class="modal" aria-labelledby="viewModuleTitle">
 	<div class="modal-head"><h2 id="viewModuleTitle">Module details</h2></div>

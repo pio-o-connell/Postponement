@@ -41,12 +41,30 @@ public class ProgrammeJpaRepository extends AbstractJpaRepository implements Pro
 	@Override
 	@Transactional
 	public List<Programme> deleteProgramme(String programmeId) {
+		deleteProgrammesStartingWith(programmeId);
+		return listProgrammes();
+	}
+
+	@Override
+	public boolean hasActiveProgrammesWithPostponementsStartingWith(String programmeId) {
+		if (programmeId == null || programmeId.isEmpty()) {
+			return false;
+		}
+		Long matching = em.createQuery("select count(p) from Programme p where p.archivedAt is null "
+				+ "and p.programmeId like :pattern and exists "
+				+ "(select d.posId from Postponement d where d.programmeId = p.programmeId)", Long.class)
+				.setParameter("pattern", programmeId + "%").getSingleResult();
+		return matching > 0;
+	}
+
+	@Override
+	@Transactional
+	public void deleteProgrammesStartingWith(String programmeId) {
 		// A blank identifier must never reach the pattern: it would delete every programme.
-		if (!programmeId.equals("")) {
+		if (programmeId != null && !programmeId.equals("")) {
 			execute(em.createQuery("delete from Programme p where p.programmeId like :pattern")
 					.setParameter("pattern", programmeId + "%"));
 		}
-		return listProgrammes();
 	}
 
 	@Override
@@ -61,6 +79,19 @@ public class ProgrammeJpaRepository extends AbstractJpaRepository implements Pro
 	public List<Programme> listProgrammes() {
 		return detached(em.createQuery("select p from Programme p where p.archivedAt is null order by p.programmeId",
 				Programme.class).getResultList());
+	}
+
+	@Override
+	public List<Programme> listProgrammes(boolean includeArchived, int offset, int limit) {
+		String where = includeArchived ? "" : " where p.archivedAt is null";
+		return detached(em.createQuery("select p from Programme p" + where + " order by p.programmeId",
+				Programme.class).setFirstResult(offset).setMaxResults(limit).getResultList());
+	}
+
+	@Override
+	public long countProgrammes(boolean includeArchived) {
+		return em.createQuery("select count(p) from Programme p"
+				+ (includeArchived ? "" : " where p.archivedAt is null"), Long.class).getSingleResult();
 	}
 
 	@Override

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.Programme;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.ProgrammeDAO;
@@ -55,16 +56,12 @@ public class ProgrammeServiceImpl implements ProgrammeService {
 	@Override
 	@Transactional(rollbackFor = Exception.class)
 	public boolean removeProgramme(String programmeId) {
-		if (postponementDAO != null && programmeId != null && !programmeId.isEmpty()) {
-			for (Programme programme : programmeDAO.listProgrammes()) {
-				if (programme.getProgrammeId().startsWith(programmeId)
-						&& postponementDAO.countPostponementsReferencingProgramme(programme.getProgrammeId()) > 0) {
-					programmeDAO.setProgrammeArchived(programmeId, true);
-					return true;
-				}
-			}
+		if (postponementDAO != null
+				&& programmeDAO.hasActiveProgrammesWithPostponementsStartingWith(programmeId)) {
+			programmeDAO.setProgrammeArchived(programmeId, true);
+			return true;
 		}
-		programmeDAO.deleteProgramme(programmeId);
+		programmeDAO.deleteProgrammesStartingWith(programmeId);
 		return false;
 	}
 
@@ -88,6 +85,20 @@ public class ProgrammeServiceImpl implements ProgrammeService {
 	@Override
 	public List<Programme> listProgrammes() {
 		return programmeDAO.listProgrammes();
+	}
+
+	@Override
+	public PagedResult<Programme> listProgrammes(boolean archived, int page, int pageSize) {
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = programmeDAO.countProgrammes(archived);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Programme>(
+				programmeDAO.listProgrammes(archived, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 	@Override

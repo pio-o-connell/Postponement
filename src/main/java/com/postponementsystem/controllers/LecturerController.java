@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
@@ -46,18 +47,19 @@ public class LecturerController {
 		
 		@RequestMapping(value="/listall", method = RequestMethod.GET) 
 		public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
-				ModelMap model) {			
-				
-				List<Lecturer> listLecturers=lecturerService.listLecturers();
-				model.addAttribute("lecturers", listLecturers);
-				model.addAttribute("message", "List of Lecturers");
-				if (archived) {
-					model.addAttribute("lecturers", lecturerService.listArchivedLecturers());
-					model.addAttribute("message", "List of archived lecturers");
-				}
-				model.addAttribute("showArchived", archived);
-			    return "displayLecturers";			
-			} 
+				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+				@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
+			addLecturerPage(model, archived, page, size);
+			model.addAttribute("message", archived ? "List of archived lecturers" : "List of Lecturers");
+			return "displayLecturers";
+		}
+
+		private void addLecturerPage(ModelMap model, boolean archived, int page, int size) {
+			PagedResult<Lecturer> lecturerPage = lecturerService.listLecturers(archived, page, size);
+			model.addAttribute("lecturerPage", lecturerPage);
+			model.addAttribute("lecturers", lecturerPage.getContent());
+			model.addAttribute("showArchived", archived);
+		}
 		
 		
 		@RequestMapping(value= "/display/id/{id}", method = RequestMethod.GET)
@@ -131,8 +133,7 @@ public class LecturerController {
 				model.addAttribute("message", e.getMessage());
 			}
 			
-			List<Lecturer> listLecturers=lecturerService.listLecturers();
-			model.addAttribute("lecturers", listLecturers);
+			addLecturerPage(model, false, 0, 10);
 			return "displayLecturers";
 		}
 
@@ -140,7 +141,7 @@ public class LecturerController {
 		public String restoreLecturer(@PathVariable String id, ModelMap model){
 			lecturerService.restoreLecturer(id);
 			model.addAttribute("message", "Lecturer "+ id + " has been restored. Assign them to modules and programmes again on the Assignments screen");
-			model.addAttribute("lecturers", lecturerService.listLecturers());
+			addLecturerPage(model, false, 0, 10);
 			return "displayLecturers";
 		}
 
@@ -160,7 +161,7 @@ public class LecturerController {
 					model.addAttribute("message", "Modification of lecturer "+ lectId+ " has failed");
 				}
 			}
-			model.addAttribute("lecturers", lecturerService.listLecturers());
+			addLecturerPage(model, false, 0, 10);
 			return "displayLecturers";
 		}
 		
@@ -188,10 +189,10 @@ public class LecturerController {
 				lecturerService.createLecturer(lecturer.getLectId(), lecturer.getFirstName(),lecturer.getLastName(),
 						lecturer.getEmail());
 				model.addAttribute("message", "Lecturer " + lecturer.getLectId()+ " has been added");
-				model.addAttribute("lecturers", lecturerService.listLecturers());
+				addLecturerPage(model, false, 0, 10);
 			} catch (Exception e) {
 				model.addAttribute("message", "Creation of new lecturer failed.");
-				model.addAttribute("lecturers", lecturerService.listLecturers());
+				addLecturerPage(model, false, 0, 10);
 				
 			}
 			

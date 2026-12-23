@@ -70,6 +70,20 @@ public class ModuleJpaRepository extends AbstractJpaRepository implements Module
 	}
 
 	@Override
+	public List<Module> listModules(boolean includeArchived, int offset, int limit) {
+		String where = includeArchived ? "" : " where m.archivedAt is null";
+		return detached(em.createQuery("select m from ModuleOffering m" + where
+				+ " order by m.moduleId, m.crnNumber", Module.class)
+				.setFirstResult(offset).setMaxResults(limit).getResultList());
+	}
+
+	@Override
+	public long countModules(boolean includeArchived) {
+		return em.createQuery("select count(m) from ModuleOffering m"
+				+ (includeArchived ? "" : " where m.archivedAt is null"), Long.class).getSingleResult();
+	}
+
+	@Override
 	public List<Module> listArchivedModules() {
 		return detached(em.createQuery("select m from ModuleOffering m where m.archivedAt is not null "
 				+ "order by m.moduleId, m.crnNumber", Module.class).getResultList());

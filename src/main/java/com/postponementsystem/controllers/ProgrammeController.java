@@ -19,6 +19,7 @@ import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
@@ -43,15 +44,20 @@ public class ProgrammeController {
 	
 	@RequestMapping(value="/listall",method=RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
-			ModelMap model){
-		List<Programme> progList = archived ? programmeService.listArchivedProgrammes() : programmeService.listProgrammes();
-		model.addAttribute("showArchived", archived);
-		model.addAttribute("programmes", progList);//add this info to model to display in jsp with attribute programmes
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model){
+		addProgrammePage(model, archived, page, size);
 		model.addAttribute("message", "List of all programmes");
-		model.addAttribute("lecturers", lecturerService.listLecturers());
 		return "displayProgrammes";//return a view name displayProgrammes
 	}
 
+	private void addProgrammePage(ModelMap model, boolean archived, int page, int size) {
+		PagedResult<Programme> programmePage = programmeService.listProgrammes(archived, page, size);
+		model.addAttribute("programmePage", programmePage);
+		model.addAttribute("programmes", programmePage.getContent());
+		model.addAttribute("showArchived", archived);
+		model.addAttribute("lecturers", lecturerService.listLecturers());
+	}
 	
 	@RequestMapping(value= "/display/id/{id}", method = RequestMethod.GET)
 	public String displayProgrammeById(@PathVariable String id, ModelMap model){
@@ -83,24 +89,22 @@ public class ProgrammeController {
 	public String delete(@PathVariable String programmeId,ModelMap model){
 		try {
 			boolean archived = programmeService.removeProgramme(programmeId);
-			model.addAttribute("programmes", programmeService.listProgrammes());
+			addProgrammePage(model, false, 0, 10);
 			model.addAttribute("message", archived
 					? "Programme "+programmeId+" has postponement applications, so it has been archived and its history preserved"
 					: "Programme list after deleting programme Id "+programmeId);
 		} catch (RecordInUseException e) {
-			model.addAttribute("programmes", programmeService.listProgrammes());
+			addProgrammePage(model, false, 0, 10);
 			model.addAttribute("message", e.getMessage());
 		}
-		model.addAttribute("lecturers", lecturerService.listLecturers());
 		return "displayProgrammes";
 	}
 
 	@RequestMapping(value="/restore/{programmeId}",method=RequestMethod.POST)
 	public String restore(@PathVariable String programmeId,ModelMap model){
 		programmeService.restoreProgramme(programmeId);
-		model.addAttribute("programmes", programmeService.listProgrammes());
+		addProgrammePage(model, false, 0, 10);
 		model.addAttribute("message", "Programme "+programmeId+" has been restored. Check its coordinator on the Assignments screen");
-		model.addAttribute("lecturers", lecturerService.listLecturers());
 		return "displayProgrammes";
 	}
 
@@ -121,8 +125,7 @@ public class ProgrammeController {
 				model.addAttribute("message", "Modification of programme " + programmeId + " has failed");
 			}
 		}
-		model.addAttribute("programmes", programmeService.listProgrammes());
-		model.addAttribute("lecturers", lecturerService.listLecturers());
+		addProgrammePage(model, false, 0, 10);
 		return "displayProgrammes";
 	}
 
@@ -152,13 +155,12 @@ public class ProgrammeController {
 			programmeService.createProgramme(newProgramme.getProgrammeId(), newProgramme.getNumYears(),
 					newProgramme.getCoordinatorId(), jan);//all attributes passed back added to overloaded constructor to create a new instance of programme
 			model.addAttribute("message", "Programme " + newProgramme.getProgrammeId()+ " has been added");
-			model.addAttribute("programmes", programmeService.listProgrammes());
+			addProgrammePage(model, false, 0, 10);
 		}catch(Exception e ){
 			model.addAttribute("message", "Creation of new programme failed.");
-			model.addAttribute("programmes", programmeService.listProgrammes());
+			addProgrammePage(model, false, 0, 10);
 			
 		}
-		model.addAttribute("lecturers", lecturerService.listLecturers());
 
 		return "displayProgrammes";//passing logical view name and model
 	}
@@ -173,22 +175,18 @@ public class ProgrammeController {
 	
 	@RequestMapping(value="/deleteProg",method=RequestMethod.POST)
 	public String deleteProgramme(@ModelAttribute("removeProgramme")   Programme removeProgramme, ModelMap model){//the  Programme with key removeProgramme passed back 
-		model.addAttribute("deletedProg", removeProgramme.getProgrammeId());//add attribute from getProgrammeId() of removeProgramme passed back to key deletedProg
-
-		try{
-			//programmeDAO.deleteProgramme(removeProgramme.getProgrammeId());//passing value retreived back to be deleted
-			List<Programme> progList =programmeService.deleteProgramme(removeProgramme.getProgrammeId());//get list of programmes after the delete action
-			model.addAttribute("programmes", progList);//adding list of programmes to model
-			model.addAttribute("message", "Programme list after deleting "+removeProgramme.getProgrammeId());
-			if(!(removeProgramme.getProgrammeId().length()==11))
-				model.addAttribute("message", "No programme deleted as none selected");
-			//return "displayProgAfterDelete";//passing logical view name and model
-			return "displayProgrammes";//passing logical view name and model
-
-		}catch(Exception e ){
-			
+		String programmeId = removeProgramme.getProgrammeId();
+		model.addAttribute("deletedProg", programmeId);
+		if (programmeId == null || programmeId.trim().isEmpty()) {
+			model.addAttribute("message", "No programme deleted as none selected");
+		} else {
+			boolean archived = programmeService.removeProgramme(programmeId);
+			model.addAttribute("message", archived
+					? "Programme " + programmeId + " has postponement applications, so it has been archived and its history preserved"
+					: "Programme list after deleting " + programmeId);
 		}
-		return null;
+		addProgrammePage(model, false, 0, 10);
+		return "displayProgrammes";
 	}
 
 	

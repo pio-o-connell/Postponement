@@ -174,11 +174,27 @@ public interface PostponementDAO {
 
 	List<Postponement> listPostponementDetails(boolean includeArchived);
 
+	List<Postponement> listPostponementDetails(boolean includeArchived, int offset, int limit);
+
+	long countPostponementDetails(boolean includeArchived);
+
 	List<Postponement> listPostponementDetailsByStudent(String studentId);
+
+	List<Postponement> listModuleApplicationsByStudent(String studentId, int offset, int limit);
+
+	long countModuleApplicationsByStudent(String studentId);
 
 	List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId);
 
+	List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int offset, int limit);
+
+	long countPendingPostponementDetailsByLecturer(String lecturerId);
+
 	List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId);
+
+	List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int offset, int limit);
+
+	long countProcessedPostponementDetailsByLecturer(String lecturerId);
 
 	List<Postponement> listPostponementDetailsByGroup(int groupId);
 
@@ -186,9 +202,18 @@ public interface PostponementDAO {
 
 	List<com.postponementsystem.domain.ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId);
 
+	List<com.postponementsystem.domain.ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId,
+			int offset, int limit);
+
+	long countProgrammeApplicationsByStudent(String studentId);
+
 	List<com.postponementsystem.domain.ProgrammeApplication> listProgrammeApplicationsByCoordinator(
 			String coordinatorId);
 
+	List<com.postponementsystem.domain.ProgrammeApplication> listProgrammeApplicationsByCoordinator(
+			String coordinatorId, int offset, int limit);
+
+	long countProgrammeApplicationsByCoordinator(String coordinatorId);
 	int withdrawIfPending(int id, String studentId);
 
 	int reassignPostponement(int id, String newLecturerId);

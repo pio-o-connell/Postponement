@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.ModuleDAO;
@@ -112,6 +113,19 @@ public class ModuleServiceImpl implements ModuleService {
 	@Override
 	public List<Module> listModules() {
 		return moduleDAO.listModules();
+	}
+
+	@Override
+	public PagedResult<Module> listModules(boolean archived, int page, int pageSize) {
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = moduleDAO.countModules(archived);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Module>(moduleDAO.listModules(archived, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 	@Override

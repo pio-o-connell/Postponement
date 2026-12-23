@@ -25,6 +25,7 @@ import com.postponementsystem.domain.PostponementHistory;
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.LecturerNotification;
 import com.postponementsystem.domain.ProgrammeApplication;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.InvalidPostponementStateException;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.LecturerDAO;
@@ -525,9 +526,39 @@ public class PostponementServiceImpl implements PostponementService {
 	}
 
 	@Override
+	public PagedResult<Postponement> listPostponementDetails(boolean includeArchived, int page, int pageSize) {
+		requireAdministrator();
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countPostponementDetails(includeArchived);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Postponement>(
+				postponementDAO.listPostponementDetails(includeArchived, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
+	}
+
+	@Override
 	public List<Postponement> listPostponementDetailsByStudent(String studentId) {
 		requireSelfOrAdministrator(studentId);
 		return postponementDAO.listPostponementDetailsByStudent(studentId);
+	}
+
+	@Override
+	public PagedResult<Postponement> listModuleApplicationsByStudent(String studentId, int page, int pageSize) {
+		requireSelfOrAdministrator(studentId);
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countModuleApplicationsByStudent(studentId);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Postponement>(
+				postponementDAO.listModuleApplicationsByStudent(studentId, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 	@Override
@@ -537,9 +568,39 @@ public class PostponementServiceImpl implements PostponementService {
 	}
 
 	@Override
+	public PagedResult<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int page,
+			int pageSize) {
+		requireSelfOrAdministrator(lecturerId);
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countPendingPostponementDetailsByLecturer(lecturerId);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Postponement>(postponementDAO.listPendingPostponementDetailsByLecturer(lecturerId,
+				safePage * safePageSize, safePageSize), safePage, safePageSize, total);
+	}
+
+	@Override
 	public List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId) {
 		requireSelfOrAdministrator(lecturerId);
 		return postponementDAO.listProcessedPostponementDetailsByLecturer(lecturerId);
+	}
+
+	@Override
+	public PagedResult<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int page,
+			int pageSize) {
+		requireSelfOrAdministrator(lecturerId);
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countProcessedPostponementDetailsByLecturer(lecturerId);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Postponement>(postponementDAO.listProcessedPostponementDetailsByLecturer(lecturerId,
+				safePage * safePageSize, safePageSize), safePage, safePageSize, total);
 	}
 
 	@Override
@@ -569,9 +630,42 @@ public class PostponementServiceImpl implements PostponementService {
 	}
 
 	@Override
+	public PagedResult<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId, int page,
+			int pageSize) {
+		requireSelfOrAdministrator(studentId);
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countProgrammeApplicationsByStudent(studentId);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<ProgrammeApplication>(
+				postponementDAO.listProgrammeApplicationsByStudent(studentId, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
+	}
+
+	@Override
 	public List<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId) {
 		requireSelfOrAdministrator(coordinatorId);
 		return postponementDAO.listProgrammeApplicationsByCoordinator(coordinatorId);
+	}
+
+	@Override
+	public PagedResult<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId, int page,
+			int pageSize) {
+		requireSelfOrAdministrator(coordinatorId);
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = postponementDAO.countProgrammeApplicationsByCoordinator(coordinatorId);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<ProgrammeApplication>(
+				postponementDAO.listProgrammeApplicationsByCoordinator(coordinatorId,
+						safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 	@Override

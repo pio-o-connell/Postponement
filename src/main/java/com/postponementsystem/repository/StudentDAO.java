@@ -59,6 +59,10 @@ public interface StudentDAO {
 	 */
 	public List<Student> listStudents();
 
+	public List<Student> listStudents(boolean includeArchived, int offset, int limit);
+
+	public long countStudents(boolean includeArchived);
+
 	/**
 	 * This is the method used to count the rows in the table.
 	 */

@@ -2,7 +2,9 @@ package com.postponementsystem.repository;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.TypedQuery;
 
@@ -369,8 +371,18 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	private List<Postponement> detailQuery(String where, Object... namedParameters) {
 		TypedQuery<Object[]> query = em.createQuery(DETAIL_SELECT + where + " order by d.posId", Object[].class);
 		bind(query, namedParameters);
+		return mapPostponementDetails(query.getResultList());
+	}
+
+	private List<Postponement> detailPageQuery(String where, int offset, int limit, Object... namedParameters) {
+		TypedQuery<Object[]> query = em.createQuery(DETAIL_SELECT + where + " order by d.posId", Object[].class);
+		bind(query, namedParameters);
+		return mapPostponementDetails(query.setFirstResult(offset).setMaxResults(limit).getResultList());
+	}
+
+	private List<Postponement> mapPostponementDetails(List<Object[]> rows) {
 		List<Postponement> result = new ArrayList<Postponement>();
-		for (Object[] row : query.getResultList()) {
+		for (Object[] row : rows) {
 			Postponement postponement = (Postponement) row[0];
 			em.detach(postponement);
 			postponement.setStudentName(name((String) row[1], (String) row[2]));
@@ -395,8 +407,33 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	}
 
 	@Override
+	public List<Postponement> listPostponementDetails(boolean includeArchived, int offset, int limit) {
+		String where = includeArchived ? "" : "where d.archivedAt is null";
+		return detailPageQuery(where, offset, limit);
+	}
+
+	@Override
+	public long countPostponementDetails(boolean includeArchived) {
+		return em.createQuery("select count(d) from Postponement d"
+				+ (includeArchived ? "" : " where d.archivedAt is null"), Long.class).getSingleResult();
+	}
+
+	@Override
 	public List<Postponement> listPostponementDetailsByStudent(String studentId) {
 		return detailQuery("where d.studentId = :student and d.archivedAt is null", "student", studentId);
+	}
+
+	@Override
+	public List<Postponement> listModuleApplicationsByStudent(String studentId, int offset, int limit) {
+		return detailPageQuery("where d.studentId = :student and d.groupId is null and d.archivedAt is null",
+				offset, limit, "student", studentId);
+	}
+
+	@Override
+	public long countModuleApplicationsByStudent(String studentId) {
+		return em.createQuery("select count(d) from Postponement d where d.studentId = :student "
+				+ "and d.groupId is null and d.archivedAt is null", Long.class)
+				.setParameter("student", studentId).getSingleResult();
 	}
 
 	@Override
@@ -406,9 +443,37 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	}
 
 	@Override
+	public List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int offset, int limit) {
+		return detailPageQuery("where d.lectId = :lecturer and d.approval = 'False' and d.archivedAt is null",
+				offset, limit, "lecturer", lecturerId);
+	}
+
+	@Override
+	public long countPendingPostponementDetailsByLecturer(String lecturerId) {
+		return em.createQuery("select count(d) from Postponement d where d.lectId = :lecturer "
+				+ "and d.approval = 'False' and d.archivedAt is null", Long.class)
+				.setParameter("lecturer", lecturerId).getSingleResult();
+	}
+
+	@Override
 	public List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId) {
 		return detailQuery("where (d.lectId = :lecturer or d.decisionLecturerId = :lecturer) "
 				+ "and d.approval in ('True', 'Rejected') and d.archivedAt is null", "lecturer", lecturerId);
+	}
+
+	@Override
+	public List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int offset, int limit) {
+		return detailPageQuery("where (d.lectId = :lecturer or d.decisionLecturerId = :lecturer) "
+				+ "and d.approval in ('True', 'Rejected') and d.archivedAt is null",
+				offset, limit, "lecturer", lecturerId);
+	}
+
+	@Override
+	public long countProcessedPostponementDetailsByLecturer(String lecturerId) {
+		return em.createQuery("select count(d) from Postponement d where "
+				+ "(d.lectId = :lecturer or d.decisionLecturerId = :lecturer) "
+				+ "and d.approval in ('True', 'Rejected') and d.archivedAt is null", Long.class)
+				.setParameter("lecturer", lecturerId).getSingleResult();
 	}
 
 	@Override
@@ -434,6 +499,56 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 		return applications;
 	}
 
+	private List<ProgrammeApplication> applicationPageQuery(String where, int offset, int limit,
+			Object... namedParameters) {
+		TypedQuery<Object[]> query = em.createQuery(APPLICATION_SELECT + where + " order by pa.groupId",
+				Object[].class);
+		bind(query, namedParameters);
+		List<Object[]> rows = query.setFirstResult(offset).setMaxResults(limit).getResultList();
+		List<ProgrammeApplication> applications = new ArrayList<ProgrammeApplication>();
+		List<Integer> groupIds = new ArrayList<Integer>();
+		Map<Integer, ProgrammeApplication> applicationsByGroupId = new HashMap<Integer, ProgrammeApplication>();
+		for (Object[] row : rows) {
+			ProgrammeApplication application = (ProgrammeApplication) row[0];
+			em.detach(application);
+			application.setStudentName(name((String) row[1], (String) row[2]));
+			application.setCoordinatorName(name((String) row[3], (String) row[4]));
+			applications.add(application);
+			groupIds.add(application.getGroupId());
+			applicationsByGroupId.put(application.getGroupId(), application);
+		}
+		if (!groupIds.isEmpty()) {
+			List<Object[]> counts = em.createQuery("select p.groupId, count(p), "
+					+ "sum(case when p.approval = 'True' then 1 else 0 end), "
+					+ "sum(case when p.approval = 'False' then 1 else 0 end), "
+					+ "sum(case when p.approval = 'Rejected' then 1 else 0 end), "
+					+ "sum(case when p.approval = 'Withdrawn' then 1 else 0 end), min(p.posId) "
+					+ "from Postponement p where p.groupId in :groups and p.archivedAt is null "
+					+ "group by p.groupId", Object[].class).setParameter("groups", groupIds).getResultList();
+			for (Object[] row : counts) {
+				ProgrammeApplication application = applicationsByGroupId.get((Integer) row[0]);
+				if (application != null) {
+					application.setSummaryCounts(((Number) row[1]).intValue(), ((Number) row[2]).intValue(),
+							((Number) row[3]).intValue(), ((Number) row[4]).intValue(),
+							((Number) row[5]).intValue(), ((Number) row[6]).intValue());
+				}
+			}
+			for (ProgrammeApplication application : applications) {
+				if (!application.hasSummaryCounts()) {
+					application.setSummaryCounts(0, 0, 0, 0, 0, 0);
+				}
+			}
+		}
+		return applications;
+	}
+
+	private long countApplications(String where, Object... namedParameters) {
+		jakarta.persistence.TypedQuery<Long> query = em.createQuery(
+				"select count(pa) from ProgrammeApplication pa " + where, Long.class);
+		bind(query, namedParameters);
+		return query.getSingleResult();
+	}
+
 	@Override
 	public ProgrammeApplication getProgrammeApplication(int groupId) {
 		List<ProgrammeApplication> found = applicationQuery("where pa.groupId = :group", "group", groupId);
@@ -446,10 +561,31 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	}
 
 	@Override
+	public List<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId, int offset, int limit) {
+		return applicationPageQuery("where pa.studentId = :student", offset, limit, "student", studentId);
+	}
+
+	@Override
+	public long countProgrammeApplicationsByStudent(String studentId) {
+		return countApplications("where pa.studentId = :student", "student", studentId);
+	}
+
+	@Override
 	public List<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId) {
 		return applicationQuery("where pa.coordinatorId = :coordinator", "coordinator", coordinatorId);
 	}
 
+	@Override
+	public List<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId, int offset,
+			int limit) {
+		return applicationPageQuery("where pa.coordinatorId = :coordinator", offset, limit,
+				"coordinator", coordinatorId);
+	}
+
+	@Override
+	public long countProgrammeApplicationsByCoordinator(String coordinatorId) {
+		return countApplications("where pa.coordinatorId = :coordinator", "coordinator", coordinatorId);
+	}
 	@Override
 	@Transactional
 	public int withdrawIfPending(int id, String studentId) {

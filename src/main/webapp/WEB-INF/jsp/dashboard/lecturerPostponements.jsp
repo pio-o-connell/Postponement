@@ -71,23 +71,39 @@
 	</c:otherwise>
 </c:choose>
 
-<c:if test="${not processedView and not empty oversightApplications}">
+<c:set var="paginationResult" value="${postponementPage}" scope="request"/>
+<c:set var="paginationPath" value="${processedView ? '/lecturer/processed' : '/lecturer/pending'}" scope="request"/>
+<c:set var="paginationPageParameter" value="page" scope="request"/>
+<c:set var="paginationLabel" value="Lecturer application pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
+
+<c:if test="${not processedView}">
 	<h3>Programme applications you coordinate</h3>
 	<p class="hint">Oversight only: you can see every module decision, but you can decide only the modules assigned to you.</p>
-	<div class="table-wrap">
-		<table id="oversightTable">
-			<thead><tr><th>Student</th><th>Programme</th><th>Modules</th><th>Status</th><th>Actions</th></tr></thead>
-			<tbody>
-				<c:forEach var="application" items="${oversightApplications}">
-					<tr>
-						<td><c:out value="${application.studentName}"/></td>
-						<td><c:out value="${application.programmeId}"/></td>
-						<td><c:out value="${application.approvedCount}"/> approved, <c:out value="${application.pendingCount}"/> pending, <c:out value="${application.rejectedCount}"/> rejected</td>
-						<td><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
-						<td><div class="action-pills"><a class="pill pill-view" href="${ctx}/lecturer/applications/group/${application.groupId}">View</a></div></td>
-					</tr>
-				</c:forEach>
-			</tbody>
-		</table>
-	</div>
+	<c:choose>
+		<c:when test="${not empty oversightApplications}">
+			<div class="table-wrap">
+				<table id="oversightTable">
+					<thead><tr><th>Student</th><th>Programme</th><th>Modules</th><th>Status</th><th>Actions</th></tr></thead>
+					<tbody>
+						<c:forEach var="application" items="${oversightApplications}">
+							<tr>
+								<td><c:out value="${application.studentName}"/></td>
+								<td><c:out value="${application.programmeId}"/></td>
+								<td><c:out value="${application.approvedCount}"/> approved, <c:out value="${application.pendingCount}"/> pending, <c:out value="${application.rejectedCount}"/> rejected</td>
+								<td><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
+								<td><div class="action-pills"><a class="pill pill-view" href="${ctx}/lecturer/applications/group/${application.groupId}">View</a></div></td>
+							</tr>
+						</c:forEach>
+					</tbody>
+				</table>
+			</div>
+		</c:when>
+		<c:otherwise><p class="muted">No programme applications are assigned to your oversight.</p></c:otherwise>
+	</c:choose>
+	<c:set var="paginationResult" value="${oversightApplicationPage}" scope="request"/>
+	<c:set var="paginationPath" value="/lecturer/pending" scope="request"/>
+	<c:set var="paginationPageParameter" value="oversightPage" scope="request"/>
+	<c:set var="paginationLabel" value="Programme oversight pagination" scope="request"/>
+	<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 </c:if>

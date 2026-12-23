@@ -3,6 +3,7 @@ package com.postponementsystem.service;
 import java.util.List;
 
 import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.LecturerDAO;
 
 public interface LecturerService {
@@ -59,6 +60,8 @@ public interface LecturerService {
 	 * Lecturer table.
 	 */
 	public List<Lecturer> listLecturers();
+
+	public PagedResult<Lecturer> listLecturers(boolean archived, int page, int pageSize);
 
 	public List<Lecturer> listArchivedLecturers();
 

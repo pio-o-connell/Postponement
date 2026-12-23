@@ -8,10 +8,14 @@
 <div class="toolbar">
 	<h2>Students</h2>
 	<div class="action-pills">
+		<c:url var="studentArchiveToggleUrl" value="/admin/student/listall">
+			<c:param name="archived" value="${not showArchived}"/>
+			<c:param name="size" value="${studentPage.pageSize}"/>
+		</c:url>
 		<c:choose>
-			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${ctx}/admin/student/listall">Hide archived</a></c:when>
+			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${studentArchiveToggleUrl}">Hide archived</a></c:when>
 			<c:otherwise>
-				<a class="pill pill-neutral" href="${ctx}/admin/student/listall?archived=true">Show archived</a>
+				<a class="pill pill-neutral" href="${studentArchiveToggleUrl}">Show archived</a>
 				<button type="button" class="button" data-dialog="addStudent">Add New Student</button>
 			</c:otherwise>
 		</c:choose>
@@ -76,6 +80,12 @@
 		<div class="notification warning">No students.</div>
 	</c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${studentPage}" scope="request"/>
+<c:set var="paginationPath" value="/admin/student/listall" scope="request"/>
+<c:set var="paginationPageParameter" value="page" scope="request"/>
+<c:set var="paginationLabel" value="Student list pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <dialog id="viewStudent" class="modal" aria-labelledby="viewStudentTitle">
 	<div class="modal-head"><h2 id="viewStudentTitle">Student details</h2></div>

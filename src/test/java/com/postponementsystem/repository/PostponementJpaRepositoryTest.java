@@ -20,6 +20,7 @@ import org.springframework.test.context.support.DependencyInjectionTestExecution
 
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.repository.PostponementJpaRepository;
 import com.postponementsystem.repository.ModuleJpaRepository;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
@@ -248,6 +249,60 @@ public class PostponementJpaRepositoryTest {
 		postponementJpaRepository = (PostponementJpaRepository) autoWireContext.getBean("postponementJpaRepository");
 		int id = postponementJpaRepository.createModulePostponementGetId("R0004444", "COMP8040", 24248);
 		assertEquals("R0004444", postponementJpaRepository.getPostponement(id).getStudentId());
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void testPaginatedPostponementsApplyArchiveAndLecturerFilters() {
+		postponementJpaRepository = (PostponementJpaRepository) autoWireContext.getBean("postponementJpaRepository");
+		int firstId = postponementJpaRepository.createPostponementGetId(
+				"R0004444", "L001", "KCMSD_Y5", "COMP8040");
+		int secondId = postponementJpaRepository.createPostponementGetId(
+				"R0020934", "L001", "KCLDC_Y4", "COMP8038");
+
+		assertEquals(2, postponementJpaRepository.countPostponementDetails(false));
+		assertEquals(firstId, postponementJpaRepository.listPostponementDetails(false, 0, 1).get(0).getPosId());
+		assertEquals(secondId, postponementJpaRepository.listPostponementDetails(false, 1, 1).get(0).getPosId());
+		assertEquals(2, postponementJpaRepository.countPendingPostponementDetailsByLecturer("L001"));
+		assertEquals(0, postponementJpaRepository.countPendingPostponementDetailsByLecturer("L002"));
+		assertEquals(1, postponementJpaRepository.listPendingPostponementDetailsByLecturer("L001", 1, 1).size());
+		assertEquals(1, postponementJpaRepository.countModuleApplicationsByStudent("R0004444"));
+		assertEquals(1, postponementJpaRepository.countModuleApplicationsByStudent("R0020934"));
+		assertEquals(0, postponementJpaRepository.countModuleApplicationsByStudent("R9999999"));
+
+		postponementJpaRepository.approveModulePostponement("R0004444", "COMP8040");
+		assertEquals(1, postponementJpaRepository.countPendingPostponementDetailsByLecturer("L001"));
+		assertEquals(1, postponementJpaRepository.countProcessedPostponementDetailsByLecturer("L001"));
+		assertEquals(1, postponementJpaRepository.listProcessedPostponementDetailsByLecturer("L001", 0, 1).size());
+
+		postponementJpaRepository.archivePostponement(firstId, "ADMIN");
+		assertEquals(1, postponementJpaRepository.countPostponementDetails(false));
+		assertEquals(2, postponementJpaRepository.countPostponementDetails(true));
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void testPaginatedProgrammeApplicationsLoadAggregatesWithoutModuleHistory() {
+		postponementJpaRepository = (PostponementJpaRepository) autoWireContext.getBean("postponementJpaRepository");
+		long countBefore = postponementJpaRepository.countProgrammeApplicationsByStudent("R0020934");
+		postponementJpaRepository.createProgrammePostponement("R0020934", "KCLDC_Y4");
+
+		List<ProgrammeApplication> studentPage =
+				postponementJpaRepository.listProgrammeApplicationsByStudent("R0020934", 0, 100);
+		List<ProgrammeApplication> coordinatorPage =
+				postponementJpaRepository.listProgrammeApplicationsByCoordinator("L002", 0, 100);
+		ProgrammeApplication createdApplication = studentPage.get(studentPage.size() - 1);
+
+		assertEquals(countBefore + 1, postponementJpaRepository.countProgrammeApplicationsByStudent("R0020934"));
+		assertEquals(coordinatorPage.size(), postponementJpaRepository.countProgrammeApplicationsByCoordinator("L002"));
+		assertTrue(coordinatorPage.stream().anyMatch(
+				application -> application.getGroupId() == createdApplication.getGroupId()));
+		assertTrue(studentPage.stream().allMatch(application -> "R0020934".equals(application.getStudentId())));
+		assertEquals(2, createdApplication.getModuleCount());
+		assertEquals(2, createdApplication.getPendingCount());
+		assertTrue(createdApplication.getModules().isEmpty());
+		assertTrue(postponementJpaRepository.listProgrammeApplicationsByStudent(
+				"R0020934", studentPage.size(), 1).isEmpty());
 	}
 
 }

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.LecturerDAO;
@@ -99,6 +100,19 @@ public class LecturerServiceImpl implements LecturerService {
 	@Override
 	public List<Lecturer> listLecturers() {
 		return lecturerDAO.listLecturers();
+	}
+
+	@Override
+	public PagedResult<Lecturer> listLecturers(boolean archived, int page, int pageSize) {
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = lecturerDAO.countLecturers(archived);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		return new PagedResult<Lecturer>(lecturerDAO.listLecturers(archived, safePage * safePageSize, safePageSize),
+				safePage, safePageSize, total);
 	}
 
 }

@@ -48,6 +48,7 @@ import com.postponementsystem.domain.Mail;
 import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.GoogleDriveDocumentStorage;
 import com.postponementsystem.service.LecturerService;
@@ -94,10 +95,12 @@ public class PostponementController {
 
 	@RequestMapping(value = "/listall", method = RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
-			ModelMap model) {
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
 		Date date = new java.util.Date();
-		List<Postponement> listPostponements = postponementService.listPostponementDetails(archived);
-		model.addAttribute("postponements", listPostponements);
+		PagedResult<Postponement> postponementPage = postponementService.listPostponementDetails(archived, page, size);
+		model.addAttribute("postponementPage", postponementPage);
+		model.addAttribute("postponements", postponementPage.getContent());
 		model.addAttribute("students", studentService.listStudents());
 		model.addAttribute("lecturers", lecturerService.listLecturers());
 		model.addAttribute("registrations", postponementService.listRegistrationChoices());

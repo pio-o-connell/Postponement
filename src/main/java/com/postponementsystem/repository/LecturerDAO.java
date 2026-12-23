@@ -57,6 +57,10 @@ public interface LecturerDAO {
 	 */
 	public List<Lecturer> listLecturers();
 
+	public List<Lecturer> listLecturers(boolean includeArchived, int offset, int limit);
+
+	public long countLecturers(boolean includeArchived);
+
 	/**
 	 * This is the method used to count the rows in the table.
 	 */

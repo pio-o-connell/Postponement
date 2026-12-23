@@ -3,6 +3,7 @@ package com.postponementsystem.service;
 import java.util.List;
 
 import com.postponementsystem.domain.Programme;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.ProgrammeDAO;
 
 public interface ProgrammeService {
@@ -35,6 +36,8 @@ public interface ProgrammeService {
 	 * Programme table.
 	 */
 	public List<Programme> listProgrammes();
+
+	public PagedResult<Programme> listProgrammes(boolean archived, int page, int pageSize);
 	
 	/**
 	 * This is the method to be used to show a specific record from the

@@ -533,7 +533,8 @@ The application is structured around the four objectives in the [Application Qua
 
 - Flash notifications are rendered by the shared [layout JSP](src/main/webapp/WEB-INF/jsp/templating/layout.jsp) and [notification fragment](src/main/webapp/WEB-INF/jsp/templating/flash.jsp). Controllers may set `flashType` to `success`, `error`, `warning`, or `info`; notification text is escaped by JSTL and the close control is handled by the existing dependency-free JavaScript.
 - Administrator user account management uses server-side pagination and username search. The controller accepts `page`, `size`, and `search` parameters, the service limits page sizes to 1-100, and the JPA repository applies `setFirstResult`/`setMaxResults` plus a matching count query.
-- Pagination is exposed as Previous/Next and numbered links, preserves search/page size, reports the visible record range, and uses the existing JSP/JSTL and CSS without new frontend dependencies.
+- Server-side pagination also covers administrator postponement, student, lecturer, module, and programme listings; lecturer pending, processed, and programme-oversight applications; and each student's module and programme applications. Queries apply the current archive, ownership, lecturer-assignment, or coordinator filters before paging, with matching count queries and stable sort orders.
+- Pagination is exposed through a shared JSTL fragment with Previous/Next and numbered links, page-size selection, visible record ranges, and empty-list counts. It preserves active query parameters without new frontend dependencies.
 
 | Objective | Current status |
 |---|---|

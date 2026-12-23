@@ -5,9 +5,13 @@
 <div class="toolbar">
 	<h2>Postponement applications</h2>
 	<div class="action-pills">
+		<c:url var="postponementArchiveToggleUrl" value="/admin/postponement/listall">
+			<c:param name="archived" value="${not showArchived}"/>
+			<c:param name="size" value="${postponementPage.pageSize}"/>
+		</c:url>
 		<c:choose>
-			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${ctx}/admin/postponement/listall">Hide archived</a></c:when>
-			<c:otherwise><a class="pill pill-neutral" href="${ctx}/admin/postponement/listall?archived=true">Show archived</a></c:otherwise>
+			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${postponementArchiveToggleUrl}">Hide archived</a></c:when>
+			<c:otherwise><a class="pill pill-neutral" href="${postponementArchiveToggleUrl}">Show archived</a></c:otherwise>
 		</c:choose>
 		<button type="button" class="button" data-dialog="addPostponement">Add New Postponement</button>
 	</div>
@@ -99,6 +103,12 @@
 		<div class="notification warning">No postponements found.</div>
 	</c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${postponementPage}" scope="request"/>
+<c:set var="paginationPath" value="/admin/postponement/listall" scope="request"/>
+<c:set var="paginationPageParameter" value="page" scope="request"/>
+<c:set var="paginationLabel" value="Postponement list pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <dialog id="viewPostponement" class="modal" aria-labelledby="viewPostponementTitle">
 	<div class="modal-head"><h2 id="viewPostponementTitle">Application details and history</h2></div>

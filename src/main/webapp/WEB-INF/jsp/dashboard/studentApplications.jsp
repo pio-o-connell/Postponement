@@ -23,7 +23,7 @@
 						<tr data-group-id="${application.groupId}">
 							<td>Programme</td>
 							<td><c:out value="${application.programmeId}"/></td>
-							<td><c:out value="${fn:length(application.modules)}"/>:
+							<td><c:out value="${application.moduleCount}"/>:
 								<c:out value="${application.approvedCount}"/> approved,
 								<c:out value="${application.pendingCount}"/> pending,
 								<c:out value="${application.rejectedCount}"/> rejected<c:if test="${application.withdrawnCount > 0}">,
@@ -49,6 +49,12 @@
 	</c:when>
 	<c:otherwise><p class="muted">You have not submitted a programme postponement.</p></c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${programmeApplicationPage}" scope="request"/>
+<c:set var="paginationPath" value="/student/applications" scope="request"/>
+<c:set var="paginationPageParameter" value="programmePage" scope="request"/>
+<c:set var="paginationLabel" value="Programme application pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <h3>Module applications</h3>
 <c:choose>
@@ -87,6 +93,12 @@
 	</c:when>
 	<c:otherwise><p class="muted">You have not submitted a module postponement.</p></c:otherwise>
 </c:choose>
+
+<c:set var="paginationResult" value="${moduleApplicationPage}" scope="request"/>
+<c:set var="paginationPath" value="/student/applications" scope="request"/>
+<c:set var="paginationPageParameter" value="modulePage" scope="request"/>
+<c:set var="paginationLabel" value="Module application pagination" scope="request"/>
+<jsp:include page="/WEB-INF/jsp/templating/pagination.jsp"/>
 
 <dialog id="withdrawModule" class="modal" aria-labelledby="withdrawModuleTitle">
 	<form method="post" action="${ctx}/student/applications" data-action-template="${ctx}/student/applications/withdraw/id/{id}">
