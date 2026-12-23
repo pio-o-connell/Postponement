@@ -8,6 +8,10 @@ public interface UserAccountDAO {
 
 	List<UserAccount> listUsers();
 
+	List<UserAccount> listUsers(String search, int offset, int limit);
+
+	long countUsers(String search);
+
 	UserAccount getUser(int userId);
 
 	UserAccount findByUsername(String username);

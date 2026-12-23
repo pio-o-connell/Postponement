@@ -529,6 +529,12 @@ Maven 3.9.12 is the installed build tool and is not pinned as a Maven Wrapper ve
 
 The application is structured around the four objectives in the [Application Quality, Security, Transaction Integrity and Testing Enhancement Specification](<implementations/Postponement – Application Quality, Security, Transaction Integrity and Testing Enhancement Specification.md>). It retains the existing Java/Spring MVC architecture and improves selected areas incrementally.
 
+### Local GUI enhancements
+
+- Flash notifications are rendered by the shared [layout JSP](src/main/webapp/WEB-INF/jsp/templating/layout.jsp) and [notification fragment](src/main/webapp/WEB-INF/jsp/templating/flash.jsp). Controllers may set `flashType` to `success`, `error`, `warning`, or `info`; notification text is escaped by JSTL and the close control is handled by the existing dependency-free JavaScript.
+- Administrator user account management uses server-side pagination and username search. The controller accepts `page`, `size`, and `search` parameters, the service limits page sizes to 1-100, and the JPA repository applies `setFirstResult`/`setMaxResults` plus a matching count query.
+- Pagination is exposed as Previous/Next and numbered links, preserves search/page size, reports the visible record range, and uses the existing JSP/JSTL and CSS without new frontend dependencies.
+
 | Objective | Current status |
 |---|---|
 | Security | JDBC authentication, BCrypt migration, role-aware dashboards, URL authorisation, CSRF protection, student ownership checks, and assigned-lecturer decision enforcement are implemented. Broad CRUD and all-role browser coverage remains incomplete. |

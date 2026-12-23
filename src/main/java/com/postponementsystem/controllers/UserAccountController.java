@@ -16,6 +16,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.postponementsystem.service.LecturerService;
 import com.postponementsystem.service.StudentService;
 import com.postponementsystem.service.UserAccountService;
+import com.postponementsystem.dto.PagedResult;
+import com.postponementsystem.domain.UserAccount;
 
 /** Administrator-only management of user accounts and role assignments. */
 @Controller
@@ -30,8 +32,14 @@ public class UserAccountController {
 	LecturerService lecturerService;
 
 	@RequestMapping(method = RequestMethod.GET)
-	public String list(ModelMap model) {
-		model.addAttribute("users", userAccountService.listUsers());
+	public String list(ModelMap model,
+			@RequestParam(value = "search", required = false, defaultValue = "") String search,
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
+			@RequestParam(value = "size", required = false, defaultValue = "10") int size) {
+		PagedResult<UserAccount> userPage = userAccountService.listUsers(search, page, size);
+		model.addAttribute("userPage", userPage);
+		model.addAttribute("users", userPage.getContent());
+		model.addAttribute("search", search);
 		model.addAttribute("students", studentService.listStudents());
 		model.addAttribute("lecturers", lecturerService.listLecturers());
 		return "displayUsers";
@@ -48,10 +56,13 @@ public class UserAccountController {
 		try {
 			userAccountService.createUser(name, password, enabled, roles == null ? new ArrayList<String>() : roles);
 			redirectAttributes.addFlashAttribute("message", "Account " + name + " has been created.");
+			redirectAttributes.addFlashAttribute("flashType", "success");
 		} catch (IllegalArgumentException e) {
 			redirectAttributes.addFlashAttribute("message", "The account could not be created: " + e.getMessage());
+			redirectAttributes.addFlashAttribute("flashType", "error");
 		} catch (DataAccessException e) {
 			redirectAttributes.addFlashAttribute("message", "The account could not be created.");
+			redirectAttributes.addFlashAttribute("flashType", "error");
 		}
 		return "redirect:/admin/users";
 	}
@@ -66,10 +77,13 @@ public class UserAccountController {
 			userAccountService.updateUser(id, username, password, enabled,
 					roles == null ? new ArrayList<String>() : roles);
 			redirectAttributes.addFlashAttribute("message", "Account " + username + " has been updated.");
+			redirectAttributes.addFlashAttribute("flashType", "success");
 		} catch (IllegalArgumentException e) {
 			redirectAttributes.addFlashAttribute("message", "The account could not be updated: " + e.getMessage());
+			redirectAttributes.addFlashAttribute("flashType", "error");
 		} catch (DataAccessException e) {
 			redirectAttributes.addFlashAttribute("message", "The account could not be updated.");
+			redirectAttributes.addFlashAttribute("flashType", "error");
 		}
 		return "redirect:/admin/users";
 	}
@@ -79,8 +93,10 @@ public class UserAccountController {
 		try {
 			userAccountService.deleteUser(id);
 			redirectAttributes.addFlashAttribute("message", "The account has been deleted.");
+			redirectAttributes.addFlashAttribute("flashType", "success");
 		} catch (IllegalArgumentException e) {
 			redirectAttributes.addFlashAttribute("message", "The account could not be deleted: " + e.getMessage());
+			redirectAttributes.addFlashAttribute("flashType", "error");
 		}
 		return "redirect:/admin/users";
 	}

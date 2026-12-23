@@ -3,11 +3,14 @@ package com.postponementsystem.service;
 import java.util.List;
 
 import com.postponementsystem.domain.UserAccount;
+import com.postponementsystem.dto.PagedResult;
 
 /** Administrator-only management of user accounts and their roles. */
 public interface UserAccountService {
 
 	List<UserAccount> listUsers();
+
+	PagedResult<UserAccount> listUsers(String search, int page, int pageSize);
 
 	UserAccount getUser(int userId);
 

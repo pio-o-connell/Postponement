@@ -76,6 +76,14 @@
 	}
 
 	document.addEventListener('click', function (event) {
+		var dismiss = event.target.closest('[data-dismiss-notice]');
+		if (dismiss) {
+			var notice = dismiss.closest('.flash-notice');
+			if (notice) {
+				notice.remove();
+			}
+			return;
+		}
 		var opener = event.target.closest('[data-dialog]');
 		if (opener) {
 			event.preventDefault();

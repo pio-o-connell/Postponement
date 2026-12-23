@@ -33,6 +33,35 @@ public class UserAccountJpaRepository extends AbstractJpaRepository implements U
 	}
 
 	@Override
+	public List<UserAccount> listUsers(String search, int offset, int limit) {
+		String term = search == null ? "" : search.trim();
+		String jpql = "select u from UserAccount u"
+				+ (term.isEmpty() ? "" : " where lower(u.username) like :search")
+				+ " order by u.username";
+		jakarta.persistence.TypedQuery<UserAccount> query = em.createQuery(jpql, UserAccount.class);
+		if (!term.isEmpty()) {
+			query.setParameter("search", "%" + term.toLowerCase() + "%");
+		}
+		List<UserAccount> accounts = query.setFirstResult(offset).setMaxResults(limit).getResultList();
+		for (UserAccount account : accounts) {
+			withRoles(account);
+		}
+		return accounts;
+	}
+
+	@Override
+	public long countUsers(String search) {
+		String term = search == null ? "" : search.trim();
+		String jpql = "select count(u) from UserAccount u"
+				+ (term.isEmpty() ? "" : " where lower(u.username) like :search");
+		jakarta.persistence.TypedQuery<Long> query = em.createQuery(jpql, Long.class);
+		if (!term.isEmpty()) {
+			query.setParameter("search", "%" + term.toLowerCase() + "%");
+		}
+		return query.getSingleResult();
+	}
+
+	@Override
 	public UserAccount getUser(int userId) {
 		return withRoles(em.find(UserAccount.class, userId));
 	}

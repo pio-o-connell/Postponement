@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
 
 <div class="toolbar">
 	<h2>User accounts and roles</h2>
@@ -11,6 +8,20 @@
 </div>
 <p class="hint">Roles are read from the account's authorities when a user logs in; users never choose their own role.
 	An account's username is the student or lecturer ID.</p>
+
+<form method="get" action="${ctx}/admin/users" class="toolbar">
+	<div class="form-field">
+		<label for="userSearch">Search username</label>
+		<input id="userSearch" name="search" value="<c:out value='${search}'/>">
+	</div>
+	<label for="pageSize">Page size</label>
+	<select id="pageSize" name="size">
+		<c:forEach var="option" items="10,25,50">
+			<option value="${option}"<c:if test="${userPage.pageSize == option}"> selected</c:if>>${option}</option>
+		</c:forEach>
+	</select>
+	<button type="submit" class="button">Apply</button>
+</form>
 
 <c:choose>
 	<c:when test="${not empty users}">
@@ -50,6 +61,42 @@
 	</c:when>
 	<c:otherwise><div class="notification warning">No user accounts.</div></c:otherwise>
 </c:choose>
+
+<c:if test="${not empty userPage}">
+	<nav class="pagination" aria-label="User account pagination">
+		<span class="hint">
+			<c:choose>
+				<c:when test="${userPage.totalElements == 0}">No matching accounts</c:when>
+				<c:otherwise>Showing ${userPage.firstElement}-${userPage.lastElement} of ${userPage.totalElements}</c:otherwise>
+			</c:choose>
+		</span>
+		<div class="pagination-links">
+			<c:if test="${userPage.hasPrevious}">
+				<c:url var="previousUrl" value="/admin/users">
+					<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${userPage.page - 1}"/>
+				</c:url>
+				<a href="${previousUrl}">Previous</a>
+			</c:if>
+			<c:forEach begin="0" end="${userPage.totalPages - 1}" var="pageNumber">
+				<c:choose>
+					<c:when test="${pageNumber == userPage.page}"><span class="current" aria-current="page">${pageNumber + 1}</span></c:when>
+					<c:otherwise>
+						<c:url var="pageUrl" value="/admin/users">
+							<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${pageNumber}"/>
+						</c:url>
+						<a href="${pageUrl}">${pageNumber + 1}</a>
+					</c:otherwise>
+				</c:choose>
+			</c:forEach>
+			<c:if test="${userPage.hasNext}">
+				<c:url var="nextUrl" value="/admin/users">
+					<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${userPage.page + 1}"/>
+				</c:url>
+				<a href="${nextUrl}">Next</a>
+			</c:if>
+		</div>
+	</nav>
+</c:if>
 
 <dialog id="viewUser" class="modal" aria-labelledby="viewUserTitle">
 	<div class="modal-head"><h2 id="viewUserTitle">Account details</h2></div>

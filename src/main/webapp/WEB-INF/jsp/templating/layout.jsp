@@ -20,6 +20,7 @@
 				<p class="page-eyebrow">Postponement system</p>
 				<h1><c:out value="${layoutTitle}" /></h1>
 			</div>
+			<jsp:include page="/WEB-INF/jsp/templating/flash.jsp" />
 			<div class="page-body">
 				<jsp:include page="${layoutBody}" />
 			</div>

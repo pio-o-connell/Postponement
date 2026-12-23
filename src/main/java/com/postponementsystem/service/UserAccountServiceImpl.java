@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.UserAccount;
+import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.UserAccountDAO;
 
 @Service
@@ -46,6 +47,20 @@ public class UserAccountServiceImpl implements UserAccountService {
 	public List<UserAccount> listUsers() {
 		requireAdministrator();
 		return userAccountDAO.listUsers();
+	}
+
+	@Override
+	public PagedResult<UserAccount> listUsers(String search, int page, int pageSize) {
+		requireAdministrator();
+		int safePage = Math.max(0, page);
+		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		long total = userAccountDAO.countUsers(search);
+		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
+		if (totalPages > 0 && safePage >= totalPages) {
+			safePage = totalPages - 1;
+		}
+		List<UserAccount> accounts = userAccountDAO.listUsers(search, safePage * safePageSize, safePageSize);
+		return new PagedResult<UserAccount>(accounts, safePage, safePageSize, total);
 	}
 
 	@Override
