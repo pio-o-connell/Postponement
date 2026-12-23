@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
 <div id="apiNotice" class="notice" role="status" aria-live="polite" hidden></div>
 
 <h2><c:choose><c:when test="${processedView}">Processed applications</c:when><c:otherwise>Pending applications</c:otherwise></c:choose></h2>
