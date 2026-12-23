@@ -85,3 +85,5 @@ src/main/webapp/resources/form/uploadedForms/*
 /assets/images/client_secret_*.json 
 
 
+# References 
+/references/
