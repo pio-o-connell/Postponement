@@ -82,7 +82,7 @@ public class StudentSeleniumTest {
 		 loginAndOpenStudentList();
 		 Thread.sleep(1000);
 		 assertEquals("Students List | Postponement", driver.getTitle());
-		 assertEquals("List of Students", driver.findElement(By.cssSelector(".page-body h4")).getText());
+		 assertEquals("Students", driver.findElement(By.cssSelector(".page-body h2")).getText());
 		 Thread.sleep(1000);
 		 int numStudentsDB = studentDAO.listStudents().size();
 		 int numStudentsOnScreen = driver.findElements(By.xpath("//table[@id='studentTable']/tbody/tr/td[1]/a")).size();

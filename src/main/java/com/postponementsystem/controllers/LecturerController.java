@@ -50,7 +50,6 @@ public class LecturerController {
 				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
 				ModelMap model) {
 			addLecturerPage(model, archived, page);
-			model.addAttribute("message", archived ? "List of archived lecturers" : "List of Lecturers");
 			return "displayLecturers";
 		}
 

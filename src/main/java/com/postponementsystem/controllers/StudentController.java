@@ -51,7 +51,6 @@ public class StudentController {
 				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
 				ModelMap model) {
 			addStudentPage(model, archived, page);
-			model.addAttribute("message", archived ? "List of archived students" : "List of Students");
 			return "displayStudents";
 		}
 

@@ -58,9 +58,10 @@ public class ModuleJpaRepository extends AbstractJpaRepository implements Module
 
 	@Override
 	public List<Module> listStudentModules(String studId) {
-		return detached(em.createQuery("select m from ModuleOffering m, Registration r "
-				+ "where r.crnNumber = m.crnNumber and r.studentId = :student and m.archivedAt is null "
-				+ "order by m.crnNumber", Module.class).setParameter("student", studId).getResultList());
+		return detached(em.createQuery("select distinct m from ModuleOffering m, Registration r, Semester s "
+				+ "where r.studentId = :student and s.programmeId = r.programmeId "
+				+ "and m.semesterId = s.semesterId and m.archivedAt is null order by m.name", Module.class)
+				.setParameter("student", studId).getResultList());
 	}
 
 	@Override

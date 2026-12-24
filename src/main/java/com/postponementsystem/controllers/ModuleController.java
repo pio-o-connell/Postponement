@@ -47,7 +47,6 @@ public class ModuleController {
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
 			ModelMap model){
 		addModulePage(model, archived, page);
-		model.addAttribute("message", "List of modules");
 		return "displayModules";
 	}
 

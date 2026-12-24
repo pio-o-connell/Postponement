@@ -174,7 +174,7 @@ public class LecturerTest {
 		driver.get(baseUrl + "/admin/lecturer/listall");
 
 		assertEquals("Lecturers List | Postponement", driver.getTitle());
-		assertEquals("List of Lecturers", driver.findElement(By.cssSelector(".page-body h4")).getText());
+		assertEquals("Lecturers", driver.findElement(By.cssSelector(".page-body h2")).getText());
 		Thread.sleep(1000);
 		int numLecDB = lecturerDAO.listLecturers().size();
 		int numLecOnScreen = driver.findElements(By.xpath("//table[@id='lecturerTable']/tbody/tr/td[1]/a")).size();

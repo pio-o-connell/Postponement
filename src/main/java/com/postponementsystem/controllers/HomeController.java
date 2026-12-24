@@ -26,7 +26,6 @@ public class HomeController {
 	@RequestMapping(value={"/", "/home"})
 	public String showHomePage(ModelMap model){
 		Date date = new java.util.Date();
-		model.addAttribute("message", "This is Group2's home page.");
 		model.addAttribute("now", date);
 		return "home";
 	}

@@ -105,9 +105,6 @@ public class PostponementController {
 		model.addAttribute("lecturers", lecturerService.listLecturers());
 		model.addAttribute("registrations", postponementService.listRegistrationChoices());
 		model.addAttribute("showArchived", archived);
-		if (!model.containsAttribute("message")) {
-			model.addAttribute("message", "List of postponements");
-		}
 		model.addAttribute("now", date);
 		return "displayPostponements";
 	}
