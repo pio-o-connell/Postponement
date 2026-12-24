@@ -58,12 +58,12 @@ public class StudentPortalController {
 	public String applications(Principal principal,
 			@RequestParam(value = "modulePage", required = false, defaultValue = "0") int modulePage,
 			@RequestParam(value = "programmePage", required = false, defaultValue = "0") int programmePage,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
+			ModelMap model) {
 		String studentId = requireStudent(principal);
 		PagedResult<Postponement> moduleApplicationPage = postponementService
-				.listModuleApplicationsByStudent(studentId, modulePage, size);
+				.listModuleApplicationsByStudent(studentId, modulePage);
 		PagedResult<ProgrammeApplication> programmeApplicationPage = postponementService
-				.listProgrammeApplicationsByStudent(studentId, programmePage, size);
+				.listProgrammeApplicationsByStudent(studentId, programmePage);
 		model.addAttribute("moduleApplicationPage", moduleApplicationPage);
 		model.addAttribute("moduleApplications", moduleApplicationPage.getContent());
 		model.addAttribute("programmeApplicationPage", programmeApplicationPage);

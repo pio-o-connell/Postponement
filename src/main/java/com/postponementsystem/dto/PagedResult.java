@@ -3,6 +3,8 @@ package com.postponementsystem.dto;
 import java.util.List;
 
 public class PagedResult<T> {
+	public static final int PAGE_SIZE = 10;
+
 	private final List<T> content;
 	private final int page;
 	private final int pageSize;

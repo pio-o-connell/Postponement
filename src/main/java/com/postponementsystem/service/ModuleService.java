@@ -73,7 +73,7 @@ public interface ModuleService {
 	 */
 	public List<Module> listModules();
 
-	public PagedResult<Module> listModules(boolean archived, int page, int pageSize);
+	public PagedResult<Module> listModules(boolean archived, int page);
 
 	/**
 	 * This is the method to be used to register a student for a specfic module.

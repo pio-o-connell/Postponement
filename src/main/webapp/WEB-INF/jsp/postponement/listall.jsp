@@ -7,7 +7,6 @@
 	<div class="action-pills">
 		<c:url var="postponementArchiveToggleUrl" value="/admin/postponement/listall">
 			<c:param name="archived" value="${not showArchived}"/>
-			<c:param name="size" value="${postponementPage.pageSize}"/>
 		</c:url>
 		<c:choose>
 			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${postponementArchiveToggleUrl}">Hide archived</a></c:when>

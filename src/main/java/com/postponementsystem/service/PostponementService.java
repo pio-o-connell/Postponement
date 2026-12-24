@@ -167,19 +167,19 @@ public interface PostponementService {
 
 	List<Postponement> listPostponementDetails(boolean includeArchived);
 
-	PagedResult<Postponement> listPostponementDetails(boolean includeArchived, int page, int pageSize);
+	PagedResult<Postponement> listPostponementDetails(boolean includeArchived, int page);
 
 	List<Postponement> listPostponementDetailsByStudent(String studentId);
 
-	PagedResult<Postponement> listModuleApplicationsByStudent(String studentId, int page, int pageSize);
+	PagedResult<Postponement> listModuleApplicationsByStudent(String studentId, int page);
 
 	List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId);
 
-	PagedResult<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int page, int pageSize);
+	PagedResult<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int page);
 
 	List<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId);
 
-	PagedResult<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int page, int pageSize);
+	PagedResult<Postponement> listProcessedPostponementDetailsByLecturer(String lecturerId, int page);
 
 	ProgrammeApplication getProgrammeApplication(int groupId);
 
@@ -188,12 +188,12 @@ public interface PostponementService {
 
 	List<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId);
 
-	PagedResult<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId, int page, int pageSize);
+	PagedResult<ProgrammeApplication> listProgrammeApplicationsByStudent(String studentId, int page);
 
 	List<ProgrammeApplication> listProgrammeApplicationsByCoordinator(String coordinatorId);
 
 	PagedResult<ProgrammeApplication> listProgrammeApplicationsByCoordinator(
-			String coordinatorId, int page, int pageSize);
+			String coordinatorId, int page);
 	List<PostponementHistory> listHistory(int postponementId);
 
 	/** A student withdraws one of their own pending module applications. */

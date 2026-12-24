@@ -114,14 +114,12 @@ public class StudentServiceImpl implements StudentService {
 	}
 
 	@Override
-	public PagedResult<Student> listStudents(boolean archived, int page, int pageSize) {
+	public PagedResult<Student> listStudents(boolean archived, int page) {
 		int safePage = Math.max(0, page);
-		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		int safePageSize = PagedResult.PAGE_SIZE;
 		long total = studentDAO.countStudents(archived);
 		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
-		if (totalPages > 0 && safePage >= totalPages) {
-			safePage = totalPages - 1;
-		}
+		safePage = totalPages == 0 ? 0 : Math.min(safePage, totalPages - 1);
 		return new PagedResult<Student>(studentDAO.listStudents(archived, safePage * safePageSize, safePageSize),
 				safePage, safePageSize, total);
 	}

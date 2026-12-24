@@ -49,14 +49,14 @@ public class StudentController {
 		@RequestMapping(value="/listall", method = RequestMethod.GET) 
 		public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
 				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-				@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
-			addStudentPage(model, archived, page, size);
+				ModelMap model) {
+			addStudentPage(model, archived, page);
 			model.addAttribute("message", archived ? "List of archived students" : "List of Students");
 			return "displayStudents";
 		}
 
-		private void addStudentPage(ModelMap model, boolean archived, int page, int size) {
-			PagedResult<Student> studentPage = studentService.listStudents(archived, page, size);
+		private void addStudentPage(ModelMap model, boolean archived, int page) {
+			PagedResult<Student> studentPage = studentService.listStudents(archived, page);
 			model.addAttribute("studentPage", studentPage);
 			model.addAttribute("students", studentPage.getContent());
 			model.addAttribute("showArchived", archived);
@@ -122,7 +122,7 @@ public class StudentController {
 			} catch (RecordInUseException e) {
 				model.addAttribute("message", e.getMessage());
 			}
-			addStudentPage(model, false, 0, 10);
+			addStudentPage(model, false, 0);
 			return "displayStudents";
 		}
 
@@ -130,7 +130,7 @@ public class StudentController {
 		public String restoreStudent(@PathVariable String id, ModelMap model){
 			studentService.restoreStudent(id);
 			model.addAttribute("message", "Student "+ id + " has been restored");
-			addStudentPage(model, false, 0, 10);
+			addStudentPage(model, false, 0);
 			return "displayStudents";
 		}
 
@@ -150,7 +150,7 @@ public class StudentController {
 					model.addAttribute("message", "Modification of student "+ studentId+ " failed");
 				}
 			}
-			addStudentPage(model, false, 0, 10);
+			addStudentPage(model, false, 0);
 			return "displayStudents";
 		}
 		
@@ -179,11 +179,11 @@ public class StudentController {
 				studentService.createStudent(student.getStudentId(), student.getFirstName(),student.getLastName(),
 						student.getEmail());
 				model.addAttribute("message", "Student " + student.getStudentId()+ " has been added");
-				addStudentPage(model, false, 0, 10);
+				addStudentPage(model, false, 0);
 			} catch (Exception e) {
 				System.out.println("creation of student failed");
 				model.addAttribute("message", "Creation of new student failed. ");
-				addStudentPage(model, false, 0, 10);
+				addStudentPage(model, false, 0);
 				
 			}
 			

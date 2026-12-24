@@ -10,7 +10,7 @@ public interface UserAccountService {
 
 	List<UserAccount> listUsers();
 
-	PagedResult<UserAccount> listUsers(String search, int page, int pageSize);
+	PagedResult<UserAccount> listUsers(String search, int page);
 
 	UserAccount getUser(int userId);
 

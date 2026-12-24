@@ -49,15 +49,15 @@ public class RoleDashboardController {
 	public String pendingPostponements(Principal principal,
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
 			@RequestParam(value = "oversightPage", required = false, defaultValue = "0") int oversightPage,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
+			ModelMap model) {
 		requirePrincipal(principal);
 		PagedResult<Postponement> postponementPage = postponementService
-				.listPendingPostponementDetailsByLecturer(principal.getName(), page, size);
+				.listPendingPostponementDetailsByLecturer(principal.getName(), page);
 		model.addAttribute("postponementPage", postponementPage);
 		model.addAttribute("postponements", postponementPage.getContent());
 		model.addAttribute("processedView", Boolean.FALSE);
 		PagedResult<ProgrammeApplication> oversightApplicationPage = postponementService
-				.listProgrammeApplicationsByCoordinator(principal.getName(), oversightPage, size);
+				.listProgrammeApplicationsByCoordinator(principal.getName(), oversightPage);
 		model.addAttribute("oversightApplicationPage", oversightApplicationPage);
 		model.addAttribute("oversightApplications", oversightApplicationPage.getContent());
 		return "lecturerPostponements";
@@ -66,10 +66,10 @@ public class RoleDashboardController {
 	@RequestMapping(value = "/lecturer/processed", method = RequestMethod.GET)
 	public String processedPostponements(Principal principal,
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
+			ModelMap model) {
 		requirePrincipal(principal);
 		PagedResult<Postponement> postponementPage = postponementService
-				.listProcessedPostponementDetailsByLecturer(principal.getName(), page, size);
+				.listProcessedPostponementDetailsByLecturer(principal.getName(), page);
 		model.addAttribute("postponementPage", postponementPage);
 		model.addAttribute("postponements", postponementPage.getContent());
 		model.addAttribute("processedView", Boolean.TRUE);

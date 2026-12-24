@@ -295,9 +295,11 @@ textarea { min-height: 100px; resize: vertical; }
 	cursor: pointer;
 }
 .pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
-.pagination-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.pagination-links a, .pagination-links span { display: inline-block; min-width: 36px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 4px; text-align: center; }
-.pagination-links .current { border-color: var(--accent); background: var(--soft-green); color: var(--accent-dark); font-weight: 700; }
+.pagination-links { display: flex; align-items: center; gap: 4px; }
+.pagination-links a, .pagination-links span { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 4px; font-size: 1.25rem; line-height: 1; }
+.pagination-links a { color: var(--accent-dark); text-decoration: none; }
+.pagination-links a:hover, .pagination-links a:focus-visible { border-color: var(--accent); background: var(--soft-green); }
+.pagination-links .disabled { color: var(--muted); background: #f2f3f4; }
 .hint { color: var(--muted); font-size: .85rem; }
 
 .action-pills { display: flex; flex-wrap: wrap; gap: 6px; }

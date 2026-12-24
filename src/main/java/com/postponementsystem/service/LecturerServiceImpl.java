@@ -103,14 +103,12 @@ public class LecturerServiceImpl implements LecturerService {
 	}
 
 	@Override
-	public PagedResult<Lecturer> listLecturers(boolean archived, int page, int pageSize) {
+	public PagedResult<Lecturer> listLecturers(boolean archived, int page) {
 		int safePage = Math.max(0, page);
-		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		int safePageSize = PagedResult.PAGE_SIZE;
 		long total = lecturerDAO.countLecturers(archived);
 		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
-		if (totalPages > 0 && safePage >= totalPages) {
-			safePage = totalPages - 1;
-		}
+		safePage = totalPages == 0 ? 0 : Math.min(safePage, totalPages - 1);
 		return new PagedResult<Lecturer>(lecturerDAO.listLecturers(archived, safePage * safePageSize, safePageSize),
 				safePage, safePageSize, total);
 	}

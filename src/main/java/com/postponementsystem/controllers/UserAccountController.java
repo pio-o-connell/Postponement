@@ -34,9 +34,8 @@ public class UserAccountController {
 	@RequestMapping(method = RequestMethod.GET)
 	public String list(ModelMap model,
 			@RequestParam(value = "search", required = false, defaultValue = "") String search,
-			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size) {
-		PagedResult<UserAccount> userPage = userAccountService.listUsers(search, page, size);
+			@RequestParam(value = "page", required = false, defaultValue = "0") int page) {
+		PagedResult<UserAccount> userPage = userAccountService.listUsers(search, page);
 		model.addAttribute("userPage", userPage);
 		model.addAttribute("users", userPage.getContent());
 		model.addAttribute("search", search);

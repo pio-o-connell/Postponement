@@ -66,7 +66,7 @@ public interface StudentService {
 	 */
 	public List<Student> listStudents();
 
-	public PagedResult<Student> listStudents(boolean archived, int page, int pageSize);
+	public PagedResult<Student> listStudents(boolean archived, int page);
 
 	public List<Student> listArchivedStudents();
 

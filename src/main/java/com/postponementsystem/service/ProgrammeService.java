@@ -37,7 +37,7 @@ public interface ProgrammeService {
 	 */
 	public List<Programme> listProgrammes();
 
-	public PagedResult<Programme> listProgrammes(boolean archived, int page, int pageSize);
+	public PagedResult<Programme> listProgrammes(boolean archived, int page);
 	
 	/**
 	 * This is the method to be used to show a specific record from the

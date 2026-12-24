@@ -61,7 +61,7 @@ public interface LecturerService {
 	 */
 	public List<Lecturer> listLecturers();
 
-	public PagedResult<Lecturer> listLecturers(boolean archived, int page, int pageSize);
+	public PagedResult<Lecturer> listLecturers(boolean archived, int page);
 
 	public List<Lecturer> listArchivedLecturers();
 

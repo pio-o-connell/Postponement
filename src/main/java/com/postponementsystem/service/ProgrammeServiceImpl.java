@@ -88,14 +88,12 @@ public class ProgrammeServiceImpl implements ProgrammeService {
 	}
 
 	@Override
-	public PagedResult<Programme> listProgrammes(boolean archived, int page, int pageSize) {
+	public PagedResult<Programme> listProgrammes(boolean archived, int page) {
 		int safePage = Math.max(0, page);
-		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		int safePageSize = PagedResult.PAGE_SIZE;
 		long total = programmeDAO.countProgrammes(archived);
 		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
-		if (totalPages > 0 && safePage >= totalPages) {
-			safePage = totalPages - 1;
-		}
+		safePage = totalPages == 0 ? 0 : Math.min(safePage, totalPages - 1);
 		return new PagedResult<Programme>(
 				programmeDAO.listProgrammes(archived, safePage * safePageSize, safePageSize),
 				safePage, safePageSize, total);

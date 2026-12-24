@@ -193,12 +193,10 @@ public class StudentJpaRepositoryTest {
 
 		StudentServiceImpl studentService = new StudentServiceImpl();
 		studentService.setStudentDAO(studentJpaRepository);
-		PagedResult<Student> invalidPage = studentService.listStudents(false, 100, 1);
-		assertEquals(1, invalidPage.getPage());
-		assertEquals("R0020934", invalidPage.getContent().get(0).getStudentId());
-		assertEquals(1, studentService.listStudents(false, 10, 0).getPageSize());
-		PagedResult<Student> cappedPageSize = studentService.listStudents(false, 0, 500);
-		assertEquals(100, cappedPageSize.getPageSize());
+		PagedResult<Student> invalidPage = studentService.listStudents(false, 100);
+		assertEquals(0, invalidPage.getPage());
+		assertEquals("R0004444", invalidPage.getContent().get(0).getStudentId());
+		assertEquals(10, invalidPage.getPageSize());
 	}
 	
 }

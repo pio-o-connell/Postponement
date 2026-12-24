@@ -10,7 +10,6 @@
 	<div class="action-pills">
 		<c:url var="programmeArchiveToggleUrl" value="/admin/programme/listall">
 			<c:param name="archived" value="${not showArchived}"/>
-			<c:param name="size" value="${programmePage.pageSize}"/>
 		</c:url>
 		<c:choose>
 			<c:when test="${showArchived}"><a class="pill pill-neutral" href="${programmeArchiveToggleUrl}">Hide archived</a></c:when>

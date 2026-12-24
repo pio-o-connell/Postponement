@@ -45,14 +45,14 @@ public class ProgrammeController {
 	@RequestMapping(value="/listall",method=RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model){
-		addProgrammePage(model, archived, page, size);
+			ModelMap model){
+		addProgrammePage(model, archived, page);
 		model.addAttribute("message", "List of all programmes");
 		return "displayProgrammes";//return a view name displayProgrammes
 	}
 
-	private void addProgrammePage(ModelMap model, boolean archived, int page, int size) {
-		PagedResult<Programme> programmePage = programmeService.listProgrammes(archived, page, size);
+	private void addProgrammePage(ModelMap model, boolean archived, int page) {
+		PagedResult<Programme> programmePage = programmeService.listProgrammes(archived, page);
 		model.addAttribute("programmePage", programmePage);
 		model.addAttribute("programmes", programmePage.getContent());
 		model.addAttribute("showArchived", archived);
@@ -89,12 +89,12 @@ public class ProgrammeController {
 	public String delete(@PathVariable String programmeId,ModelMap model){
 		try {
 			boolean archived = programmeService.removeProgramme(programmeId);
-			addProgrammePage(model, false, 0, 10);
+			addProgrammePage(model, false, 0);
 			model.addAttribute("message", archived
 					? "Programme "+programmeId+" has postponement applications, so it has been archived and its history preserved"
 					: "Programme list after deleting programme Id "+programmeId);
 		} catch (RecordInUseException e) {
-			addProgrammePage(model, false, 0, 10);
+			addProgrammePage(model, false, 0);
 			model.addAttribute("message", e.getMessage());
 		}
 		return "displayProgrammes";
@@ -103,7 +103,7 @@ public class ProgrammeController {
 	@RequestMapping(value="/restore/{programmeId}",method=RequestMethod.POST)
 	public String restore(@PathVariable String programmeId,ModelMap model){
 		programmeService.restoreProgramme(programmeId);
-		addProgrammePage(model, false, 0, 10);
+		addProgrammePage(model, false, 0);
 		model.addAttribute("message", "Programme "+programmeId+" has been restored. Check its coordinator on the Assignments screen");
 		return "displayProgrammes";
 	}
@@ -125,7 +125,7 @@ public class ProgrammeController {
 				model.addAttribute("message", "Modification of programme " + programmeId + " has failed");
 			}
 		}
-		addProgrammePage(model, false, 0, 10);
+		addProgrammePage(model, false, 0);
 		return "displayProgrammes";
 	}
 
@@ -155,10 +155,10 @@ public class ProgrammeController {
 			programmeService.createProgramme(newProgramme.getProgrammeId(), newProgramme.getNumYears(),
 					newProgramme.getCoordinatorId(), jan);//all attributes passed back added to overloaded constructor to create a new instance of programme
 			model.addAttribute("message", "Programme " + newProgramme.getProgrammeId()+ " has been added");
-			addProgrammePage(model, false, 0, 10);
+			addProgrammePage(model, false, 0);
 		}catch(Exception e ){
 			model.addAttribute("message", "Creation of new programme failed.");
-			addProgrammePage(model, false, 0, 10);
+			addProgrammePage(model, false, 0);
 			
 		}
 
@@ -185,7 +185,7 @@ public class ProgrammeController {
 					? "Programme " + programmeId + " has postponement applications, so it has been archived and its history preserved"
 					: "Programme list after deleting " + programmeId);
 		}
-		addProgrammePage(model, false, 0, 10);
+		addProgrammePage(model, false, 0);
 		return "displayProgrammes";
 	}
 

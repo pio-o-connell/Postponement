@@ -14,13 +14,7 @@
 		<label for="userSearch">Search username</label>
 		<input id="userSearch" name="search" value="<c:out value='${search}'/>">
 	</div>
-	<label for="pageSize">Page size</label>
-	<select id="pageSize" name="size">
-		<c:forEach var="option" items="10,25,50">
-			<option value="${option}"<c:if test="${userPage.pageSize == option}"> selected</c:if>>${option}</option>
-		</c:forEach>
-	</select>
-	<button type="submit" class="button">Apply</button>
+	<button type="submit" class="button">Search</button>
 </form>
 
 <c:choose>
@@ -70,31 +64,28 @@
 				<c:otherwise>Showing ${userPage.firstElement}-${userPage.lastElement} of ${userPage.totalElements}</c:otherwise>
 			</c:choose>
 		</span>
-		<div class="pagination-links">
-			<c:if test="${userPage.hasPrevious}">
-				<c:url var="previousUrl" value="/admin/users">
-					<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${userPage.page - 1}"/>
-				</c:url>
-				<a href="${previousUrl}">Previous</a>
-			</c:if>
-			<c:forEach begin="0" end="${userPage.totalPages - 1}" var="pageNumber">
-				<c:choose>
-					<c:when test="${pageNumber == userPage.page}"><span class="current" aria-current="page">${pageNumber + 1}</span></c:when>
-					<c:otherwise>
-						<c:url var="pageUrl" value="/admin/users">
-							<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${pageNumber}"/>
-						</c:url>
-						<a href="${pageUrl}">${pageNumber + 1}</a>
-					</c:otherwise>
-				</c:choose>
-			</c:forEach>
-			<c:if test="${userPage.hasNext}">
-				<c:url var="nextUrl" value="/admin/users">
-					<c:param name="search" value="${search}"/><c:param name="size" value="${userPage.pageSize}"/><c:param name="page" value="${userPage.page + 1}"/>
-				</c:url>
-				<a href="${nextUrl}">Next</a>
-			</c:if>
-		</div>
+		<c:if test="${userPage.totalPages ne 1}">
+			<div class="pagination-links">
+			<c:choose>
+				<c:when test="${userPage.hasPrevious}">
+					<c:url var="previousUrl" value="/admin/users">
+						<c:param name="search" value="${search}"/><c:param name="page" value="${userPage.page - 1}"/>
+					</c:url>
+					<a href="${previousUrl}" aria-label="Previous page" title="Previous page">&larr;</a>
+				</c:when>
+				<c:otherwise><span class="disabled" aria-disabled="true" aria-label="Previous page" title="Previous page">&larr;</span></c:otherwise>
+			</c:choose>
+			<c:choose>
+				<c:when test="${userPage.hasNext}">
+					<c:url var="nextUrl" value="/admin/users">
+						<c:param name="search" value="${search}"/><c:param name="page" value="${userPage.page + 1}"/>
+					</c:url>
+					<a href="${nextUrl}" aria-label="Next page" title="Next page">&rarr;</a>
+				</c:when>
+				<c:otherwise><span class="disabled" aria-disabled="true" aria-label="Next page" title="Next page">&rarr;</span></c:otherwise>
+			</c:choose>
+			</div>
+		</c:if>
 	</nav>
 </c:if>
 

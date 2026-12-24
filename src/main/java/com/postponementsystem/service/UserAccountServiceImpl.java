@@ -50,15 +50,13 @@ public class UserAccountServiceImpl implements UserAccountService {
 	}
 
 	@Override
-	public PagedResult<UserAccount> listUsers(String search, int page, int pageSize) {
+	public PagedResult<UserAccount> listUsers(String search, int page) {
 		requireAdministrator();
 		int safePage = Math.max(0, page);
-		int safePageSize = Math.max(1, Math.min(pageSize, 100));
+		int safePageSize = PagedResult.PAGE_SIZE;
 		long total = userAccountDAO.countUsers(search);
 		int totalPages = (int) ((total + safePageSize - 1) / safePageSize);
-		if (totalPages > 0 && safePage >= totalPages) {
-			safePage = totalPages - 1;
-		}
+		safePage = totalPages == 0 ? 0 : Math.min(safePage, totalPages - 1);
 		List<UserAccount> accounts = userAccountDAO.listUsers(search, safePage * safePageSize, safePageSize);
 		return new PagedResult<UserAccount>(accounts, safePage, safePageSize, total);
 	}

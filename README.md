@@ -532,9 +532,9 @@ The application is structured around the four objectives in the [Application Qua
 ### Local GUI enhancements
 
 - Flash notifications are rendered by the shared [layout JSP](src/main/webapp/WEB-INF/jsp/templating/layout.jsp) and [notification fragment](src/main/webapp/WEB-INF/jsp/templating/flash.jsp). Controllers may set `flashType` to `success`, `error`, `warning`, or `info`; notification text is escaped by JSTL and the close control is handled by the existing dependency-free JavaScript.
-- Administrator user account management uses server-side pagination and username search. The controller accepts `page`, `size`, and `search` parameters, the service limits page sizes to 1-100, and the JPA repository applies `setFirstResult`/`setMaxResults` plus a matching count query.
+- Administrator user account management uses fixed 10-record server-side pagination and username search. The controller accepts `page` and `search` parameters, and the JPA repository applies `setFirstResult`/`setMaxResults` plus a matching count query.
 - Server-side pagination also covers administrator postponement, student, lecturer, module, and programme listings; lecturer pending, processed, and programme-oversight applications; and each student's module and programme applications. Queries apply the current archive, ownership, lecturer-assignment, or coordinator filters before paging, with matching count queries and stable sort orders.
-- Pagination is exposed through a shared JSTL fragment with Previous/Next and numbered links, page-size selection, visible record ranges, and empty-list counts. It preserves active query parameters without new frontend dependencies.
+- Pagination is exposed through a shared JSTL fragment with only Previous/Next arrow controls and visible record ranges. The controls are hidden for single-page results; otherwise, arrows are visible and disabled at the first, last, and empty-results boundaries. Navigation preserves active query parameters without new frontend dependencies.
 
 | Objective | Current status |
 |---|---|

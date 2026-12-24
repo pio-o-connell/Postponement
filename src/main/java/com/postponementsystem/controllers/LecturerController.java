@@ -48,14 +48,14 @@ public class LecturerController {
 		@RequestMapping(value="/listall", method = RequestMethod.GET) 
 		public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
 				@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-				@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model) {
-			addLecturerPage(model, archived, page, size);
+				ModelMap model) {
+			addLecturerPage(model, archived, page);
 			model.addAttribute("message", archived ? "List of archived lecturers" : "List of Lecturers");
 			return "displayLecturers";
 		}
 
-		private void addLecturerPage(ModelMap model, boolean archived, int page, int size) {
-			PagedResult<Lecturer> lecturerPage = lecturerService.listLecturers(archived, page, size);
+		private void addLecturerPage(ModelMap model, boolean archived, int page) {
+			PagedResult<Lecturer> lecturerPage = lecturerService.listLecturers(archived, page);
 			model.addAttribute("lecturerPage", lecturerPage);
 			model.addAttribute("lecturers", lecturerPage.getContent());
 			model.addAttribute("showArchived", archived);
@@ -133,7 +133,7 @@ public class LecturerController {
 				model.addAttribute("message", e.getMessage());
 			}
 			
-			addLecturerPage(model, false, 0, 10);
+			addLecturerPage(model, false, 0);
 			return "displayLecturers";
 		}
 
@@ -141,7 +141,7 @@ public class LecturerController {
 		public String restoreLecturer(@PathVariable String id, ModelMap model){
 			lecturerService.restoreLecturer(id);
 			model.addAttribute("message", "Lecturer "+ id + " has been restored. Assign them to modules and programmes again on the Assignments screen");
-			addLecturerPage(model, false, 0, 10);
+			addLecturerPage(model, false, 0);
 			return "displayLecturers";
 		}
 
@@ -161,7 +161,7 @@ public class LecturerController {
 					model.addAttribute("message", "Modification of lecturer "+ lectId+ " has failed");
 				}
 			}
-			addLecturerPage(model, false, 0, 10);
+			addLecturerPage(model, false, 0);
 			return "displayLecturers";
 		}
 		
@@ -189,10 +189,10 @@ public class LecturerController {
 				lecturerService.createLecturer(lecturer.getLectId(), lecturer.getFirstName(),lecturer.getLastName(),
 						lecturer.getEmail());
 				model.addAttribute("message", "Lecturer " + lecturer.getLectId()+ " has been added");
-				addLecturerPage(model, false, 0, 10);
+				addLecturerPage(model, false, 0);
 			} catch (Exception e) {
 				model.addAttribute("message", "Creation of new lecturer failed.");
-				addLecturerPage(model, false, 0, 10);
+				addLecturerPage(model, false, 0);
 				
 			}
 			

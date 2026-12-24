@@ -45,14 +45,14 @@ public class ModuleController {
 	@RequestMapping(value="/listall",method=RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
-			@RequestParam(value = "size", required = false, defaultValue = "10") int size, ModelMap model){
-		addModulePage(model, archived, page, size);
+			ModelMap model){
+		addModulePage(model, archived, page);
 		model.addAttribute("message", "List of modules");
 		return "displayModules";
 	}
 
-	private void addModulePage(ModelMap model, boolean archived, int page, int size) {
-		PagedResult<Module> modulePage = moduleService.listModules(archived, page, size);
+	private void addModulePage(ModelMap model, boolean archived, int page) {
+		PagedResult<Module> modulePage = moduleService.listModules(archived, page);
 		model.addAttribute("modulePage", modulePage);
 		model.addAttribute("modules", modulePage.getContent());
 		model.addAttribute("showArchived", archived);
@@ -126,10 +126,10 @@ public class ModuleController {
 					newModule.getSemesterId());
 			model.addAttribute("message", "Module "+ newModule.getModuleId() + " with CRN "+ newModule.getCrnNumber()+
 					" has been added");
-			addModulePage(model, false, 0, 10);
+			addModulePage(model, false, 0);
 		} catch (Exception e) {
 			model.addAttribute("message", "Creation of new module failed. ");
-			addModulePage(model, false, 0, 10);
+			addModulePage(model, false, 0);
 			
 		}
 		return "displayModules";
@@ -149,7 +149,7 @@ public class ModuleController {
 		} catch (RecordInUseException e) {
 			model.addAttribute("message", e.getMessage());
 		}
-		addModulePage(model, false, 0, 10);
+		addModulePage(model, false, 0);
 		return "displayModules";
 		
 		}
@@ -159,7 +159,7 @@ public class ModuleController {
 	{
 		moduleService.restoreModule(moduleId, crnNumber);
 		model.addAttribute("message", "Module "+ moduleId + " has been restored. Check its lecturer on the Assignments screen");
-		addModulePage(model, false, 0, 10);
+		addModulePage(model, false, 0);
 		return "displayModules";
 	}
 
@@ -182,7 +182,7 @@ public class ModuleController {
 				model.addAttribute("message", "Modification of module " + moduleId + " has failed");
 			}
 		}
-		addModulePage(model, false, 0, 10);
+		addModulePage(model, false, 0);
 		return "displayModules";
 	}
 
