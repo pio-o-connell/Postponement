@@ -60,6 +60,13 @@ public interface PostponementDAO {
 	 */
 	public List<Postponement> listPostponementsByStudent(String studentID);
 
+	/** Serialize a student's submission checks until the surrounding transaction finishes. */
+	void lockStudentForSubmission(String studentId);
+
+	boolean hasPendingModulePostponement(String studentId, String moduleId, int crnNumber);
+
+	boolean hasPendingProgrammePostponement(String studentId, String programmeId);
+
 	/**
 	 * This is the method to be used to list all postponements of a particular
 	 * programme.
@@ -116,7 +123,8 @@ public interface PostponementDAO {
 	/**
 	 * Atomically records a decision on a pending postponement.
 	 */
-	public int updatePostponementStatusIfPending(int id, String approval, String lectId, String rejectionReason);
+	public int updatePostponementStatusIfPending(int id, String approval, String lectId, String rejectionReason,
+			boolean administrator);
 
 	/**
 	 * This is the method used to count the rows in the table.
@@ -216,11 +224,11 @@ public interface PostponementDAO {
 	long countProgrammeApplicationsByCoordinator(String coordinatorId);
 	int withdrawIfPending(int id, String studentId);
 
-	int reassignPostponement(int id, String newLecturerId);
+	int reassignPostponement(int id, String newLecturerId, long version);
 
-	int updatePostponementReason(int id, String reason);
+	int updatePostponementReason(int id, String reason, long version);
 
-	int updateDecisionDetails(int id, String approval, String decisionLecturerId, String rejectionReason);
+	int updateDecisionDetails(int id, String approval, String decisionLecturerId, String rejectionReason, long version);
 
 	int archivePostponement(int id, String archivedBy);
 

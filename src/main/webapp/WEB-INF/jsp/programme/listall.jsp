@@ -1,9 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message and fn:startsWith(message, 'List of')}">
-	<h4><c:out value="${message}"/></h4>
-</c:if>
 
 <div class="toolbar">
 	<h2>Programmes</h2>

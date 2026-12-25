@@ -6,6 +6,9 @@ import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -16,13 +19,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
+import java.util.Set;
 import javax.sql.DataSource;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,14 +38,19 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
 import com.jayway.jsonpath.JsonPath;
+import com.postponementsystem.service.PostponementNotificationEvent;
+import com.postponementsystem.service.NotificationService;
 
 /**
  * Exercises the REST API through the real Spring MVC stack and the real Spring Security chain
@@ -59,6 +70,10 @@ public class RestApiTest {
 	private WebApplicationContext context;
 	@Autowired
 	private DataSource dataSource;
+	@Autowired
+	private ApplicationEventPublisher events;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private MockMvc mvc;
 
@@ -99,6 +114,47 @@ public class RestApiTest {
 	public void unauthenticatedRequestsGetA401NotARedirect() throws Exception {
 		mvc.perform(get("/api/postponements/mine")).andExpect(status().isUnauthorized());
 		mvc.perform(get("/api/students")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	public void notificationStreamsOnlyReceiveTheirCommittedEvents() throws Exception {
+		mvc.perform(get("/notifications/stream")).andExpect(status().isUnauthorized());
+		int id = createBillsPostponement();
+		NotificationService notifications = context.getBean(NotificationService.class);
+		int connectionsBefore = notifications.getConnectionCount();
+		MvcResult first = mvc.perform(get("/notifications/stream").with(student("R0004444")))
+				.andExpect(status().isOk()).andExpect(request().asyncStarted()).andReturn();
+		MvcResult second = mvc.perform(get("/notifications/stream").with(student("R0004444")))
+				.andExpect(status().isOk()).andExpect(request().asyncStarted()).andReturn();
+		MvcResult other = mvc.perform(get("/notifications/stream").with(student("R0020934")))
+				.andExpect(status().isOk()).andExpect(request().asyncStarted()).andReturn();
+		try {
+			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+			transaction.execute(status -> {
+				events.publishEvent(new PostponementNotificationEvent(this, "application-status-changed",
+						1, "R0004444", "APPROVED", "rollback-marker", Set.of("R0004444"), Set.of()));
+				status.setRollbackOnly();
+				return null;
+			});
+			assertFalse(first.getResponse().getContentAsString().contains("rollback-marker"));
+			mvc.perform(put("/api/postponements/" + id + "/decision").with(lecturer("L001")).with(csrf())
+					.contentType(JSON).content("{\"decision\":\"APPROVED\"}"))
+					.andExpect(status().isOk());
+			long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+			while ((!first.getResponse().getContentAsString().contains("was approved")
+					|| !second.getResponse().getContentAsString().contains("was approved"))
+					&& System.nanoTime() < deadline) {
+				Thread.sleep(10);
+			}
+			assertTrue(first.getResponse().getContentAsString().contains("was approved"));
+			assertTrue(second.getResponse().getContentAsString().contains("was approved"));
+			assertFalse(other.getResponse().getContentAsString().contains("was approved"));
+		} finally {
+			first.getRequest().getAsyncContext().complete();
+			second.getRequest().getAsyncContext().complete();
+			other.getRequest().getAsyncContext().complete();
+		}
+		assertEquals(connectionsBefore, notifications.getConnectionCount());
 	}
 
 	@Test

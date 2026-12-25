@@ -8,6 +8,7 @@ import org.junit.runners.Suite;
 @Suite.SuiteClasses({
 		AdminWorkflowUiTest.class,
 		AsyncApiUiTest.class,
+		NotificationUiTest.class,
 		PostponementTest.class,
 		LecturerTest.class,
 		LoginTest.class,

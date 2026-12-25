@@ -6,6 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="_csrf" content="<c:out value='${_csrf.token}'/>">
 	<meta name="_csrf_header" content="<c:out value='${_csrf.headerName}'/>">
+	<sec:authorize access="isAuthenticated()"><meta name="notifications-enabled" content="true"></sec:authorize>
 	<title><c:out value="${layoutTitle}" /> | Postponement</title>
 	<link rel="icon" type="image/jpeg" href="<c:url value="/resources/images/favicon-2.jpg" />">
 	<link href="<c:url value="/resources/css/Group2.css" />" rel="stylesheet">
@@ -21,6 +22,7 @@
 				<h1><c:out value="${layoutTitle}" /></h1>
 			</div>
 			<jsp:include page="/WEB-INF/jsp/templating/flash.jsp" />
+			<div id="notificationNotice" class="notice" role="status" aria-live="polite" hidden></div>
 			<div class="page-body">
 				<jsp:include page="${layoutBody}" />
 			</div>

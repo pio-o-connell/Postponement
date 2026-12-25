@@ -9,13 +9,18 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
@@ -27,8 +32,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 
-final class AutonomousUiTestEnvironment extends ExternalResource {
+public final class AutonomousUiTestEnvironment extends ExternalResource {
 	private static final String DEFAULT_BASE_URL = "http://localhost:8080/PostponementSystem";
 	private static final String JDBC_URL = "jdbc:hsqldb:mem:postponement-ui-tests;sql.syntax_mys=true";
 	private static final String JDBC_USERNAME = "SA";
@@ -36,15 +43,33 @@ final class AutonomousUiTestEnvironment extends ExternalResource {
 	private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
 
 	private Tomcat tomcat;
+	private Context webContext;
 	private Path tomcatBaseDirectory;
 	private boolean databaseInitialized;
+	private final Map<String, String> originalProperties = new LinkedHashMap<>();
+	private final String postgresUrl;
+
+	public AutonomousUiTestEnvironment() {
+		this.postgresUrl = null;
+	}
+
+	AutonomousUiTestEnvironment(String postgresUrl) {
+		URI database = URI.create(postgresUrl);
+		if (!("postgres".equals(database.getScheme()) || "postgresql".equals(database.getScheme()))
+				|| !"127.0.0.1".equals(database.getHost())
+				|| !"/postponement_test".equals(database.getPath()) || database.getUserInfo() == null) {
+			throw new IllegalArgumentException("Load tests require the dedicated loopback postponement_test database");
+		}
+		this.postgresUrl = postgresUrl;
+	}
 
 	@Override
 	protected void before() throws Throwable {
 		try {
-			deleteUploadedForms();
 			configureDatabaseProperties();
-			initializeDatabase();
+			if (postgresUrl == null) {
+				initializeDatabase();
+			}
 			startTomcat();
 			awaitApplication();
 		} catch (Throwable failure) {
@@ -61,32 +86,30 @@ final class AutonomousUiTestEnvironment extends ExternalResource {
 	protected void after() {
 		try {
 			shutdown();
-			deleteUploadedForms();
 		} catch (Exception exception) {
 			throw new AssertionError("Could not clean up the autonomous UI test environment.", exception);
 		}
 	}
 
-	// The app writes uploads named by the in-memory postponement id into the served webapp folder;
-	// leftovers from a previous run would make the next run fail with FileAlreadyExistsException.
-	private static void deleteUploadedForms() throws IOException {
-		Path uploads = Path.of("src", "main", "webapp", "WEB-INF", "uploadedForms").toAbsolutePath();
-		if (!Files.isDirectory(uploads)) {
-			return;
-		}
-		try (var files = Files.walk(uploads)) {
-			for (Path path : (Iterable<Path>) files.filter(p -> !p.equals(uploads))
-					.sorted(Comparator.reverseOrder())::iterator) {
-				Files.deleteIfExists(path);
-			}
-		}
+	private void configureDatabaseProperties() {
+		setTestProperty("DATABASE_URL", postgresUrl == null ? "" : postgresUrl);
+		setTestProperty("DYNO", "");
+		setTestProperty("SMTP_USERNAME", "");
+		setTestProperty("SMTP_PASSWORD", "");
+		setTestProperty("SMTP_FROM", "test@example.test");
+		setTestProperty("SMTP_ADMISSIONS_TO", "test@example.test");
+		setTestProperty("SMTP_TEST_MODE", "true");
+		setTestProperty("SMTP_TEST_RECIPIENT", "test@example.test");
+		setTestProperty("postponement.database.properties", "classpath:prop.properties");
+		setTestProperty("jdbc.driverClassName", "org.hsqldb.jdbc.JDBCDriver");
+		setTestProperty("jdbc.url", JDBC_URL);
+		setTestProperty("jdbc.username", JDBC_USERNAME);
+		setTestProperty("jdbc.password", JDBC_PASSWORD);
 	}
 
-	private static void configureDatabaseProperties() {
-		System.setProperty("jdbc.driverClassName", "org.hsqldb.jdbc.JDBCDriver");
-		System.setProperty("jdbc.url", JDBC_URL);
-		System.setProperty("jdbc.username", JDBC_USERNAME);
-		System.setProperty("jdbc.password", JDBC_PASSWORD);
+	private void setTestProperty(String name, String value) {
+		originalProperties.put(name, System.getProperty(name));
+		System.setProperty(name, value);
 	}
 
 	private void initializeDatabase() {
@@ -121,17 +144,69 @@ final class AutonomousUiTestEnvironment extends ExternalResource {
 		}
 
 		tomcatBaseDirectory = Files.createTempDirectory("postponement-ui-tomcat-");
+		Path isolatedWebapp = tomcatBaseDirectory.resolve("webapp");
+		copyWebapp(webappDirectory.toPath(), isolatedWebapp);
+		disableMail(isolatedWebapp);
 		tomcat = new Tomcat();
 		tomcat.setBaseDir(tomcatBaseDirectory.toString());
 		tomcat.setPort(port);
-		tomcat.getConnector();
+		if (!tomcat.getConnector().setProperty("address", InetAddress.getByName(baseUrl.getHost()).getHostAddress())) {
+			throw new IllegalStateException("Could not bind the autonomous UI test server to loopback");
+		}
 
-		Context context = tomcat.addWebapp(contextPath, webappDirectory.getPath());
-		StandardRoot resources = new StandardRoot(context);
+		webContext = tomcat.addWebapp(contextPath, isolatedWebapp.toString());
+		StandardRoot resources = new StandardRoot(webContext);
 		resources.addPreResources(new DirResourceSet(resources, "/WEB-INF/classes",
 				classesDirectory.toString(), "/"));
-		context.setResources(resources);
+		webContext.setResources(resources);
 		tomcat.start();
+	}
+
+	com.zaxxer.hikari.HikariDataSource dataSource() {
+		return org.springframework.web.context.support.WebApplicationContextUtils
+				.getRequiredWebApplicationContext(webContext.getServletContext())
+				.getBean(com.zaxxer.hikari.HikariDataSource.class);
+	}
+
+	static void copyWebapp(Path source, Path destination) throws IOException {
+		Path uploads = source.resolve(Path.of("WEB-INF", "uploadedForms"));
+		Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
+			@Override
+			public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+				if (directory.equals(uploads)) {
+					return FileVisitResult.SKIP_SUBTREE;
+				}
+				Files.createDirectories(destination.resolve(source.relativize(directory)));
+				return FileVisitResult.CONTINUE;
+			}
+
+			@Override
+			public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+				if (!attributes.isRegularFile()) {
+					throw new IOException("Unsupported webapp resource: " + file);
+				}
+				Files.copy(file, destination.resolve(source.relativize(file)));
+				return FileVisitResult.CONTINUE;
+			}
+		});
+	}
+
+	private static void disableMail(Path webapp) throws IOException {
+		Path configuration = webapp.resolve(Path.of("WEB-INF", "root-context.xml"));
+		String xml = Files.readString(configuration);
+		String original = "class=\"org.springframework.mail.javamail.JavaMailSenderImpl\"";
+		if (!xml.contains(original)) {
+			throw new IOException("Could not isolate the UI test mail sender");
+		}
+		Files.writeString(configuration, xml.replace(original,
+				"class=\"" + DisabledMailSender.class.getName() + "\""));
+	}
+
+	public static class DisabledMailSender extends JavaMailSenderImpl {
+		@Override
+		protected void doSend(jakarta.mail.internet.MimeMessage[] messages, Object[] originals) {
+			throw new MailSendException("Email delivery is disabled in autonomous UI tests");
+		}
 	}
 
 	private static void verifyPortAvailable(int port) throws IOException {
@@ -227,6 +302,14 @@ final class AutonomousUiTestEnvironment extends ExternalResource {
 			}
 			tomcatBaseDirectory = null;
 		}
+		for (Map.Entry<String, String> property : originalProperties.entrySet()) {
+			if (property.getValue() == null) {
+				System.clearProperty(property.getKey());
+			} else {
+				System.setProperty(property.getKey(), property.getValue());
+			}
+		}
+		originalProperties.clear();
 		if (failure != null) {
 			throw failure;
 		}

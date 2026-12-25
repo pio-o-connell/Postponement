@@ -18,7 +18,7 @@
     <postponement.ui.baseUrl>http://localhost:8080/PostponementSystem</postponement.ui.baseUrl>
     <selenium.headless>true</selenium.headless>
     <!-- Keep the six browser tests separate from the normal test run. -->
-    <ui.tests.exclude>%regex[.*mvc.(AdminWorkflowUi|AsyncApiUi|Postponement|Lecturer|Login|Module|NavActiveUnderlineUi|Programme|RoleWorkflowUi|StudentSelenium)Test.*]</ui.tests.exclude>
+    <ui.tests.exclude>%regex[.*mvc.(AdminWorkflowUi|AsyncApiUi|NotificationUi|Postponement|Lecturer|Login|Module|NavActiveUnderlineUi|Programme|RoleWorkflowUi|StudentSelenium)Test.*]</ui.tests.exclude>
 </properties>
 
 <dependencyManagement>
@@ -42,6 +42,12 @@
 
  <dependencies>
  
+<dependency>
+     <groupId>com.zaxxer</groupId>
+     <artifactId>HikariCP</artifactId>
+     <version>6.3.0</version>
+</dependency>
+
  <!-- Java Mail API -->
  <dependency>
 	<groupId>org.eclipse.angus</groupId>

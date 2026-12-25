@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `postponements` (
   `Programme_ID` varchar(20) NOT NULL,
   `Module_ID` varchar(10) NOT NULL,
   `Approved` varchar(10) NOT NULL DEFAULT 'False',
+  `Version` bigint NOT NULL DEFAULT 0,
   `Decision_Lect_ID` varchar(10) DEFAULT NULL,
   `Rejection_Reason` varchar(1000) DEFAULT NULL,
   `Application_Type` varchar(10) NOT NULL DEFAULT 'MODULE',

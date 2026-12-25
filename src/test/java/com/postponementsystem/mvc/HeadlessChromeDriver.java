@@ -6,6 +6,8 @@ import java.util.logging.Logger;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.logging.LogType;
+import org.openqa.selenium.logging.LoggingPreferences;
 
 final class HeadlessChromeDriver {
 
@@ -20,6 +22,9 @@ final class HeadlessChromeDriver {
 		CDP_LOGGER.setLevel(Level.SEVERE);
 		CDP_FINDER_LOGGER.setLevel(Level.SEVERE);
 		ChromeOptions options = new ChromeOptions();
+		LoggingPreferences logging = new LoggingPreferences();
+		logging.enable(LogType.BROWSER, Level.ALL);
+		options.setCapability("goog:loggingPrefs", logging);
 		options.addArguments("--window-size=1440,1000");
 		options.addArguments("--force-device-scale-factor=1");
 		options.addArguments("--disable-notifications");

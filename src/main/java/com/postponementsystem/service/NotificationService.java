@@ -2,12 +2,16 @@ package com.postponementsystem.service;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -21,68 +25,79 @@ import com.postponementsystem.dto.PostponementNotificationDto;
 public class NotificationService {
 
 	private static final Logger logger = LoggerFactory.getLogger(NotificationService.class);
-	private final ConcurrentHashMap<String, CopyOnWriteArrayList<SseEmitter>> emitters =
-			new ConcurrentHashMap<String, CopyOnWriteArrayList<SseEmitter>>();
-	private final ConcurrentHashMap<String, Set<String>> emitterRoles =
-			new ConcurrentHashMap<String, Set<String>>();
+	private final Map<SseEmitter, Subscription> subscriptions = new ConcurrentHashMap<SseEmitter, Subscription>();
+	private final ThreadPoolExecutor deliveryExecutor = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS,
+			new ArrayBlockingQueue<Runnable>(512), runnable -> {
+				Thread thread = new Thread(runnable, "notification-delivery");
+				thread.setDaemon(true);
+				return thread;
+			}, new ThreadPoolExecutor.AbortPolicy());
+
+	private record Subscription(String username, Set<String> authorities) {
+	}
 
 	public SseEmitter subscribe(String username, List<String> authorities) {
 		SseEmitter emitter = new SseEmitter(30 * 60 * 1000L);
-		CopyOnWriteArrayList<SseEmitter> userEmitters =
-				emitters.computeIfAbsent(username, key -> new CopyOnWriteArrayList<SseEmitter>());
-		userEmitters.add(emitter);
-		emitterRoles.put(username, Collections.unmodifiableSet(authorities == null
-				? Set.<String>of() : Set.copyOf(authorities)));
+		subscriptions.put(emitter, new Subscription(username, Set.copyOf(authorities)));
 
-		Runnable cleanup = () -> remove(username, emitter);
+		Runnable cleanup = () -> subscriptions.remove(emitter);
 		emitter.onCompletion(cleanup);
-		emitter.onTimeout(cleanup);
+		emitter.onTimeout(() -> {
+			cleanup.run();
+			emitter.complete();
+		});
 		emitter.onError(error -> cleanup.run());
 		try {
 			emitter.send(SseEmitter.event().name("connected")
 					.data("{\"message\":\"Notifications connected\"}"));
 		} catch (IOException | IllegalStateException e) {
 			cleanup.run();
+			logger.debug("Could not establish notification stream", e);
 		}
 		return emitter;
 	}
 
-	private void remove(String username, SseEmitter emitter) {
-		CopyOnWriteArrayList<SseEmitter> userEmitters = emitters.get(username);
-		if (userEmitters != null) {
-			userEmitters.remove(emitter);
-			if (userEmitters.isEmpty()) {
-				emitters.remove(username, userEmitters);
-				emitterRoles.remove(username);
-			}
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	public void afterCommit(PostponementNotificationEvent event) {
+		if (subscriptions.isEmpty()) {
+			return;
+		}
+		try {
+			deliveryExecutor.execute(() -> deliver(event));
+		} catch (RejectedExecutionException e) {
+			logger.warn("Notification delivery queue is full; a transient event could not be delivered", e);
 		}
 	}
 
-	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	public void afterCommit(PostponementNotificationEvent event) {
+	private void deliver(PostponementNotificationEvent event) {
 		PostponementNotificationDto payload = new PostponementNotificationDto(
 				event.getEventType(), event.getApplicationId(), event.getStatus(),
 				event.getMessage(), Instant.now());
-		for (String username : emitters.keySet()) {
-			boolean targeted = event.getRecipients().contains(username);
-			Set<String> roles = emitterRoles.get(username);
-			boolean roleRecipient = roles != null
-					&& roles.stream().anyMatch(role -> event.getRoles().contains(role));
+		for (Map.Entry<SseEmitter, Subscription> entry : subscriptions.entrySet()) {
+			Subscription subscription = entry.getValue();
+			boolean targeted = event.getRecipients().contains(subscription.username());
+			boolean roleRecipient = subscription.authorities().stream().anyMatch(event.getRoles()::contains);
 			if (!targeted && !roleRecipient) {
 				continue;
 			}
-			for (SseEmitter emitter : emitters.getOrDefault(username,
-					new CopyOnWriteArrayList<SseEmitter>())) {
-				try {
-					emitter.send(SseEmitter.event().name(event.getEventType()).data(payload));
-				} catch (IOException | IllegalStateException e) {
-					remove(username, emitter);
-				}
+			SseEmitter emitter = entry.getKey();
+			try {
+				emitter.send(SseEmitter.event().name(event.getEventType()).data(payload));
+			} catch (IOException | IllegalStateException e) {
+				subscriptions.remove(emitter, subscription);
+				logger.debug("Notification stream disconnected", e);
 			}
 		}
 	}
 
 	public int getConnectionCount() {
-		return emitters.values().stream().mapToInt(List::size).sum();
+		return subscriptions.size();
+	}
+
+	@PreDestroy
+	public void shutdown() {
+		deliveryExecutor.shutdown();
+		subscriptions.keySet().forEach(SseEmitter::complete);
+		subscriptions.clear();
 	}
 }

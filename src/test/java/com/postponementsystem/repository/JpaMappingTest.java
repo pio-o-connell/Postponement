@@ -10,6 +10,7 @@ import static org.junit.Assert.assertTrue;
 import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PersistenceContext;
 
 import org.junit.Test;
@@ -162,12 +163,37 @@ public class JpaMappingTest {
 		int id = postponementDAO.createModulePostponementGetId("R0004444", "COMP8040", 24248);
 		inTransaction(() -> {
 			assertTrue(postponementDAO.getPostponement(id).isPending());
-			assertEquals(1, postponementDAO.updatePostponementStatusIfPending(id, "True", "L001", null));
+			assertEquals(1, postponementDAO.updatePostponementStatusIfPending(id, "True", "L001", null, false));
 			assertTrue(postponementDAO.getPostponement(id).isApproved());
-			assertEquals(0, postponementDAO.updatePostponementStatusIfPending(id, "Rejected", "L001", "late"));
+			assertEquals(0, postponementDAO.updatePostponementStatusIfPending(id, "Rejected", "L001", "late", false));
 			return null;
 		});
 		assertEquals("L001", postponementDAO.getPostponement(id).getDecisionLecturerId());
+	}
+
+	@Test
+	public void reassignedLecturerCannotDecideUsingAnEarlierRead() {
+		int id = postponementDAO.createModulePostponementGetId("R0004444", "COMP8040", 24248);
+		assertEquals(1, postponementDAO.reassignPostponement(id, "L002",
+				postponementDAO.getPostponement(id).getVersion()));
+		assertEquals(0, postponementDAO.updatePostponementStatusIfPending(id, "True", "L001", null, false));
+		assertTrue(postponementDAO.getPostponement(id).isPending());
+		assertEquals(1, postponementDAO.updatePostponementStatusIfPending(id, "True", "L002", null, false));
+	}
+
+	@Test
+	public void bulkUpdatesInvalidateStaleEntityAndAdministrativeChanges() {
+		int id = postponementDAO.createModulePostponementGetId("R0004444", "COMP8040", 24248);
+		Postponement stale = postponementDAO.getPostponement(id);
+		assertEquals(1, postponementDAO.updatePostponementStatusIfPending(id, "True", "L001", null, false));
+		assertEquals(0, postponementDAO.reassignPostponement(id, "L002", stale.getVersion()));
+		stale.setReason("stale change");
+		assertThrows(OptimisticLockException.class, () -> inTransaction(() -> {
+			em.merge(stale);
+			em.flush();
+			return null;
+		}));
+		assertTrue(postponementDAO.getPostponement(id).isApproved());
 	}
 
 	@Test

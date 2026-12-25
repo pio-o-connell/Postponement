@@ -198,7 +198,8 @@ public class PostponementServiceImpl implements PostponementService {
 		}
 
 		String normalisedDecision = "True".equalsIgnoreCase(decision) ? "True" : "Rejected";
-		int updated = postponementDAO.updatePostponementStatusIfPending(id, normalisedDecision, lecturerId, reason);
+		int updated = postponementDAO.updatePostponementStatusIfPending(id, normalisedDecision, lecturerId, reason,
+				administrator);
 		if (updated != 1) {
 			throw new InvalidPostponementStateException("Postponement changed before the decision could be recorded.");
 		}
@@ -241,7 +242,7 @@ public class PostponementServiceImpl implements PostponementService {
 	private int submitModule(String studentId, String moduleId, int crnNumber, String reason,
 			byte[] document, Path uploadDirectory) throws IOException {
 		validateSubmissionDocument(document, uploadDirectory);
-		rejectDuplicatePendingSubmission(studentId, moduleId, null);
+		rejectPendingModuleSubmission(studentId, moduleId, crnNumber);
 		if (postponementDAO.countActiveModulePostponements(studentId) >= MAX_MODULE_POSTPONEMENTS) {
 			throw new IllegalArgumentException("A maximum of " + MAX_MODULE_POSTPONEMENTS
 					+ " module postponements is allowed.");
@@ -274,7 +275,7 @@ public class PostponementServiceImpl implements PostponementService {
 	private ArrayList<Integer> submitProgramme(String studentId, String programmeId, String reason,
 			byte[] document, Path uploadDirectory) throws IOException {
 		validateSubmissionDocument(document, uploadDirectory);
-		rejectDuplicatePendingSubmission(studentId, null, programmeId);
+		rejectPendingProgrammeSubmission(studentId, programmeId);
 		if (postponementDAO.countActiveProgrammeApplications(studentId) >= MAX_PROGRAMME_POSTPONEMENTS) {
 			throw new IllegalArgumentException("Only " + MAX_PROGRAMME_POSTPONEMENTS
 					+ " programme postponement is allowed.");
@@ -396,17 +397,17 @@ public class PostponementServiceImpl implements PostponementService {
 		return lecturerId;
 	}
 
-	private void rejectDuplicatePendingSubmission(String studentId, String moduleId, String programmeId) {
-		for (Postponement existing : postponementDAO.listPostponementsByStudent(studentId)) {
-			if (!"False".equalsIgnoreCase(existing.getApproval()) || existing.isArchived()) {
-				continue;
-			}
-			if (moduleId != null && moduleId.equals(existing.getModuleId())) {
-				throw new IllegalArgumentException("A pending module postponement already exists.");
-			}
-			if (programmeId != null && programmeId.equals(existing.getProgrammeId())) {
-				throw new IllegalArgumentException("A pending programme postponement already exists.");
-			}
+	private void rejectPendingModuleSubmission(String studentId, String moduleId, int crnNumber) {
+		postponementDAO.lockStudentForSubmission(studentId);
+		if (postponementDAO.hasPendingModulePostponement(studentId, moduleId, crnNumber)) {
+			throw new IllegalArgumentException("A pending module postponement or programme postponement already exists.");
+		}
+	}
+
+	private void rejectPendingProgrammeSubmission(String studentId, String programmeId) {
+		postponementDAO.lockStudentForSubmission(studentId);
+		if (postponementDAO.hasPendingProgrammePostponement(studentId, programmeId)) {
+			throw new IllegalArgumentException("A pending programme postponement already exists.");
 		}
 	}
 
@@ -770,8 +771,10 @@ public class PostponementServiceImpl implements PostponementService {
 		String trimmed = requireReason(reason);
 		ArrayList<Integer> ids = new ArrayList<Integer>();
 		if (programmePostponement) {
+			rejectPendingProgrammeSubmission(studentId, programmeId);
 			ids = postponementDAO.createProgrammePostponementGetId(studentId, programmeId, trimmed);
 		} else {
+			rejectPendingModuleSubmission(studentId, moduleId, crnNumber);
 			ids.add(postponementDAO.createModulePostponementGetId(studentId, moduleId, crnNumber, trimmed, null));
 		}
 		for (Integer id : ids) {
@@ -810,7 +813,7 @@ public class PostponementServiceImpl implements PostponementService {
 			throw new IllegalArgumentException("The application is already assigned to that lecturer.");
 		}
 		String previous = lecturerLabel(postponement.getLectId());
-		postponementDAO.reassignPostponement(id, newLecturerId);
+		requireUnchanged(postponementDAO.reassignPostponement(id, newLecturerId, postponement.getVersion()));
 		postponementDAO.addHistory(id, PostponementHistory.REASSIGNED, administrator.getName(), previous,
 				lecturerLabel(newLecturerId), trimmed);
 		publishNotification("application-reassigned", id, postponement.getStudentId(), "PENDING",
@@ -828,12 +831,17 @@ public class PostponementServiceImpl implements PostponementService {
 		if (postponement == null) {
 			throw new InvalidPostponementStateException("Postponement does not exist.");
 		}
+		long version = postponement.getVersion();
+		boolean changed = false;
 		String newReason = reason == null ? null : reason.trim();
 		if (newReason != null && newReason.length() > 1000) {
 			throw new IllegalArgumentException("The reason must not exceed 1000 characters.");
 		}
 		if (newReason != null && !newReason.equals(postponement.getReason() == null ? "" : postponement.getReason())) {
-			postponementDAO.updatePostponementReason(id, newReason.isEmpty() ? null : newReason);
+			requireUnchanged(postponementDAO.updatePostponementReason(id, newReason.isEmpty() ? null : newReason,
+					version));
+			version++;
+			changed = true;
 			postponementDAO.addHistory(id, PostponementHistory.CORRECTED, administrator.getName(),
 					"Student reason: " + abbreviate(postponement.getReason()),
 					"Student reason: " + abbreviate(newReason), correctionReason);
@@ -857,17 +865,29 @@ public class PostponementServiceImpl implements PostponementService {
 				} else if (newRejection == null) {
 					throw new IllegalArgumentException("A rejection reason is required when the status is Rejected.");
 				}
-				postponementDAO.updateDecisionDetails(id, requested, administrator.getName(), newRejection);
+				requireUnchanged(postponementDAO.updateDecisionDetails(id, requested, administrator.getName(),
+						newRejection, version));
+				changed = true;
 				postponementDAO.addHistory(id, PostponementHistory.CORRECTED, administrator.getName(),
 						statusText(postponement.getApproval()) + decisionDetail(postponement.getRejectionReason()),
 						statusText(requested) + decisionDetail(newRejection), correctionReason.trim());
 			}
 		}
-		publishNotification("application-status-corrected", id, postponement.getStudentId(),
-				statusText(postponement.getApproval()), "Postponement application " + id
-						+ " was administratively updated.",
-				recipients(postponement.getStudentId(), postponement.getLectId()),
-				roles("ROLE_ADMIN"));
+		if (changed) {
+			Postponement updated = postponementDAO.getPostponement(id);
+			publishNotification("application-status-corrected", id, updated.getStudentId(),
+					statusText(updated.getApproval()), "Postponement application " + id
+							+ " was administratively updated.",
+					recipients(updated.getStudentId(), updated.getLectId()),
+					roles("ROLE_ADMIN"));
+		}
+	}
+
+	private void requireUnchanged(int updated) {
+		if (updated != 1) {
+			throw new InvalidPostponementStateException(
+					"This application has been modified by another user. Please refresh and try again.");
+		}
 	}
 
 	private String normaliseApproval(String approval) {

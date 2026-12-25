@@ -6,7 +6,7 @@ import java.net.URL;
 import org.junit.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.core.io.FileSystemResourceLoader;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.postponementsystem.repository.HerokuDataSourceFactory;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -51,7 +51,7 @@ public class DatabaseConfigurationTest {
         XmlWebApplicationContext context = createContext(environment);
         try {
             context.refresh();
-            DriverManagerDataSource dataSource = context.getBean("dataSource", DriverManagerDataSource.class);
+            HerokuDataSourceFactory dataSource = context.getBean("dataSource", HerokuDataSourceFactory.class);
             assertEquals("jdbc:postgresql://db.example:5432/postponement", dataSource.getUrl());
             assertEquals("user", dataSource.getUsername());
             assertEquals("password", dataSource.getPassword());
@@ -67,7 +67,7 @@ public class DatabaseConfigurationTest {
         XmlWebApplicationContext context = createContext(environment);
         try {
             context.refresh();
-            DriverManagerDataSource dataSource = context.getBean("dataSource", DriverManagerDataSource.class);
+            HerokuDataSourceFactory dataSource = context.getBean("dataSource", HerokuDataSourceFactory.class);
             assertEquals("jdbc:postgresql://db.example/postponement?sslmode=require", dataSource.getUrl());
             assertEquals("test:user", dataSource.getUsername());
             assertEquals("p:a+ss", dataSource.getPassword());
@@ -95,13 +95,32 @@ public class DatabaseConfigurationTest {
         XmlWebApplicationContext context = createContext(environment);
         try {
             context.refresh();
-            DriverManagerDataSource dataSource = context.getBean("dataSource", DriverManagerDataSource.class);
+            HerokuDataSourceFactory dataSource = context.getBean("dataSource", HerokuDataSourceFactory.class);
             assertEquals("jdbc:mysql://localhost:3307/spring_project", dataSource.getUrl());
             assertEquals("local-user", dataSource.getUsername());
             assertEquals("local-password", dataSource.getPassword());
         } finally {
             context.close();
         }
+    }
+
+    @Test
+    public void pooledConnectionsAreReturnedAndPoolCanBeClosed() throws Exception {
+        HerokuDataSourceFactory dataSource = new HerokuDataSourceFactory("", "org.hsqldb.jdbc.JDBCDriver",
+                "jdbc:hsqldb:mem:pooltest", "sa", "");
+        dataSource.setMaximumPoolSize(2);
+        dataSource.setMinimumIdle(0);
+        dataSource.init();
+        try {
+            try (java.sql.Connection first = dataSource.getConnection();
+                    java.sql.Connection second = dataSource.getConnection()) {
+                assertEquals(2, dataSource.getHikariPoolMXBean().getActiveConnections());
+            }
+            assertEquals(0, dataSource.getHikariPoolMXBean().getActiveConnections());
+        } finally {
+            dataSource.close();
+        }
+        assertTrue(dataSource.isClosed());
     }
 
     @Test

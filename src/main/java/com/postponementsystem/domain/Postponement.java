@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.web.multipart.MultipartFile;
@@ -33,6 +34,9 @@ public class Postponement {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	@Column(name = "Pos_ID")
 	private int posId;
+	@Version
+	@Column(name = "Version", nullable = false)
+	private Long version;
 	@Size(min=2, max=12, message="Student id must be not less than two and not more than 12 characters")
 	@Column(name = "Student_ID", nullable = false)
 	private String studentId;
@@ -107,6 +111,10 @@ public class Postponement {
 	public Postponement() {
 		// Blank Constructor
 		
+	}
+
+	public long getVersion() {
+		return version;
 	}
 
 	public Postponement(int posId, String studentId, String lectId,

@@ -35,11 +35,11 @@ INSERT INTO registration (student_id, crn, programme_id) VALUES
     ('R0004444', 24248, 'KCMSD_Y5');
 
 INSERT INTO postponements (
-    pos_id, student_id, lect_id, programme_id, module_id, approved,
+    pos_id, student_id, lect_id, programme_id, module_id, approved, version,
     decision_lect_id, rejection_reason, application_type, group_id, crn, reason,
     submitted_at, document_received_at, decision_at, withdrawn_at, archived_at, archived_by
 ) VALUES
-    (1, 'R0004444', 'L001', 'KCMSD_Y5', 'COMP8040', 'False',
+    (1, 'R0004444', 'L001', 'KCMSD_Y5', 'COMP8040', 'False', 0,
      NULL, NULL, 'MODULE', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 
 INSERT INTO users (user_id, username, password, enabled) VALUES

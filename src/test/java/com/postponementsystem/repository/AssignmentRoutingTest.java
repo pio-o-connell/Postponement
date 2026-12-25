@@ -567,6 +567,26 @@ public class AssignmentRoutingTest {
 				postponements.listHistory(ids.get(0)).get(postponements.listHistory(ids.get(0)).size() - 1).getEventType());
 	}
 
+	@Test
+	public void administratorCannotCreatePendingModuleOrProgrammeDuplicates() throws Exception {
+		postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		login("ADMIN", "ROLE_ADMIN");
+
+		try {
+			postponements.createAdministrativePostponement(JEAN, null, 23317, false, null, "Duplicate");
+			fail("A pending module duplicate must be refused");
+		} catch (IllegalArgumentException expected) {
+			assertTrue(expected.getMessage().contains("pending module postponement"));
+		}
+		try {
+			postponements.createAdministrativePostponement(JEAN, null, 0, true, "KCLDC_Y4", "Duplicate");
+			fail("A pending programme duplicate must be refused");
+		} catch (IllegalArgumentException expected) {
+			assertTrue(expected.getMessage().contains("pending programme postponement"));
+		}
+		assertEquals(1, (int) jdbc.queryForObject("select count(*) from postponements", Integer.class));
+	}
+
 	// ----- Records referenced by postponements cannot be hard deleted -----
 
 	@Test

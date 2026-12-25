@@ -14,9 +14,39 @@ Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTr
 
 A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
 
-Authenticated browser notifications are delivered by Server-Sent Events at `/notifications/stream`. The existing JavaScript uses `EventSource` to listen for submitted, status-changed, withdrawn, reassigned, archived, and restored application events. Notifications are published by `@TransactionalEventListener(AFTER_COMMIT)`, so a browser receives an event only after the database transaction commits successfully. The SSE registry is transient and user-specific: each connection is associated with the authenticated username and role, and the server removes disconnected emitters. Student status pages refresh in place, while lecturer pending pages reload when an application list changes.
+Authenticated browser notifications are delivered by Server-Sent Events at `/notifications/stream`. The existing JavaScript uses `EventSource` to listen for submitted, status-changed, withdrawn, reassigned, archived, and restored application events. Notifications are queued by `@TransactionalEventListener(AFTER_COMMIT)`, so delivery is attempted only after the database transaction commits successfully. The bounded in-memory delivery queue can drop events under load; a warning is logged. The SSE registry is transient and connection-specific: each connection is associated with the authenticated username and roles, and the server removes disconnected emitters. Student status pages refresh in place, while lecturer pending pages reload when an application list changes.
 
-Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The browser tests (`mvc.*`, including `AsyncApiUiTest`) run only with the `ui-tests` profile.
+### Concurrent access
+
+Student and administrative submission checks lock the student's database row for the duration of the transaction, serializing these concurrent submissions for that student. Pending duplicate checks use database identifier comparisons, including when a module is identified by CRN. A pending programme application and a pending module application for that programme now block each other in either order. PostgreSQL also has a separately installed guard for direct writes; MySQL and databases without the guard do not have this protection. Decision updates check both the pending state and the assigned lecturer atomically. Postponements have a JPA version column; version-checked administrative corrections and reassignments reject conflicting changes. Existing conditional bulk updates increment the version as well.
+
+**Existing databases:** back up and apply [`add-postponement-version.sql`](./add-postponement-version.sql) once before deploying this version. The application does not apply schema changes automatically. The new column is already included in the fresh database setup scripts. Do not apply the migration to a database that already contains the column. Coordinate application instances during deployment: older instances and direct SQL writes do not increment the version.
+
+The application data source uses HikariCP. Defaults are **provisional**: `DB_POOL_MAXIMUM_SIZE=5`, `DB_POOL_MINIMUM_IDLE=0`, `DB_POOL_CONNECTION_TIMEOUT_MS=30000`, and `DB_POOL_MAX_LIFETIME_MS=1800000`. The local load test below provides an initial baseline, not production sizing. Set these externally after measuring the deployed workload and accounting for all instances and other clients against the Neon/PostgreSQL connection limit. HSQLDB tests do not establish PostgreSQL concurrency behavior.
+
+Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The Selenium browser tests, including `AsyncApiUiTest`, run only with the `ui-tests` profile. The PostgreSQL load test is separately opt-in.
+
+In the isolated browser test, a committed lecturer decision sent a notification to two sessions belonging to the intended student, not to another student. The test triggers the decision through an authenticated browser REST request rather than the quick-action button. Quick-action browser tests remain intermittent, with some WebDriver input events not observed; Tomcat also logs asynchronous mapping errors during SSE shutdown. These issues need investigation before claiming full browser validation.
+
+Test compilation may warn that `PostponementControllerTest` uses deprecated APIs. This warning alone does not indicate a test failure or loss of functionality; updating those APIs is deferred.
+
+#### Local 100-user HTTP baseline
+
+On 25 December 2026, an isolated local Tomcat 11/JVM and PostgreSQL 18.1 instance handled 100 distinct authenticated synthetic sessions: 70 students, 20 lecturers and 10 administrators. The workload used concurrent REST requests, not browsers. It ramped through 10, 50 and 100 users, followed by a 10-second read phase and a simultaneous burst containing 70 student reads, 20 lecturer decisions and 10 administrative submissions. SMTP was disabled and the webapp copy excluded existing uploads.
+
+| Phase | Requests | Duration | p50 | p95 | Unexpected errors |
+|---|---:|---:|---:|---:|---:|
+| 10-user reads (cold) | 30 | 1.82 s | 31 ms | 1,735 ms | 0 |
+| 50-user reads | 150 | 0.44 s | 101 ms | 269 ms | 0 |
+| 100-user reads | 300 | 0.70 s | 150 ms | 443 ms | 0 |
+| 100-user reads, 10 seconds | 5,519 | 10.11 s | 141 ms | 466 ms | 0 |
+| 100-user mixed burst | 100 | 2.10 s | 86 ms | 2,041 ms | 0 |
+
+Two concurrent decisions produced one `200` and one `409`; two duplicate submissions produced one `201` and one `400`. Student responses were checked for other students' records, two forbidden requests returned `403`, and the final record counts were checked. The pool had a maximum of five connections, reached five active connections and had up to 94 threads waiting in sampled observations; no connection timeout occurred in this short run. The reported JVM heap usage after the workload was 375 MiB and includes the in-process load generator.
+
+This is a short, local baseline, not proof of acceptable production performance. It does not measure individual database query times, CPU, long-duration behavior, network/Neon latency, real browser interaction or concurrent SSE connections; browser notification verification remains outstanding. The pool queue and mixed-burst p95 warrant further investigation before choosing production settings.
+
+To repeat, use **only a disposable local** `127.0.0.1/postponement_test` PostgreSQL database initialized with `DatabaseSetup-postgresql.sql` and `add-postponement-duplicate-guard-postgresql.sql`. Set `POSTPONEMENT_POSTGRES_LOAD_URL` to its authenticated PostgreSQL URL and run `mvn "-Dtest=PostgresqlHttpLoadTest,AutonomousUiTestEnvironmentTest" test`. The test commits uniquely named synthetic records and removes them afterward; an interruption or cleanup failure can leave records and sequences advance. Never use a production or shared database.
 
 ## Contents
 
@@ -1291,6 +1321,7 @@ The application was not launched with the `spring_project` seed accounts. The id
 | Security | Spring Security 7.2.0 |
 | Persistence | JPA (Jakarta Persistence) with Hibernate ORM 7.3 and `EntityManager`-based repositories |
 | Transaction management | Spring `JpaTransactionManager` |
+| Connection pooling | HikariCP; externally configurable per-instance limits |
 | REST / JSON | Spring MVC `@RestController`, Jackson 3, DTO records with Jakarta Validation |
 | Real-time notifications | Spring MVC `SseEmitter`, `EventSource`, and `@TransactionalEventListener(AFTER_COMMIT)` |
 | Spring configuration | XML-based Root, MVC, and Security configuration |
@@ -1333,6 +1364,8 @@ jdbc.password=<local-database-password>
 
 Do not commit database credentials or SMTP credentials.
 
+For an explicitly opted-in local run, place `KEY=value` entries in the ignored `.env` file at the application process's working directory and start the JVM with `-Dpostponement.loadDotEnv=true`. The optional JVM property `-Dpostponement.dotEnvPath=<path>` selects a different file. Existing environment variables and JVM properties take precedence. The file uses Java properties syntax; do not quote values, and escape literal backslashes. A missing or unreadable file fails startup when loading is enabled. Loading is disabled by default, including in tests and on Heroku. Local runs still use local file storage; Google Drive is enabled only on Heroku (`DYNO`). Never run database-mutating tests against production.
+
 MySQL Workbench 8.0 is a client, not the database server. Although MySQL Server 8.4 is installed separately, the application port above belongs to the MySQL 5.7 service. Do not switch the application or move data without a backup, an isolated migration rehearsal, and separate authorization. Oracle's [Connector/J 9.7 release notes](https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-7-0.html) specify MySQL 8.0 and later; its [download page](https://dev.mysql.com/downloads/connector/j/) also describes broad 5.7 compatibility. Resolve that documentation discrepancy with Oracle before relying on 5.7 in production.
 
 <a id="heroku-postgresql"></a>
@@ -1350,6 +1383,8 @@ psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f DatabaseSetup-postgresql.sql
 ```
 
 Confirm the target is the intended Heroku database before running the command. The script creates the eleven tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship because `modules.Module_ID` is not unique. It does not modify MySQL or copy or seed any records. Provision initial accounts and roles securely before use; the MySQL development accounts and passwords are not included.
+
+After creating a fresh schema, also apply [`add-postponement-duplicate-guard-postgresql.sql`](./add-postponement-duplicate-guard-postgresql.sql) once using `psql` and `ON_ERROR_STOP=1`. For an existing PostgreSQL database, back it up and stop all writers during a maintenance window before applying the guard. The migration locks the postponements table and refuses to proceed if conflicting pending records already exist; resolve those records deliberately before retrying. It does not delete or automatically change application records. The guard adds a table and trigger, and PostgreSQL application roles that write postponements need permission to lock the relevant student row and read, insert, and update the guard table. It has not been applied to any existing or deployed database.
 
 **Verification and limitations:** the schema, connection via `DATABASE_URL`, user/role reads, and representative module and programme postponement inserts were checked against an isolated PostgreSQL 18 instance using synthetic data. The Heroku application deployment has been verified by the project owner; these isolated checks do not establish that every PostgreSQL workflow or collation edge case has been independently verified against the deployed database. The schema uses a case- and accent-insensitive ICU collation for usernames and student, lecturer, programme and module identifiers, including their related foreign-key columns. Password comparisons remain exact. Email addresses are stored and retrieved but are not used in repository comparison queries. ICU is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison; other text columns, including approval statuses, retain PostgreSQL's default collation.
 
@@ -1374,7 +1409,9 @@ ALTER TABLE postponements ADD COLUMN Drive_File_ID varchar(255);
 
 Google Drive upload and download have not been verified against the real folder. Configure SMTP using the settings below and verify delivery; notification failures are not retried durably.
 
-The optional `PostgresqlCompatibilityTest` is intended only for a disposable database initialized with the schema above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn -Dtest=PostgresqlCompatibilityTest test`. The test rolls back its synthetic records, but PostgreSQL identity sequences can still advance. Never point it at a production database.
+The optional `PostgresqlCompatibilityTest` and `PostgresqlConcurrencyTest` are intended only for a disposable database initialized with the schema and guard above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn "-Dtest=PostgresqlCompatibilityTest,PostgresqlConcurrencyTest" test`. The compatibility test rolls back its synthetic records. The concurrency test commits uniquely named fixtures to run independent transactions, then attempts to remove those fixtures; a crash or cleanup failure can leave records behind. PostgreSQL identity sequences can advance. Never point either test at a production or shared database.
+
+On an isolated local PostgreSQL 18.1 cluster, `PostgresqlCompatibilityTest` passed, and `PostgresqlConcurrencyTest` passed for competing submissions with differently cased module IDs and for competing decisions. The concurrency test also checked duplicate submissions identified by CRN and by a differently cased programme ID, direct duplicate inserts at `READ COMMITTED` and `REPEATABLE READ`, and restoring a conflicting pending record. These tests do not establish full PostgreSQL compatibility; see the local 100-user HTTP baseline above for separate performance evidence.
 
 ### SMTP
 
@@ -1682,6 +1719,8 @@ API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the dat
 - Legacy operations outside the postponement and administrator CRUD areas should still be audited for transaction propagation.
 - PDF rollback cleanup is best effort and not crash-safe; SMTP delivery has no durable outbox or retry.
 - SSE delivery is transient and has no missed-update replay or notification-history guarantee; a durable notification outbox is not implemented.
+- Concurrent submissions have not been verified against PostgreSQL, and no database uniqueness constraint currently enforces the full duplicate-submission rules. Administrative or direct database writes can bypass the student submission checks.
+- PostgreSQL concurrency, 100-user load, response-time percentiles and production pool sizing have not been verified.
 - Audit/decision-history records and an administrative audit-history view are not implemented.
 - Decision authorization is scoped to the assigned lecturer, with administrator oversight.
 - User provisioning and role assignment require a controlled database process.

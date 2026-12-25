@@ -53,6 +53,7 @@ CREATE TABLE postponements (
     Programme_ID VARCHAR(20) NOT NULL REFERENCES programme(Programme_ID) ON DELETE CASCADE,
     Module_ID VARCHAR(10) NOT NULL,
     Approved VARCHAR_IGNORECASE(10) DEFAULT 'False' NOT NULL,
+    Version BIGINT DEFAULT 0 NOT NULL,
     Decision_Lect_ID VARCHAR(10),
     Rejection_Reason VARCHAR(1000),
     Application_Type VARCHAR(10) DEFAULT 'MODULE' NOT NULL,

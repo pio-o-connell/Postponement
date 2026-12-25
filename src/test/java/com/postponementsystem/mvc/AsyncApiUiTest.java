@@ -11,6 +11,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -63,7 +65,15 @@ public class AsyncApiUiTest {
 	}
 
 	private WebElement waitFor(By by) {
-		return new WebDriverWait(driver, Duration.ofSeconds(30)).until(ExpectedConditions.visibilityOfElementLocated(by));
+		try {
+			return new WebDriverWait(driver, Duration.ofSeconds(30))
+					.until(ExpectedConditions.visibilityOfElementLocated(by));
+		} catch (TimeoutException failure) {
+			Object notice = ((JavascriptExecutor) driver).executeScript(
+					"return document.getElementById('apiNotice')?.textContent || '';");
+			throw new AssertionError("Browser did not find " + by + "; browser log: "
+					+ driver.manage().logs().get("browser").getAll() + "; notice: " + notice, failure);
+		}
 	}
 
 	private int cloudApplicationFor(String student, String moduleId, int crn) {
@@ -126,7 +136,7 @@ public class AsyncApiUiTest {
 		assertTrue(waitFor(status).getText().contains("Pending"));
 
 		// The decision is made elsewhere; the student only presses "Refresh status".
-		postponementDAO.updatePostponementStatusIfPending(id, "Rejected", "L001", "Form incomplete");
+		postponementDAO.updatePostponementStatusIfPending(id, "Rejected", "L001", "Form incomplete", false);
 		String page = driver.getCurrentUrl();
 		waitFor(By.id("refreshApplications")).click();
 		new WebDriverWait(driver, Duration.ofSeconds(15))

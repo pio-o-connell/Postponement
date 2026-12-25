@@ -22,12 +22,16 @@
 	
 	<!-- Initialization for data source -->
 	<!-- Use HerokuDataSourceFactory if DATABASE_URL is set, otherwise use properties -->
-	<bean id= "dataSource" class="com.postponementsystem.repository.HerokuDataSourceFactory">
+	<bean id= "dataSource" class="com.postponementsystem.repository.HerokuDataSourceFactory" destroy-method="close">
 		<constructor-arg value="${DATABASE_URL:}"/>
 		<constructor-arg value="${jdbc.driverClassName:}"/>
 		<constructor-arg value="${jdbc.url:}"/>
 		<constructor-arg value="${jdbc.username:}"/>
 		<constructor-arg value="${jdbc.password:}"/>
+		<property name="maximumPoolSize" value="${DB_POOL_MAXIMUM_SIZE:5}"/>
+		<property name="minimumIdle" value="${DB_POOL_MINIMUM_IDLE:0}"/>
+		<property name="connectionTimeout" value="${DB_POOL_CONNECTION_TIMEOUT_MS:30000}"/>
+		<property name="maxLifetime" value="${DB_POOL_MAX_LIFETIME_MS:1800000}"/>
 	</bean>
 	
 	<bean id="transactionManager" class="org.springframework.orm.jpa.JpaTransactionManager">

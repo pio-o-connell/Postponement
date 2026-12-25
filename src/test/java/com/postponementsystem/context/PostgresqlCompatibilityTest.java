@@ -46,8 +46,8 @@ public class PostgresqlCompatibilityTest {
             ProgrammeDAO programmes = context.getBean(ProgrammeDAO.class);
             UserAccountDAO accounts = context.getBean(UserAccountDAO.class);
             UserDetailsService users = context.getBean("jdbcUserDetailsService", UserDetailsService.class);
-            TransactionTemplate transaction = new TransactionTemplate(
-                    context.getBean("transactionManager", JpaTransactionManager.class));
+            JpaTransactionManager transactionManager = context.getBean("transactionManager", JpaTransactionManager.class);
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
             transaction.execute(status -> {
                 status.setRollbackOnly();
                 jdbc.update("insert into lecturer (Lect_ID, Firstname, Surname, Lecturer_Email) values (?, ?, ?, ?)",
@@ -86,25 +86,27 @@ public class PostgresqlCompatibilityTest {
                 assertEquals(1, postponements.listPendingPostponementDetailsByLecturer("testl").size());
                 assertEquals("TESTPROG", programmes.getProgramme("testprog").getProgrammeId());
 
+                jdbc.update("update postponements set Approved = 'True' where Pos_ID = ?", id);
                 int programmePostponement = postponements.createProgrammePostponementGetId("TESTS", "TESTPROG", "Test").get(0);
                 assertNotNull(postponements.getProgrammeApplication(postponements.getPostponement(programmePostponement).getGroupId()));
+                jdbc.update("update postponements set Approved = 'True' where Student_ID = ?", "TESTS");
 
-                Object savepoint = status.createSavepoint();
+                jdbc.execute("SAVEPOINT programme_delete");
                 programmes.deleteProgramme("testprog");
                 assertEquals(0, jdbc.queryForObject("select count(*) from programme", Integer.class).intValue());
-                status.rollbackToSavepoint(savepoint);
-                status.releaseSavepoint(savepoint);
+                jdbc.execute("ROLLBACK TO SAVEPOINT programme_delete");
+                jdbc.execute("RELEASE SAVEPOINT programme_delete");
 
                 jdbc.update("insert into registration (Student_ID, CRN, Programme_ID) values (?, ?, ?)",
                         "tests", 90002, "testprog");
                 int mixedCaseId = postponements.createModulePostponementGetId("tests", "testmod", 90002, "Mixed case", null);
                 assertEquals("testmod", postponements.getPostponement(mixedCaseId).getModuleId());
 
-                savepoint = status.createSavepoint();
+                jdbc.execute("SAVEPOINT invalid_module");
                 assertThrows(DataIntegrityViolationException.class,
                         () -> jdbc.update("update postponements set Module_ID = ? where Pos_ID = ?", "MISSING", id));
-                status.rollbackToSavepoint(savepoint);
-                status.releaseSavepoint(savepoint);
+                jdbc.execute("ROLLBACK TO SAVEPOINT invalid_module");
+                jdbc.execute("RELEASE SAVEPOINT invalid_module");
                 jdbc.update("update modules set Module_ID = ? where CRN = ?", "NEWTEST", 90001);
                 assertEquals("NEWTEST", postponements.getPostponement(id).getModuleId());
                 jdbc.update("delete from modules where CRN = ?", 90001);

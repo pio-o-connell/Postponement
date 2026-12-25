@@ -38,7 +38,6 @@ import org.junit.runner.RunWith;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.ContextConfiguration;
@@ -400,15 +399,56 @@ public class PostponementTransactionTest {
 
 	@Test
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void concurrentDuplicateSubmissionsDoNotBothCommit() throws Exception {
+		PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl",
+				PostponementServiceImpl.class);
+		Path directory = temporaryFolder.newFolder().toPath();
+		CountDownLatch ready = new CountDownLatch(2);
+		CountDownLatch start = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		Callable<Boolean> submit = () -> {
+			ready.countDown();
+			if (!start.await(15, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("Concurrent submission did not start");
+			}
+			try {
+				service.submitModulePostponement("R0004444", "COMP8040", 24248,
+						"test document".getBytes(StandardCharsets.UTF_8), directory);
+				return true;
+			} catch (IllegalArgumentException duplicate) {
+				assertTrue(duplicate.getMessage().contains("pending module postponement"));
+				return false;
+			}
+		};
+		try {
+			Future<Boolean> first = executor.submit(submit);
+			Future<Boolean> second = executor.submit(submit);
+			assertTrue(ready.await(15, TimeUnit.SECONDS));
+			start.countDown();
+			assertTrue(first.get(30, TimeUnit.SECONDS) != second.get(30, TimeUnit.SECONDS));
+			assertEquals(Integer.valueOf(1), new JdbcTemplate(dataSource).queryForObject(
+					"select count(*) from postponements where Student_ID=? and Module_ID=?",
+					Integer.class, "R0004444", "COMP8040"));
+		} finally {
+			start.countDown();
+			executor.shutdownNow();
+			assertTrue(executor.awaitTermination(15, TimeUnit.SECONDS));
+		}
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
 	public void concurrentDecisionsCannotBothSucceed() throws Exception {
 		final PostponementServiceImpl service = applicationContext.getBean("postponementServiceImpl", PostponementServiceImpl.class);
 		PostponementDAO dao = applicationContext.getBean("postponementJpaRepository", PostponementDAO.class);
 		final int id = dao.createPostponementGetId("R0004444", "L001", "KCMSD_Y5", "COMP8040");
+		final CountDownLatch ready = new CountDownLatch(2);
 		final CountDownLatch start = new CountDownLatch(1);
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
-			Future<Boolean> approval = executor.submit(decisionAttempt(service, id, "True", start));
-			Future<Boolean> rejection = executor.submit(decisionAttempt(service, id, "Rejected", start));
+			Future<Boolean> approval = executor.submit(decisionAttempt(service, id, "True", ready, start));
+			Future<Boolean> rejection = executor.submit(decisionAttempt(service, id, "Rejected", ready, start));
+			assertTrue(ready.await(15, TimeUnit.SECONDS));
 			start.countDown();
 			boolean approved = approval.get(15, TimeUnit.SECONDS);
 			boolean rejected = rejection.get(15, TimeUnit.SECONDS);
@@ -416,21 +456,25 @@ public class PostponementTransactionTest {
 			assertEquals(approved ? "True" : "Rejected", dao.getPostponement(id).getApproval());
 			assertEquals("L001", dao.getPostponement(id).getDecisionLecturerId());
 		} finally {
+			start.countDown();
 			executor.shutdownNow();
 			assertTrue(executor.awaitTermination(15, TimeUnit.SECONDS));
 		}
 	}
 
 	private Callable<Boolean> decisionAttempt(final PostponementServiceImpl service, final int id,
-			final String decision, final CountDownLatch start) {
+			final String decision, final CountDownLatch ready, final CountDownLatch start) {
 		return new Callable<Boolean>() {
 			public Boolean call() throws Exception {
-				start.await();
+				ready.countDown();
+				if (!start.await(15, TimeUnit.SECONDS)) {
+					throw new IllegalStateException("Concurrent decision did not start");
+				}
 				setAuthentication("L001", "ROLE_LECTURER");
 				try {
 					service.decidePostponement(id, "L001", decision, "Rejected".equals(decision) ? "reason" : null);
 					return true;
-				} catch (InvalidPostponementStateException | DataAccessException expected) {
+				} catch (InvalidPostponementStateException expected) {
 					return false;
 				} finally {
 					SecurityContextHolder.clearContext();

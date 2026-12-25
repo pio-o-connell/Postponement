@@ -56,6 +56,15 @@ public class StaticConfigurationTest {
             equal("DispatcherServlet registrations (" + DESCRIPTOR + ")",
                     Collections.singletonList("mvc-dispatcher"),
                     texts(web, "//*[local-name()='servlet'][*[local-name()='servlet-class' and normalize-space(.)='org.springframework.web.servlet.DispatcherServlet']]/*[local-name()='servlet-name']"));
+            equal("DispatcherServlet async support (" + DESCRIPTOR + ")",
+                    Collections.singletonList("true"),
+                    texts(web, "//*[local-name()='servlet'][*[local-name()='servlet-name' and normalize-space(.)='mvc-dispatcher']]/*[local-name()='async-supported']"));
+            equal("Security filter async support (" + DESCRIPTOR + ")",
+                    Collections.singletonList("true"),
+                    texts(web, "//*[local-name()='filter'][*[local-name()='filter-name' and normalize-space(.)='springSecurityFilterChain']]/*[local-name()='async-supported']"));
+            equal("Security filter dispatch types (" + DESCRIPTOR + ")",
+                    set("REQUEST", "ASYNC"),
+                    new TreeSet<String>(texts(web, "//*[local-name()='filter-mapping'][*[local-name()='filter-name' and normalize-space(.)='springSecurityFilterChain']]/*[local-name()='dispatcher']")));
             equal("Multipart file size limit (" + DESCRIPTOR + ")",
                     Collections.singletonList("5242880"),
                     texts(web, "//*[local-name()='servlet'][*[local-name()='servlet-name' and normalize-space(.)='mvc-dispatcher']]/*[local-name()='multipart-config']/*[local-name()='max-file-size']"));

@@ -3,6 +3,7 @@
 -- Host: localhost    Database: postponement_system_v2
 -- ------------------------------------------------------
 -- Server version	5.7.44-log
+-- Updated for the application: postponements.Version defaults to 0.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
@@ -59,6 +60,7 @@ CREATE TABLE `postponements` (
   `Programme_ID` varchar(20) NOT NULL,
   `Module_ID` varchar(10) NOT NULL,
   `Approved` varchar(10) NOT NULL DEFAULT 'False',
+  `Version` bigint NOT NULL DEFAULT 0,
   `Decision_Lect_ID` varchar(10) DEFAULT NULL,
   `Rejection_Reason` varchar(1000) DEFAULT NULL,
   `Application_Type` varchar(10) NOT NULL DEFAULT 'MODULE',
@@ -89,7 +91,7 @@ CREATE TABLE `postponements` (
 
 LOCK TABLES `postponements` WRITE;
 /*!40000 ALTER TABLE `postponements` DISABLE KEYS */;
-INSERT INTO `postponements` VALUES (1,'R0004444','L001','KCMSD_Y5','COMP8040','False',NULL,NULL,'MODULE',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+INSERT INTO `postponements` VALUES (1,'R0004444','L001','KCMSD_Y5','COMP8040','False',0,NULL,NULL,'MODULE',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `postponements` ENABLE KEYS */;
 UNLOCK TABLES;
 

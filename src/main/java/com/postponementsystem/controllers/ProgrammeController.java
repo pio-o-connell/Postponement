@@ -47,7 +47,6 @@ public class ProgrammeController {
 			@RequestParam(value = "page", required = false, defaultValue = "0") int page,
 			ModelMap model){
 		addProgrammePage(model, archived, page);
-		model.addAttribute("message", "List of all programmes");
 		return "displayProgrammes";//return a view name displayProgrammes
 	}
 

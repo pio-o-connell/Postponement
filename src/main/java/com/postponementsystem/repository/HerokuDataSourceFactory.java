@@ -7,9 +7,9 @@ import java.nio.charset.StandardCharsets;
 
 import jakarta.annotation.PostConstruct;
 
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import com.zaxxer.hikari.HikariDataSource;
 
-public class HerokuDataSourceFactory extends DriverManagerDataSource {
+public class HerokuDataSourceFactory extends HikariDataSource {
 
     private final String databaseUrl;
     private final String localDriver;
@@ -50,7 +50,7 @@ public class HerokuDataSourceFactory extends DriverManagerDataSource {
                         + (dbUri.getRawQuery() == null ? "" : "?" + dbUri.getRawQuery());
 
                 setDriverClassName("org.postgresql.Driver");
-                setUrl(dbUrl);
+                setJdbcUrl(dbUrl);
                 setUsername(username);
                 setPassword(password);
             } catch (URISyntaxException e) {
@@ -62,10 +62,14 @@ public class HerokuDataSourceFactory extends DriverManagerDataSource {
                         "Set DATABASE_URL or provide jdbc.driverClassName and jdbc.url in prop.properties");
             }
             setDriverClassName(localDriver);
-            setUrl(localUrl);
+            setJdbcUrl(localUrl);
             setUsername(localUsername);
             setPassword(localPassword);
         }
+    }
+
+    public String getUrl() {
+        return getJdbcUrl();
     }
 
     private static String decodeUserInfo(String value) {

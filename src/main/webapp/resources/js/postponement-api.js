@@ -62,7 +62,7 @@
 	}
 
 	function notify(message, warning) {
-		var box = document.getElementById('apiNotice');
+		var box = document.getElementById('apiNotice') || document.getElementById('notificationNotice');
 		if (!box) {
 			return;
 		}
@@ -269,7 +269,7 @@
 	}
 
 	function connectNotifications() {
-		if (!window.EventSource) {
+		if (!window.EventSource || !document.querySelector('meta[name="notifications-enabled"]')) {
 			return;
 		}
 		var source = new EventSource(context + '/notifications/stream', { withCredentials: true });

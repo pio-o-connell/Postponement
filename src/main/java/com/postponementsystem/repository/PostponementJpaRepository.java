@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.TypedQuery;
+import jakarta.persistence.LockModeType;
 
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.stereotype.Repository;
@@ -18,6 +19,7 @@ import com.postponementsystem.domain.PostponementHistory;
 import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.domain.RegistrationChoice;
+import com.postponementsystem.domain.Student;
 import com.postponementsystem.exceptions.AssignmentMissingException;
 
 /**
@@ -78,8 +80,40 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 	@Override
 	@Transactional
+	public void lockStudentForSubmission(String studentId) {
+		if (em.find(Student.class, studentId, LockModeType.PESSIMISTIC_WRITE) == null) {
+			throw new IllegalArgumentException("The selected student does not exist.");
+		}
+	}
+
+	@Override
+	public boolean hasPendingModulePostponement(String studentId, String moduleId, int crnNumber) {
+		String moduleCondition = moduleId == null || moduleId.trim().isEmpty()
+				? "exists (select 1 from ModuleOffering m where m.crnNumber = :crn and m.moduleId = p.moduleId)"
+				: "p.moduleId = :module";
+		TypedQuery<Long> query = em.createQuery("select count(p) from Postponement p "
+				+ "where p.studentId = :student and p.archivedAt is null and upper(p.approval) = 'FALSE' and ("
+				+ moduleCondition + " or ((p.groupId is not null or upper(p.applicationType) = 'PROGRAMME') "
+				+ "and exists (select 1 from Registration r where r.studentId = :student "
+				+ "and r.crnNumber = :crn and r.programmeId = p.programmeId)))",
+				Long.class).setParameter("student", studentId).setParameter("crn", crnNumber);
+		if (moduleId != null && !moduleId.trim().isEmpty()) {
+			query.setParameter("module", moduleId);
+		}
+		return count(query) > 0;
+	}
+
+	@Override
+	public boolean hasPendingProgrammePostponement(String studentId, String programmeId) {
+		return count(em.createQuery("select count(p) from Postponement p where p.studentId = :student "
+				+ "and p.programmeId = :programme and p.archivedAt is null and upper(p.approval) = 'FALSE'",
+				Long.class).setParameter("student", studentId).setParameter("programme", programmeId)) > 0;
+	}
+
+	@Override
+	@Transactional
 	public int approveModulePostponement(String studId, String moduleId) {
-		return execute(em.createQuery("update Postponement p set p.approval = 'True' "
+		return execute(em.createQuery("update Postponement p set p.approval = 'True', p.version = p.version + 1 "
 				+ "where p.studentId = :student and p.moduleId = :module and p.approval = 'False'")
 				.setParameter("student", studId).setParameter("module", moduleId));
 	}
@@ -87,7 +121,7 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	@Override
 	@Transactional
 	public int approveProgrammePostponement(String studId, String programmeId) {
-		int updated = execute(em.createQuery("update Postponement p set p.approval = 'True' "
+		int updated = execute(em.createQuery("update Postponement p set p.approval = 'True', p.version = p.version + 1 "
 				+ "where p.studentId = :student and p.programmeId = :programme and p.approval = 'False'")
 				.setParameter("student", studId).setParameter("programme", programmeId));
 		// The student's registrations for the programme are removed once it is approved.
@@ -178,18 +212,23 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	@Override
 	@Transactional
 	public void updatePostponement(int id, String approval) {
-		execute(em.createQuery("update Postponement p set p.approval = :approval where p.posId = :id")
+		execute(em.createQuery("update Postponement p set p.approval = :approval, p.version = p.version + 1 "
+				+ "where p.posId = :id")
 				.setParameter("approval", approval).setParameter("id", id));
 	}
 
 	@Override
 	@Transactional
-	public int updatePostponementStatusIfPending(int id, String approval, String lectId, String rejectionReason) {
+	public int updatePostponementStatusIfPending(int id, String approval, String lectId, String rejectionReason,
+			boolean administrator) {
 		return execute(em.createQuery("update Postponement p set p.approval = :approval, "
-				+ "p.decisionLecturerId = :lecturer, p.rejectionReason = :reason, p.decisionAt = :at "
-				+ "where p.posId = :id and p.approval = 'False' and p.archivedAt is null")
+				+ "p.decisionLecturerId = :lecturer, p.rejectionReason = :reason, p.decisionAt = :at, "
+				+ "p.version = p.version + 1 "
+				+ "where p.posId = :id and p.approval = 'False' and p.archivedAt is null "
+				+ "and (:administrator = true or p.lectId = :lecturer)")
 				.setParameter("approval", approval).setParameter("lecturer", lectId)
-				.setParameter("reason", rejectionReason).setParameter("at", now()).setParameter("id", id));
+				.setParameter("reason", rejectionReason).setParameter("at", now()).setParameter("id", id)
+				.setParameter("administrator", administrator));
 	}
 
 	@Override
@@ -316,7 +355,8 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	public void markDocumentReceived(List<Integer> postponementIds, Integer groupId) {
 		Date received = now();
 		for (Integer id : postponementIds) {
-			execute(em.createQuery("update Postponement p set p.documentReceivedAt = :at where p.posId = :id")
+			execute(em.createQuery("update Postponement p set p.documentReceivedAt = :at, "
+					+ "p.version = p.version + 1 where p.posId = :id")
 					.setParameter("at", received).setParameter("id", id));
 		}
 		if (groupId != null) {
@@ -589,41 +629,47 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	@Override
 	@Transactional
 	public int withdrawIfPending(int id, String studentId) {
-		return execute(em.createQuery("update Postponement p set p.approval = 'Withdrawn', p.withdrawnAt = :at "
+		return execute(em.createQuery("update Postponement p set p.approval = 'Withdrawn', p.withdrawnAt = :at, "
+				+ "p.version = p.version + 1 "
 				+ "where p.posId = :id and p.studentId = :student and p.approval = 'False' and p.archivedAt is null")
 				.setParameter("at", now()).setParameter("id", id).setParameter("student", studentId));
 	}
 
 	@Override
 	@Transactional
-	public int reassignPostponement(int id, String newLecturerId) {
-		return execute(em.createQuery("update Postponement p set p.lectId = :lecturer where p.posId = :id")
-				.setParameter("lecturer", newLecturerId).setParameter("id", id));
+	public int reassignPostponement(int id, String newLecturerId, long version) {
+		return execute(em.createQuery("update Postponement p set p.lectId = :lecturer, p.version = p.version + 1 "
+				+ "where p.posId = :id and p.version = :version and p.archivedAt is null")
+				.setParameter("lecturer", newLecturerId).setParameter("id", id).setParameter("version", version));
 	}
 
 	@Override
 	@Transactional
-	public int updatePostponementReason(int id, String reason) {
-		return execute(em.createQuery("update Postponement p set p.reason = :reason where p.posId = :id")
-				.setParameter("reason", reason).setParameter("id", id));
+	public int updatePostponementReason(int id, String reason, long version) {
+		return execute(em.createQuery("update Postponement p set p.reason = :reason, p.version = p.version + 1 "
+				+ "where p.posId = :id and p.version = :version")
+				.setParameter("reason", reason).setParameter("id", id).setParameter("version", version));
 	}
 
 	@Override
 	@Transactional
-	public int updateDecisionDetails(int id, String approval, String decisionLecturerId, String rejectionReason) {
+	public int updateDecisionDetails(int id, String approval, String decisionLecturerId, String rejectionReason,
+			long version) {
 		boolean pending = Postponement.PENDING.equalsIgnoreCase(approval);
 		return execute(em.createQuery("update Postponement p set p.approval = :approval, "
-				+ "p.decisionLecturerId = :lecturer, p.rejectionReason = :reason, p.decisionAt = :at "
-				+ "where p.posId = :id").setParameter("approval", approval)
+				+ "p.decisionLecturerId = :lecturer, p.rejectionReason = :reason, p.decisionAt = :at, "
+				+ "p.version = p.version + 1 "
+				+ "where p.posId = :id and p.version = :version").setParameter("approval", approval)
 				.setParameter("lecturer", pending ? null : decisionLecturerId)
 				.setParameter("reason", pending ? null : rejectionReason)
-				.setParameter("at", pending ? null : now()).setParameter("id", id));
+				.setParameter("at", pending ? null : now()).setParameter("id", id).setParameter("version", version));
 	}
 
 	@Override
 	@Transactional
 	public int archivePostponement(int id, String archivedBy) {
-		return execute(em.createQuery("update Postponement p set p.archivedAt = :at, p.archivedBy = :by "
+		return execute(em.createQuery("update Postponement p set p.archivedAt = :at, p.archivedBy = :by, "
+				+ "p.version = p.version + 1 "
 				+ "where p.posId = :id and p.archivedAt is null").setParameter("at", now())
 				.setParameter("by", archivedBy).setParameter("id", id));
 	}
@@ -631,7 +677,8 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	@Override
 	@Transactional
 	public int restorePostponement(int id) {
-		return execute(em.createQuery("update Postponement p set p.archivedAt = null, p.archivedBy = null "
+		return execute(em.createQuery("update Postponement p set p.archivedAt = null, p.archivedBy = null, "
+				+ "p.version = p.version + 1 "
 				+ "where p.posId = :id and p.archivedAt is not null").setParameter("id", id));
 	}
 

@@ -9,6 +9,7 @@
     <servlet-name>mvc-dispatcher</servlet-name>
     <servlet-class>org.springframework.web.servlet.DispatcherServlet</servlet-class> 
     <load-on-startup>1</load-on-startup>
+    <async-supported>true</async-supported>
     <multipart-config>
         <max-file-size>5242880</max-file-size>
         <max-request-size>5308416</max-request-size>
@@ -33,16 +34,24 @@
     </param-value>
 </context-param>
 
+<context-param>
+    <param-name>contextInitializerClasses</param-name>
+    <param-value>com.postponementsystem.context.LocalEnvironmentInitializer</param-value>
+</context-param>
+
  <!-- Spring Security -->
 	<filter>
 		<filter-name>springSecurityFilterChain</filter-name>
 			<filter-class>
                   org.springframework.web.filter.DelegatingFilterProxy
         	</filter-class>
+			<async-supported>true</async-supported>
 	</filter>
  
 	<filter-mapping>
 		<filter-name>springSecurityFilterChain</filter-name>
 			<url-pattern>/*</url-pattern>
+			<dispatcher>REQUEST</dispatcher>
+			<dispatcher>ASYNC</dispatcher>
 	</filter-mapping>
 </web-app>

@@ -122,11 +122,13 @@ public class ProgrammeJpaRepository extends AbstractJpaRepository implements Pro
 	@Override
 	@Transactional(noRollbackFor = EmptyResultDataAccessException.class)
 	public Programme getProgramme(String progId) {
-		Programme programme = em.find(Programme.class, progId);
-		if (programme == null) {
+		List<Programme> programmes = em.createQuery(
+				"select p from Programme p where p.programmeId = :id", Programme.class)
+				.setParameter("id", progId).setMaxResults(1).getResultList();
+		if (programmes.isEmpty()) {
 			throw new EmptyResultDataAccessException(1);
 		}
-		return detached(programme);
+		return detached(programmes.get(0));
 	}
 
 	@Override

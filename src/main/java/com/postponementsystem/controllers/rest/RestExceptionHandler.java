@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.persistence.OptimisticLockException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -73,6 +75,12 @@ public class RestExceptionHandler {
 		logger.warn("Data integrity violation on {}: {}", request.getRequestURI(), e.getMostSpecificCause().getMessage());
 		return respond(HttpStatus.CONFLICT,
 				"The change conflicts with existing data (duplicate or referenced record).", request, null);
+	}
+
+	@ExceptionHandler({ OptimisticLockException.class, OptimisticLockingFailureException.class })
+	public ResponseEntity<ErrorResponse> optimisticConflict(RuntimeException e, HttpServletRequest request) {
+		return respond(HttpStatus.CONFLICT,
+				"This application has been modified by another user. Please refresh and try again.", request, null);
 	}
 
 	@ExceptionHandler(DataAccessException.class)
