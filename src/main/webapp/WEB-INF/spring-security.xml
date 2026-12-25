@@ -14,6 +14,13 @@
 		401 status instead of a redirect to the login page, and authorisation mirrors the JSP areas:
 		students /mine, lecturers decide, administrators manage. The services enforce the per-record rules again.
 	-->
+	<security:http pattern="/notifications/**" use-expressions="true" create-session="ifRequired"
+		entry-point-ref="restAuthenticationEntryPoint">
+		<security:intercept-url pattern="/notifications/**"
+			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:csrf />
+	</security:http>
+
 	<security:http pattern="/api/**" use-expressions="true" create-session="never"
 		entry-point-ref="restAuthenticationEntryPoint">
 		<security:intercept-url pattern="/api/students/**" access="hasRole('ROLE_ADMIN')" />

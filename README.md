@@ -8,11 +8,13 @@ This document describes the **current Postponement application**, including the 
 
 The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
 
-## JPA/Hibernate persistence and REST API
+## JPA/Hibernate persistence, REST API and real-time notifications
 
 Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC. The domain classes are the entities (mapped onto the existing schema; Hibernate never generates or alters it), the `*JpaRepository` classes in `com.postponementsystem.repository` implement the unchanged `*DAO` interfaces, and the service layer is unchanged. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set).
 
 A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
+
+Authenticated browser notifications are delivered by Server-Sent Events at `/notifications/stream`. The existing JavaScript uses `EventSource` to listen for submitted, status-changed, withdrawn, reassigned, archived, and restored application events. Notifications are published by `@TransactionalEventListener(AFTER_COMMIT)`, so a browser receives an event only after the database transaction commits successfully. The SSE registry is transient and user-specific: each connection is associated with the authenticated username and role, and the server removes disconnected emitters. Student status pages refresh in place, while lecturer pending pages reload when an application list changes.
 
 Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The browser tests (`mvc.*`, including `AsyncApiUiTest`) run only with the `ui-tests` profile.
 
@@ -575,6 +577,9 @@ The specification is a design and verification target, not evidence that every p
 - External SMTP configuration with a test-recipient override
 - BCrypt migration for legacy plaintext passwords after successful authentication
 - PDF size/signature checks and protected document storage/downloads
+- Authenticated Server-Sent Events at `/notifications/stream`
+- After-commit real-time notifications for submissions, decisions, withdrawals, reassignments, corrections, archive, and restore operations
+- Browser status refresh and notification messages through the existing dependency-free JavaScript
 
 ### Outstanding or limited
 
@@ -584,7 +589,8 @@ The specification is a design and verification target, not evidence that every p
 - Comprehensive MySQL concurrency verification
 - A separate decision-history schema
 - A document-reference database table
-- A transactional notification outbox
+- Notification history and durable missed-update replay
+- A persistent notification outbox for multi-instance deployments
 - A persistent audit history
 - Comprehensive CRUD and all-role authentication regression coverage
 
@@ -1286,6 +1292,7 @@ The application was not launched with the `spring_project` seed accounts. The id
 | Persistence | JPA (Jakarta Persistence) with Hibernate ORM 7.3 and `EntityManager`-based repositories |
 | Transaction management | Spring `JpaTransactionManager` |
 | REST / JSON | Spring MVC `@RestController`, Jackson 3, DTO records with Jakarta Validation |
+| Real-time notifications | Spring MVC `SseEmitter`, `EventSource`, and `@TransactionalEventListener(AFTER_COMMIT)` |
 | Spring configuration | XML-based Root, MVC, and Security configuration |
 | View layer | Jakarta JSP / JSTL, Spring view definitions and shared layout |
 | Validation | Jakarta Validation 3.1 / Hibernate Validator 9.2.0.Final |
@@ -1646,6 +1653,8 @@ The JSP, Jakarta Tags, Spring MVC, JPA/Hibernate, and embedded WAR architecture 
 
 All endpoints return JSON, require authentication (an unauthenticated call returns `401`), and require the CSRF token (`X-CSRF-TOKEN`, header name and value in the page `<meta name="_csrf_header">` / `<meta name="_csrf">` tags) on `POST`, `PUT` and `DELETE`. Per-record rules are enforced again by the service layer.
 
+The real-time endpoint is `GET /notifications/stream` and uses `text/event-stream` instead of JSON. It requires authentication and is associated with the logged-in username and roles. It sends no database identifiers to users that are not recipients, and it does not require a CSRF token for the GET connection.
+
 | Endpoint | Roles | Purpose |
 |---|---|---|
 | `GET /api/postponements` (`?archived=true`) | Admin | All postponements |
@@ -1672,6 +1681,7 @@ API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the dat
 
 - Legacy operations outside the postponement and administrator CRUD areas should still be audited for transaction propagation.
 - PDF rollback cleanup is best effort and not crash-safe; SMTP delivery has no durable outbox or retry.
+- SSE delivery is transient and has no missed-update replay or notification-history guarantee; a durable notification outbox is not implemented.
 - Audit/decision-history records and an administrative audit-history view are not implemented.
 - Decision authorization is scoped to the assigned lecturer, with administrator oversight.
 - User provisioning and role assignment require a controlled database process.

@@ -220,7 +220,9 @@
 	// ----- Student: status refresh -----
 
 	function refreshStudentApplications(button) {
-		button.disabled = true;
+		if (button) {
+			button.disabled = true;
+		}
 		Promise.all([api('GET', '/api/postponements/mine'), api('GET', '/api/programme-applications/mine')])
 			.then(function (results) {
 				results[0].forEach(function (dto) {
@@ -250,7 +252,7 @@
 				notify('Status updated at ' + new Date().toLocaleTimeString() + '.');
 			})
 			.catch(function (error) { notify('The status could not be refreshed: ' + error.message, true); })
-			.then(function () { button.disabled = false; });
+			.then(function () { if (button) { button.disabled = false; } });
 	}
 
 	function setupStudentPage() {
@@ -266,10 +268,46 @@
 		});
 	}
 
+	function connectNotifications() {
+		if (!window.EventSource) {
+			return;
+		}
+		var source = new EventSource(context + '/notifications/stream', { withCredentials: true });
+		var eventNames = [
+			'application-submitted',
+			'application-status-changed',
+			'application-status-corrected',
+			'application-withdrawn',
+			'application-reassigned',
+			'application-archived',
+			'application-restored'
+		];
+		eventNames.forEach(function (eventName) {
+			source.addEventListener(eventName, function (event) {
+				var payload = {};
+				try {
+					payload = JSON.parse(event.data);
+				} catch (ignore) {
+					return;
+				}
+				notify(payload.message || 'A postponement application has changed.');
+				if (document.getElementById('moduleApplicationsTable')
+						|| document.getElementById('programmeApplicationsTable')) {
+					refreshStudentApplications(null);
+				} else if (document.getElementById('lecturerApplicationsTable')
+						&& eventName !== 'application-status-changed') {
+					window.setTimeout(function () { window.location.reload(); }, 250);
+				}
+			});
+		});
+		window.addEventListener('beforeunload', function () { source.close(); });
+	}
+
 	function init() {
 		enable();
 		setupLecturerTable();
 		setupStudentPage();
+		connectNotifications();
 	}
 
 	if (document.readyState === 'loading') {

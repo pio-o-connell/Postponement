@@ -5,11 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -43,6 +46,8 @@ public class PostponementServiceImpl implements PostponementService {
 	private LecturerDAO lecturerDAO;
 	@Autowired
 	private GoogleDriveDocumentStorage driveStorage;
+	@Autowired
+	private ApplicationEventPublisher applicationEventPublisher;
 	
 	@Override
 	public void setPostponementDAO(PostponementDAO postponementDAO) {
@@ -199,6 +204,12 @@ public class PostponementServiceImpl implements PostponementService {
 		}
 		postponementDAO.addHistory(id, PostponementHistory.DECIDED, lecturerId, "Pending",
 				"True".equals(normalisedDecision) ? "Approved" : "Rejected", reason);
+		publishNotification("application-status-changed", id, postponement.getStudentId(),
+				"True".equals(normalisedDecision) ? "APPROVED" : "Rejected",
+				"Your postponement application " + id + " was "
+						+ ("True".equals(normalisedDecision) ? "approved." : "rejected."),
+				recipients(postponement.getStudentId(), lecturerId),
+				roles("ROLE_ADMIN"));
 	}
 
 	private boolean hasAuthority(Authentication authentication, String authority) {
@@ -242,6 +253,7 @@ public class PostponementServiceImpl implements PostponementService {
 		writeDocuments(ids, document, uploadDirectory);
 		postponementDAO.markDocumentReceived(ids, null);
 		recordDocumentReceived(ids, studentId);
+		publishSubmissionNotifications(ids);
 		return id;
 	}
 
@@ -276,6 +288,7 @@ public class PostponementServiceImpl implements PostponementService {
 		Integer groupId = postponementDAO.getPostponement(ids.get(0)).getGroupId();
 		postponementDAO.markDocumentReceived(ids, groupId);
 		recordDocumentReceived(ids, studentId);
+		publishSubmissionNotifications(ids);
 		return ids;
 	}
 
@@ -296,6 +309,40 @@ public class PostponementServiceImpl implements PostponementService {
 			postponementDAO.addHistory(id, PostponementHistory.SUBMITTED, actor, null,
 					"Assigned to " + lecturerLabel(created.getLectId()), reason);
 		}
+	}
+
+	private void publishSubmissionNotifications(List<Integer> ids) {
+		for (Integer id : ids) {
+			Postponement created = postponementDAO.getPostponement(id);
+			publishNotification("application-submitted", id, created.getStudentId(), "PENDING",
+					"A new postponement application " + id + " was submitted.",
+					recipients(created.getLectId()),
+					roles("ROLE_ADMIN"));
+		}
+	}
+
+	private void publishNotification(String eventType, Integer applicationId, String studentId,
+			String status, String message, Set<String> recipients, Set<String> roles) {
+		applicationEventPublisher.publishEvent(new PostponementNotificationEvent(
+				this, eventType, applicationId, studentId, status, message, recipients, roles));
+	}
+
+	private Set<String> recipients(String... usernames) {
+		Set<String> result = new HashSet<String>();
+		for (String username : usernames) {
+			if (username != null && !username.isBlank()) {
+				result.add(username);
+			}
+		}
+		return result;
+	}
+
+	private Set<String> roles(String... authorities) {
+		Set<String> result = new HashSet<String>();
+		for (String authority : authorities) {
+			result.add(authority);
+		}
+		return result;
 	}
 
 	private void recordDocumentReceived(List<Integer> ids, String actor) {
@@ -706,6 +753,11 @@ public class PostponementServiceImpl implements PostponementService {
 			throw new InvalidPostponementStateException("Only pending applications can be withdrawn.");
 		}
 		postponementDAO.addHistory(id, PostponementHistory.WITHDRAWN, studentId, "Pending", "Withdrawn", null);
+		Postponement postponed = postponementDAO.getPostponement(id);
+		publishNotification("application-withdrawn", id, studentId, "WITHDRAWN",
+				"Postponement application " + id + " was withdrawn.",
+				recipients(postponed == null ? null : postponed.getLectId()),
+				roles("ROLE_ADMIN"));
 	}
 
 	// ----- Administration -----
@@ -727,6 +779,7 @@ public class PostponementServiceImpl implements PostponementService {
 			postponementDAO.addHistory(id, PostponementHistory.CREATED_BY_ADMIN, administrator.getName(), null,
 					"Assigned to " + lecturerLabel(created.getLectId()), trimmed);
 		}
+		publishSubmissionNotifications(ids);
 		return ids;
 	}
 
@@ -760,6 +813,10 @@ public class PostponementServiceImpl implements PostponementService {
 		postponementDAO.reassignPostponement(id, newLecturerId);
 		postponementDAO.addHistory(id, PostponementHistory.REASSIGNED, administrator.getName(), previous,
 				lecturerLabel(newLecturerId), trimmed);
+		publishNotification("application-reassigned", id, postponement.getStudentId(), "PENDING",
+				"Postponement application " + id + " was reassigned.",
+				recipients(postponement.getStudentId(), postponement.getLectId(), newLecturerId),
+				roles("ROLE_ADMIN"));
 	}
 
 	@Override
@@ -806,6 +863,11 @@ public class PostponementServiceImpl implements PostponementService {
 						statusText(requested) + decisionDetail(newRejection), correctionReason.trim());
 			}
 		}
+		publishNotification("application-status-corrected", id, postponement.getStudentId(),
+				statusText(postponement.getApproval()), "Postponement application " + id
+						+ " was administratively updated.",
+				recipients(postponement.getStudentId(), postponement.getLectId()),
+				roles("ROLE_ADMIN"));
 	}
 
 	private String normaliseApproval(String approval) {
@@ -848,6 +910,12 @@ public class PostponementServiceImpl implements PostponementService {
 		}
 		postponementDAO.addHistory(id, PostponementHistory.ARCHIVED, administrator.getName(), null, null,
 				reason == null || reason.trim().isEmpty() ? null : reason.trim());
+		Postponement postponed = postponementDAO.getPostponement(id);
+		publishNotification("application-archived", id,
+				postponed == null ? null : postponed.getStudentId(), "ARCHIVED",
+				"Postponement application " + id + " was archived.",
+				recipients(postponed == null ? null : postponed.getLectId()),
+				roles("ROLE_ADMIN"));
 	}
 
 	@Override
@@ -888,6 +956,11 @@ public class PostponementServiceImpl implements PostponementService {
 			postponementDAO.addHistory(module.getPosId(), PostponementHistory.REASSIGNED, administrator.getName(), previous,
 					"Programme coordinator " + lecturerLabel(newCoordinatorId), trimmed);
 		}
+		publishNotification("application-reassigned", application.getGroupId(), application.getStudentId(),
+				"PENDING", "Programme application " + application.getGroupId()
+						+ " was reassigned to a different coordinator.",
+				recipients(application.getCoordinatorId(), newCoordinatorId),
+				roles("ROLE_ADMIN"));
 	}
 
 	@Override
@@ -898,6 +971,12 @@ public class PostponementServiceImpl implements PostponementService {
 			throw new InvalidPostponementStateException("Postponement does not exist or is not archived.");
 		}
 		postponementDAO.addHistory(id, PostponementHistory.RESTORED, administrator.getName(), null, null, null);
+		Postponement postponed = postponementDAO.getPostponement(id);
+		publishNotification("application-restored", id,
+				postponed == null ? null : postponed.getStudentId(), "PENDING",
+				"Postponement application " + id + " was restored.",
+				recipients(postponed == null ? null : postponed.getLectId()),
+				roles("ROLE_ADMIN"));
 	}
 
 }

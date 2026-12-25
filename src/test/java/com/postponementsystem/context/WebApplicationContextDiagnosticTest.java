@@ -63,7 +63,7 @@ public class WebApplicationContextDiagnosticTest {
 			"roleDashboardController", "studentController", "studentPortalController",
 			"userAccountController", "postponementRestController", "programmeApplicationRestController",
 			"studentRestController", "lecturerRestController", "moduleRestController",
-			"programmeRestController" };
+			"programmeRestController", "notificationController" };
 
 	/** A @RestControllerAdvice: registered with the controllers but it handles no requests itself. */
 	private static final String[] ADVICE_BEANS = { "restExceptionHandler" };
@@ -72,7 +72,8 @@ public class WebApplicationContextDiagnosticTest {
 			"assignmentServiceImpl", "postponementServiceImpl", "googleDriveDocumentStorage",
 			"lecturerServiceImpl", "moduleServiceImpl",
 			"programmeServiceImpl", "registrationServiceImpl",
-			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl" };
+			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl",
+			"notificationService" };
 
 	private static final String[] REPOSITORY_BEANS = {
 			"assignmentJpaRepository", "postponementJpaRepository", "lecturerJpaRepository",
