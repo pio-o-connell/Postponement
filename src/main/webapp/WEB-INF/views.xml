@@ -12,6 +12,9 @@
     <bean id="lecturerDashboard" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer dashboard',layoutBody='/WEB-INF/jsp/dashboard/lecturer.jsp'"/></bean>
     <bean id="administratorDashboard" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Administrator dashboard',layoutBody='/WEB-INF/jsp/dashboard/administrator.jsp'"/></bean>
     <bean id="studentApplications" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My applications',layoutBody='/WEB-INF/jsp/dashboard/studentApplications.jsp'"/></bean>
+    <bean id="paymentDetails" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Payment details',layoutBody='/WEB-INF/jsp/payment/details.jsp'"/></bean>
+    <bean id="paymentConfirmation" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Payment confirmation',layoutBody='/WEB-INF/jsp/payment/confirmation.jsp'"/></bean>
+    <bean id="paymentRegister" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Payments',layoutBody='/WEB-INF/jsp/admin/payments.jsp'"/></bean>
     <bean id="lecturerPostponements" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer applications',layoutBody='/WEB-INF/jsp/dashboard/lecturerPostponements.jsp'"/></bean>
     <bean id="studentSubmit" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Submit Postponement',layoutBody='/WEB-INF/jsp/student/submit.jsp'"/></bean>
     <bean id="studentApplicationDetail" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Application details',layoutBody='/WEB-INF/jsp/student/applicationDetail.jsp'"/></bean>

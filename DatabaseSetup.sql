@@ -54,6 +54,63 @@ CREATE TABLE IF NOT EXISTS `postponement_history` (
   KEY `postponement_history_def` (`Pos_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+CREATE TABLE IF NOT EXISTS `payments` (
+  `Payment_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Application_ID` bigint unsigned NOT NULL,
+  `Application_Type` varchar(20) NOT NULL,
+  `Student_ID` varchar(10) NOT NULL,
+  `Amount_Minor` bigint unsigned NOT NULL,
+  `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
+  `Payment_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
+  `Created_At` datetime NOT NULL,
+  `Paid_At` datetime DEFAULT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Payment_ID`),
+  UNIQUE KEY `uk_payment_application` (`Application_Type`,`Application_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `payment_attempts` (
+  `Attempt_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Payment_ID` bigint unsigned NOT NULL,
+  `Stripe_Session_ID` varchar(255) DEFAULT NULL,
+  `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
+  `Attempt_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Idempotency_Key` varchar(255) NOT NULL,
+  `Created_At` datetime NOT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Attempt_ID`),
+  UNIQUE KEY `uk_attempt_session` (`Stripe_Session_ID`),
+  UNIQUE KEY `uk_attempt_idempotency` (`Idempotency_Key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `refunds` (
+  `Refund_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Payment_ID` bigint unsigned NOT NULL,
+  `Stripe_Refund_ID` varchar(255) DEFAULT NULL,
+  `Amount_Minor` bigint unsigned NOT NULL,
+  `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
+  `Refund_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Refund_Reason` varchar(500) DEFAULT NULL,
+  `Initiated_By` bigint unsigned NOT NULL,
+  `Created_At` datetime NOT NULL,
+  `Completed_At` datetime DEFAULT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Refund_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (
+  `Event_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Stripe_Event_ID` varchar(255) NOT NULL,
+  `Event_Type` varchar(150) NOT NULL,
+  `Processing_Status` varchar(30) NOT NULL DEFAULT 'RECEIVED',
+  `Received_At` datetime NOT NULL,
+  `Processed_At` datetime DEFAULT NULL,
+  `Error_Message` text,
+  PRIMARY KEY (`Event_ID`),
+  UNIQUE KEY `uk_stripe_event` (`Stripe_Event_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
 CREATE TABLE IF NOT EXISTS `lecturer` (
   `Lect_ID` varchar(10) NOT NULL,
   `Firstname` varchar(20) NOT NULL,

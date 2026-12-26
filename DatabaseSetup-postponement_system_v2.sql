@@ -184,6 +184,74 @@ CREATE TABLE IF NOT EXISTS `user_roles` (
   CONSTRAINT `FK_user_roles` FOREIGN KEY (`USER_ID`) REFERENCES `users` (`USER_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+CREATE TABLE IF NOT EXISTS `payments` (
+  `Payment_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Application_ID` bigint unsigned NOT NULL,
+  `Application_Type` varchar(20) NOT NULL,
+  `Student_ID` varchar(10) NOT NULL,
+  `Amount_Minor` bigint unsigned NOT NULL,
+  `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
+  `Payment_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
+  `Created_At` datetime NOT NULL,
+  `Paid_At` datetime DEFAULT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Payment_ID`),
+  UNIQUE KEY `uk_payment_application` (`Application_Type`,`Application_ID`),
+  UNIQUE KEY `uk_payment_intent` (`Stripe_Payment_Intent_ID`),
+  KEY `idx_payment_student` (`Student_ID`),
+  KEY `idx_payment_status` (`Payment_Status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `payment_attempts` (
+  `Attempt_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Payment_ID` bigint unsigned NOT NULL,
+  `Stripe_Session_ID` varchar(255) DEFAULT NULL,
+  `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
+  `Attempt_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Idempotency_Key` varchar(255) NOT NULL,
+  `Created_At` datetime NOT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Attempt_ID`),
+  UNIQUE KEY `uk_attempt_session` (`Stripe_Session_ID`),
+  UNIQUE KEY `uk_attempt_idempotency` (`Idempotency_Key`),
+  KEY `idx_attempt_payment` (`Payment_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `refunds` (
+  `Refund_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Payment_ID` bigint unsigned NOT NULL,
+  `Stripe_Refund_ID` varchar(255) DEFAULT NULL,
+  `Amount_Minor` bigint unsigned NOT NULL,
+  `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
+  `Refund_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Refund_Reason` varchar(500) DEFAULT NULL,
+  `Initiated_By` bigint unsigned NOT NULL,
+  `Created_At` datetime NOT NULL,
+  `Completed_At` datetime DEFAULT NULL,
+  `Updated_At` datetime NOT NULL,
+  PRIMARY KEY (`Refund_ID`),
+  UNIQUE KEY `uk_refund_stripe` (`Stripe_Refund_ID`),
+  KEY `idx_refund_payment` (`Payment_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (
+  `Event_ID` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `Stripe_Event_ID` varchar(255) NOT NULL,
+  `Event_Type` varchar(150) NOT NULL,
+  `Processing_Status` varchar(30) NOT NULL DEFAULT 'RECEIVED',
+  `Received_At` datetime NOT NULL,
+  `Processed_At` datetime DEFAULT NULL,
+  `Error_Message` text,
+  PRIMARY KEY (`Event_ID`),
+  UNIQUE KEY `uk_stripe_event` (`Stripe_Event_ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+ALTER TABLE `payment_attempts`
+  ADD CONSTRAINT `fk_attempt_payment` FOREIGN KEY (`Payment_ID`) REFERENCES `payments` (`Payment_ID`) ON DELETE CASCADE;
+ALTER TABLE `refunds`
+  ADD CONSTRAINT `fk_refund_payment` FOREIGN KEY (`Payment_ID`) REFERENCES `payments` (`Payment_ID`) ON DELETE CASCADE;
+
 -- Initial data ---------------------------------------------------------------------------------------------------
 
 INSERT IGNORE INTO `lecturer`

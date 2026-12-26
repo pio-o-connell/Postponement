@@ -1,0 +1,159 @@
+package com.postponementsystem.controllers;
+
+import java.security.Principal;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import com.postponementsystem.domain.Payment;
+import com.postponementsystem.service.PaymentService;
+
+@Controller
+public class PaymentController {
+	@Autowired
+	private PaymentService paymentService;
+	@Autowired
+	private Environment environment;
+
+	@RequestMapping(value = { "/student/payments/pay/{applicationType}/{applicationId}",
+			"/student/payments/checkout/{applicationType}/{applicationId}" }, method = RequestMethod.POST)
+	public String pay(@PathVariable String applicationType, @PathVariable long applicationId,
+			Principal principal, RedirectAttributes redirectAttributes) {
+		requireStudent(principal);
+		try {
+			String baseUrl = baseUrl();
+			String successUrl = baseUrl + "/student/payments/success"
+					+ "?applicationType=" + applicationType + "&applicationId=" + applicationId;
+			String cancellationUrl = baseUrl + "/student/payments/cancel"
+					+ "?applicationType=" + applicationType + "&applicationId=" + applicationId;
+			String checkoutUrl = paymentService.createCheckoutSession(applicationType, applicationId,
+					principal.getName(), successUrl, cancellationUrl);
+			return "redirect:" + checkoutUrl;
+		} catch (RuntimeException e) {
+			redirectAttributes.addFlashAttribute("message", "Payment could not be started: " + e.getMessage());
+			return "redirect:/student/applications";
+		}
+	}
+
+	@RequestMapping(value = "/student/payments/details/{applicationType}/{applicationId}", method = RequestMethod.GET)
+	public String details(@PathVariable String applicationType, @PathVariable long applicationId,
+			Principal principal, ModelMap model) {
+		requireStudent(principal);
+		Payment payment = paymentService.getObligation(applicationType, applicationId);
+		if (payment == null || !payment.getStudentId().equals(principal.getName())) {
+			throw new AccessDeniedException("You may only access your own payment.");
+		}
+		model.addAttribute("payment", payment);
+		model.addAttribute("attempts", paymentService.listAttempts(payment.getPaymentId(), principal.getName()));
+		model.addAttribute("refunds", paymentService.listRefunds(payment.getPaymentId()));
+		return "paymentDetails";
+	}
+
+	@RequestMapping(value = "/student/payments/success", method = RequestMethod.GET)
+	public String success(@RequestParam String applicationType, @RequestParam long applicationId,
+			Principal principal, ModelMap model) {
+		requireStudent(principal);
+		Payment payment = paymentService.getObligation(applicationType, applicationId);
+		model.addAttribute("payment", payment);
+		model.addAttribute("verified", payment != null && payment.isSucceeded()
+				&& payment.getStudentId().equals(principal.getName()));
+		model.addAttribute("applicationType", applicationType);
+		model.addAttribute("applicationId", applicationId);
+		return "paymentConfirmation";
+	}
+
+	@RequestMapping(value = "/student/payments/cancel", method = RequestMethod.GET)
+	public String cancel(@RequestParam String applicationType, @RequestParam long applicationId,
+			Principal principal, RedirectAttributes redirectAttributes) {
+		requireStudent(principal);
+		redirectAttributes.addFlashAttribute("message",
+				"Payment was cancelled. Your application remains saved and has not proceeded to academic review.");
+		return "redirect:/student/applications";
+	}
+
+	@RequestMapping(value = "/admin/payments", method = RequestMethod.GET)
+	public String register(
+			@RequestParam(required = false) String studentId,
+			@RequestParam(required = false) String applicationReference,
+			@RequestParam(required = false) String applicationType,
+			@RequestParam(required = false) String paymentStatus,
+			@RequestParam(required = false) String refundStatus,
+			@RequestParam(required = false) String from,
+			@RequestParam(required = false) String to,
+			ModelMap model) {
+		Date fromDate = parseDate(from);
+		Date toDate = parseDate(to);
+		model.addAttribute("payments", paymentService.search(studentId, applicationReference, applicationType,
+				paymentStatus, refundStatus, fromDate, toDate));
+		model.addAttribute("totalCollectedMinor", paymentService.sumSuccessfulPayments());
+		model.addAttribute("totalRefundedMinor", paymentService.sumRefunds());
+		model.addAttribute("outstandingCount", paymentService.countOutstanding());
+		model.addAttribute("failedCount", paymentService.countFailed());
+		model.addAttribute("awaitingConfirmationCount", paymentService.countAwaitingConfirmation());
+		model.addAttribute("filters", new String[] { studentId, applicationReference, applicationType,
+				paymentStatus, refundStatus, from, to });
+		return "paymentRegister";
+	}
+
+	@RequestMapping(value = "/admin/payments/{paymentId}", method = RequestMethod.GET)
+	public String detail(@PathVariable long paymentId, ModelMap model) {
+		Payment payment = paymentService.getPayment(paymentId);
+		if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
+		model.addAttribute("payment", payment);
+		model.addAttribute("attempts", paymentService.listAttempts(paymentId, payment.getStudentId()));
+		model.addAttribute("refunds", paymentService.listRefunds(paymentId));
+		return "paymentDetails";
+	}
+
+	@RequestMapping(value = "/admin/payments/{paymentId}/refund", method = RequestMethod.POST)
+	public String refund(@PathVariable long paymentId,
+			@RequestParam(required = false) String refundType,
+			@RequestParam(required = false) Long amountMinor,
+			@RequestParam String reason,
+			Principal principal,
+			RedirectAttributes redirectAttributes) {
+		try {
+			Payment payment = paymentService.getPayment(paymentId);
+			if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
+			long refundAmount = "FULL".equalsIgnoreCase(refundType)
+					|| amountMinor == null ? payment.getAmountMinor() : amountMinor;
+			paymentService.initiateRefund(paymentId, refundAmount, reason, 0);
+			redirectAttributes.addFlashAttribute("message", "Refund submitted to Stripe.");
+		} catch (RuntimeException e) {
+			redirectAttributes.addFlashAttribute("message", "Refund failed: " + e.getMessage());
+		}
+		return "redirect:/admin/payments/" + paymentId;
+	}
+
+	private String baseUrl() {
+		String configured = environment.getProperty("APP_BASE_URL");
+		if (configured != null && !configured.isBlank()) return configured.replaceAll("/+$", "");
+		return "http://localhost:8080/PostponementSystem";
+	}
+
+	private Date parseDate(String value) {
+		if (value == null || value.isBlank()) return null;
+		try {
+			return new SimpleDateFormat("yyyy-MM-dd").parse(value);
+		} catch (ParseException e) {
+			return null;
+		}
+	}
+
+	private void requireStudent(Principal principal) {
+		if (principal == null || principal.getName() == null) {
+			throw new AccessDeniedException("An authenticated student account is required.");
+		}
+	}
+}

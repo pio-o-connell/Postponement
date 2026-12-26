@@ -11,13 +11,17 @@
 	<a class="button" href="${ctx}/student/submit">Submit a postponement</a>
 </div>
 <div id="apiNotice" class="notice" role="status" aria-live="polite" hidden></div>
+<div class="notice notice-warning" role="status">
+	<strong>Payment required</strong>
+	<p>This application cannot proceed to lecturer review until payment has been successfully completed.</p>
+</div>
 
 <h3>Programme applications</h3>
 <c:choose>
 	<c:when test="${not empty programmeApplications}">
 		<div class="table-wrap">
 			<table id="programmeApplicationsTable">
-				<thead><tr><th>Type</th><th>Programme</th><th>Modules</th><th>Submitted</th><th>Status</th><th>Document</th><th>Actions</th></tr></thead>
+				<thead><tr><th>Type</th><th>Programme</th><th>Modules</th><th>Submitted</th><th>Fee</th><th>Payment status</th><th>Status</th><th>Document</th><th>Actions</th></tr></thead>
 				<tbody>
 					<c:forEach var="application" items="${programmeApplications}">
 						<tr data-group-id="${application.groupId}">
@@ -31,10 +35,21 @@
 							<td><c:choose>
 								<c:when test="${not empty application.submittedAt}"><fmt:formatDate value="${application.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
+							<td>&euro;<c:choose><c:when test="${application.feeMinor ne null}">${application.feeMinor / 100}</c:when><c:otherwise>100.00</c:otherwise></c:choose></td>
+							<td><span class="status"><c:out value="${empty application.paymentStatus ? 'PENDING' : application.paymentStatus}"/></span></td>
 							<td data-status-cell><span class="status status-${fn:toLowerCase(fn:substringBefore(application.overallStatus, ' '))}"><c:out value="${application.overallStatus}"/></span></td>
 							<td><c:if test="${application.documentPosId > 0}"><a href="${ctx}/admin/postponement/downloadForm/id/${application.documentPosId}" target="_blank">Document</a></c:if></td>
 							<td><div class="action-pills">
 								<a class="pill pill-view" href="${ctx}/student/applications/group/${application.groupId}">View details</a>
+								<c:if test="${application.paymentStatus ne 'SUCCEEDED'}">
+									<form method="post" action="${ctx}/student/payments/pay/PROGRAMME/${application.groupId}">
+										<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
+										<button type="submit" class="pill pill-view">Pay Now</button>
+									</form>
+								</c:if>
+								<c:if test="${application.paymentStatus eq 'SUCCEEDED'}">
+									<a class="pill pill-view" href="${ctx}/student/payments/details/PROGRAMME/${application.groupId}">View Payment</a>
+								</c:if>
 								<c:if test="${application.withdrawable}">
 									<button type="button" class="pill pill-delete" data-dialog="withdrawProgramme"
 										data-group-id="${application.groupId}"
@@ -61,7 +76,7 @@
 	<c:when test="${not empty moduleApplications}">
 		<div class="table-wrap">
 			<table id="moduleApplicationsTable">
-				<thead><tr><th>Type</th><th>Programme</th><th>Module</th><th>Submitted</th><th>Status</th><th>Lecturer's decision</th><th>Document</th><th>Actions</th></tr></thead>
+				<thead><tr><th>Type</th><th>Programme</th><th>Module</th><th>Submitted</th><th>Fee</th><th>Payment status</th><th>Status</th><th>Lecturer's decision</th><th>Document</th><th>Actions</th></tr></thead>
 				<tbody>
 					<c:forEach var="postponement" items="${moduleApplications}">
 						<tr data-module-id="${postponement.posId}">
@@ -71,6 +86,8 @@
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
+							<td>&euro;<c:choose><c:when test="${postponement.feeMinor ne null}">${postponement.feeMinor / 100}</c:when><c:otherwise>50.00</c:otherwise></c:choose></td>
+							<td><span class="status"><c:out value="${empty postponement.paymentStatus ? 'PENDING' : postponement.paymentStatus}"/></span></td>
 							<td data-status-cell><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
 							<td data-decision-cell><c:choose>
 								<c:when test="${postponement.approved}">Approved</c:when>
@@ -79,6 +96,15 @@
 							<td><a href="${ctx}/admin/postponement/downloadForm/id/${postponement.posId}" target="_blank">Document</a></td>
 							<td><div class="action-pills">
 								<a class="pill pill-view" href="${ctx}/student/applications/id/${postponement.posId}">View details</a>
+								<c:if test="${postponement.paymentStatus ne 'SUCCEEDED'}">
+									<form method="post" action="${ctx}/student/payments/pay/MODULE/${postponement.posId}">
+										<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
+										<button type="submit" class="pill pill-view">Pay Now</button>
+									</form>
+								</c:if>
+								<c:if test="${postponement.paymentStatus eq 'SUCCEEDED'}">
+									<a class="pill pill-view" href="${ctx}/student/payments/details/MODULE/${postponement.posId}">View Payment</a>
+								</c:if>
 								<c:if test="${postponement.pending}">
 									<button type="button" class="pill pill-delete" data-dialog="withdrawModule"
 										data-id="${postponement.posId}"

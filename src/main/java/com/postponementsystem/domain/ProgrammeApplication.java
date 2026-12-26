@@ -64,6 +64,10 @@ public class ProgrammeApplication {
 	private int summaryWithdrawnCount;
 	@Transient
 	private int summaryDocumentPosId;
+	@Transient
+	private String paymentStatus;
+	@Transient
+	private Long feeMinor;
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "Student_ID", insertable = false, updatable = false)
 	private Student student;
@@ -142,6 +146,11 @@ public class ProgrammeApplication {
 	public void setDocumentReceivedAt(Date documentReceivedAt) {
 		this.documentReceivedAt = documentReceivedAt;
 	}
+
+	public String getPaymentStatus() { return paymentStatus; }
+	public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+	public Long getFeeMinor() { return feeMinor; }
+	public void setFeeMinor(Long feeMinor) { this.feeMinor = feeMinor; }
 
 	public List<Postponement> getModules() {
 		return modules;

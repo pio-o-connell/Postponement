@@ -17,6 +17,7 @@
 						<th>Module</th>
 						<th>Type</th>
 						<th>Submitted</th>
+						<th>Payment status</th>
 						<th>Status</th>
 						<c:if test="${processedView}"><th>Decided</th></c:if>
 						<th>Actions</th>
@@ -32,6 +33,7 @@
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
+							<td><span class="status"><c:out value="${empty postponement.paymentStatus ? 'PENDING' : postponement.paymentStatus}"/></span></td>
 							<td data-status-cell><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></td>
 							<c:if test="${processedView}">
 								<td><c:if test="${not empty postponement.decisionAt}"><fmt:formatDate value="${postponement.decisionAt}" pattern="dd MMM yyyy HH:mm"/></c:if></td>

@@ -63,7 +63,8 @@ public class WebApplicationContextDiagnosticTest {
 			"roleDashboardController", "studentController", "studentPortalController",
 			"userAccountController", "postponementRestController", "programmeApplicationRestController",
 			"studentRestController", "lecturerRestController", "moduleRestController",
-			"programmeRestController", "notificationController" };
+			"programmeRestController", "notificationController", "paymentController",
+			"stripeWebhookController", "paymentRestController" };
 
 	/** A @RestControllerAdvice: registered with the controllers but it handles no requests itself. */
 	private static final String[] ADVICE_BEANS = { "restExceptionHandler" };
@@ -73,13 +74,13 @@ public class WebApplicationContextDiagnosticTest {
 			"lecturerServiceImpl", "moduleServiceImpl",
 			"programmeServiceImpl", "registrationServiceImpl",
 			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl",
-			"notificationService" };
+			"notificationService", "paymentServiceImpl", "stripeGatewayImpl" };
 
 	private static final String[] REPOSITORY_BEANS = {
 			"assignmentJpaRepository", "postponementJpaRepository", "lecturerJpaRepository",
 			"moduleJpaRepository", "programmeJpaRepository",
 			"registrationJpaRepository", "semesterJpaRepository",
-			"studentJpaRepository", "userAccountJpaRepository" };
+			"studentJpaRepository", "userAccountJpaRepository", "paymentJpaRepository" };
 
 	private static final String[] ROOT_INFRASTRUCTURE_BEANS = {
 			"dataSource", "entityManagerFactory", "transactionManager", "txTemplate", "mailSender", "mail" };
@@ -228,7 +229,7 @@ public class WebApplicationContextDiagnosticTest {
 			assertEquals(body, request.getAttribute("layoutBody"));
 			views++;
 		}
-		assertEquals("All concrete legacy Tiles definitions must be mapped", 48, views);
+		assertEquals("All concrete legacy Tiles definitions must be mapped", 51, views);
 		assertEquals(null, resolver.resolveViewName("nonexistent-view", Locale.ENGLISH));
 		System.out.println("JSP view mappings and layout forwarding: PASS");
 	}

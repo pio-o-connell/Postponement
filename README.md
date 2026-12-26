@@ -8,9 +8,11 @@ This document describes the **current Postponement application**, including the 
 
 The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
 
+> **Payment integration status:** The payment changes in this working tree are preliminary. Checkout and refund idempotency, webhook concurrency, payment gating across all paths, and live Stripe and database workflows are not adequately verified. Do not use this implementation for real payments. The historical deployment and load-test results below predate these changes.
+
 ## JPA/Hibernate persistence, REST API and real-time notifications
 
-Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC. The domain classes are the entities (mapped onto the existing schema; Hibernate never generates or alters it), the `*JpaRepository` classes in `com.postponementsystem.repository` implement the unchanged `*DAO` interfaces, and the service layer is unchanged. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set).
+Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC for application data. The domain classes are entities; Hibernate does not generate or alter their schema. The `*JpaRepository` classes in `com.postponementsystem.repository` implement DAO interfaces, and services include the preliminary payment integration. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set). Spring Security continues to use JDBC authentication.
 
 A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
 
@@ -121,7 +123,9 @@ To repeat, use **only a disposable local** `127.0.0.1/postponement_test` Postgre
   - [14. Database](#14-database)
     - [Postponement status](#postponement-status)
   - [Database Installation and Default Test Accounts](#database-installation-and-default-test-accounts)
-    - [Upgrade database: postponement\_system\_v2](#upgrade-database-postponement_system_v2)
+    - [MySQL setup](#mysql-setup)
+    - [PostgreSQL setup](#postgresql)
+    - [Payment schema for existing databases](#payment-schema-for-existing-databases)
     - [Previous database installation (spring\_project, fallback)](#previous-database-installation-spring_project-fallback)
     - [Database structure](#database-structure)
     - [Default academic data](#default-academic-data)
@@ -129,8 +133,8 @@ To repeat, use **only a disposable local** `127.0.0.1/postponement_test` Postgre
     - [Default test application](#default-test-application)
   - [15. Technologies](#15-technologies)
   - [16. Configuration](#16-configuration)
-    - [Local database](#local-database)
-    - [PostgreSQL](#postgresql)
+    - [Local environment variables](#local-environment-variables)
+    - [Stripe configuration](#stripe-configuration)
     - [Heroku Google Drive storage](#heroku-google-drive-storage)
     - [SMTP](#smtp)
   - [17. Building and Running](#17-building-and-running)
@@ -630,18 +634,83 @@ The specification is a design and verification target, not evidence that every p
 
 ## 3. Architecture
 
-The application uses two Spring `WebApplicationContext` instances:
+The application uses two Spring `WebApplicationContext` instances. These diagrams describe the current source, not a separately deployed payment service. See the [architecture verification report](#architecture-verification-report) for evidence and limitations.
 
-![Architecture](./assets/images/architecture/architecture-white.jpeg#gh-light-mode-only)
-![Architecture](./assets/images/architecture/architecture-dark.jpeg#gh-dark-mode-only)
+![Simplified architecture, light theme](./assets/images/architecture/architecture-simple-light.png#gh-light-mode-only)
+![Simplified architecture, dark theme](./assets/images/architecture/architecture-simple-dark.png#gh-dark-mode-only)
 
+![Simplified Spring contexts and beans](./assets/images/architecture/contexts-simple.png)
 
-![Spring MVC request flow, application contexts and beans](./Architecture-contexts-and-beans.png)
+The [editable diagram source](./assets/images/architecture/render-current-diagrams.ps1) uses Windows `System.Drawing`. Run it with `-Simple` to generate the simplified diagrams; without that switch it generates the earlier detailed versions. The [component relationship diagrams](./.github/modernize/assessment/engines/facts/architecture-diagram.md) provide a text-editable view.
 
+### Earlier generated diagrams
+
+These are the previous, more detailed generated versions, retained unchanged.
+
+![Earlier generated architecture, light theme](./assets/images/architecture/architecture-current-light.png)
+![Earlier generated architecture, dark theme](./assets/images/architecture/architecture-current-dark.png)
+![Earlier generated Spring contexts and beans](./assets/images/architecture/contexts-current.png)
+
+### Original diagrams
+
+These historical diagrams are preserved unchanged and displayed alongside the current diagrams. They predate JPA and payments: the original architecture images name `DataSourceTransactionManager`, and the original context diagram mentions Tiles and independent DAO transactions. Do not use them as a description of the current implementation.
+
+![Original architecture, light theme](./assets/images/architecture/architecture-white.jpeg)
+![Original architecture, dark theme](./assets/images/architecture/architecture-dark.jpeg)
+![Original Spring contexts and beans](./Architecture-contexts-and-beans.png)
 
 `diagnostic-results.png` is a pre-refactor baseline showing the original context-registration problem, not evidence of the current configuration. See the [context diagnostic](#spring-application-context-diagnostic) for the current checks.
 
 The MVC flow resolves a returned `ModelAndView` through Spring view beans and renders it using the shared JSP layout.
+
+<a id="architecture-verification-report"></a>
+
+### Architecture verification report
+
+This is a source review of the current working tree, not proof that the payment changes have run successfully. The original diagrams are retained above; their transaction manager, Tiles and DAO propagation labels describe an older design.
+
+#### Payment workflow
+
+The following illustrates the implemented confirmation path, **not** a guarantee that every administrative or legacy path enforces the gate:
+
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
+```mermaid
+flowchart LR
+    Submit["Application submission"] -->|"creates obligation"| Pending["Pending payment"]
+    Pending -->|"starts checkout"| Checkout["Stripe Checkout"]
+    Checkout -->|"signed event"| Webhook["Webhook verification"]
+    Webhook -->|"paid, amount and attempt match"| Paid["Payment succeeded"]
+    Paid -->|"intended gate"| Review["Eligible for review"]
+    Checkout -.->|"failure or expiry event"| Unpaid["Failed or expired attempt"]
+    Paid -->|"administrator requests"| Refund["Refund pending or processing"]
+    Refund -.->|"Stripe refund event"| Result["Refund succeeded or failed"]
+```
+
+Checkout creation is not confirmation; the success page reads the stored status. Failure and expiry events update payment/attempt records. Refund records are separate from obligations and attempts. The code does not establish that abandoned browser sessions always generate a locally recorded cancellation, or that all late events preserve a previously successful state. The [payment service](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java), [gateway](./src/main/java/com/postponementsystem/service/StripeGatewayImpl.java), [web controller](./src/main/java/com/postponementsystem/controllers/PaymentController.java), and [webhook controller](./src/main/java/com/postponementsystem/controllers/StripeWebhookController.java) implement these paths.
+
+Source entry points: [checkout orchestration](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L64), [webhook processing](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L132), [refund initiation](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L115), [`createOrGetWebhookEvent`](./src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java#L299), [decision payment check](./src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L195), and `concurrentDecisionsCannotBothSucceed` in [PostponementTransactionTest](./src/test/java/com/postponementsystem/repository/PostponementTransactionTest.java).
+
+| Area | Source-verified finding and test limits |
+|---|---|
+| Payment architecture | [`Payment`](./src/main/java/com/postponementsystem/domain/Payment.java), [`PaymentAttempt`](./src/main/java/com/postponementsystem/domain/PaymentAttempt.java), [`Refund`](./src/main/java/com/postponementsystem/domain/Refund.java) and [`StripeWebhookEvent`](./src/main/java/com/postponementsystem/domain/StripeWebhookEvent.java) are persisted through [`PaymentJpaRepository`](./src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java). The programme application and its child module records share a programme-level payment obligation. This is part of the existing application, not a microservice. |
+| Spring contexts | [`web.xml`](./src/main/webapp/WEB-INF/web.xml), [`root-context.xml`](./src/main/webapp/WEB-INF/root-context.xml) and [`mvc-dispatcher-servlet.xml`](./src/main/webapp/WEB-INF/mvc-dispatcher-servlet.xml) define Root service/repository scanning and MVC child controller scanning. Root owns `JpaTransactionManager`, the `EntityManagerFactory` and the HikariCP-backed `DataSource`. The historical diagnostic counts do not verify the new payment beans. |
+| Payment workflow | [`PaymentServiceImpl`](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java) creates an obligation and records checkout attempts; [`PostponementServiceImpl`](./src/main/java/com/postponementsystem/service/PostponementServiceImpl.java) checks successful payment on a decision path. This is not a complete guarantee for every legacy or administrator path, and payment eligibility updates need safeguards for already decided or withdrawn applications. |
+| Stripe and refunds | [`StripeGatewayImpl`](./src/main/java/com/postponementsystem/service/StripeGatewayImpl.java) verifies webhook signatures; the service checks the session attempt, amount and EUR before recording a successful payment. Refund initiation is available from administrator web and API routes. The `charge.refunded` handling uses a charge ID where persisted refund IDs are expected, so correlation is incomplete. Metadata validation, independent session verification and payment-service authorisation need further work; the success page also needs an ownership check. |
+| Database integrity | Both [MySQL](./database/migrations/mysql/V20261226__add_payment_processing.sql) and [PostgreSQL](./database/migrations/postgresql/V20261226__add_payment_processing.sql) migrations define unique application-payment, Stripe identifier, attempt-key and event-ID constraints, and foreign keys from attempts/refunds to payments. The polymorphic application and student identifiers are not backed by application/student foreign keys. These migrations have not been live-tested. |
+| Transactions | Root config enables annotation-driven JPA transactions. The [payment repository](./src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java) uses transactional writes and locks selected payment and attempt rows; webhook and refund orchestration have service transaction boundaries. The refund Stripe call occurs inside a transaction, and rethrowing webhook processing failures can roll back the failure record. No special isolation level or automatic retry is established here. |
+| Concurrent testing | [`PostponementTransactionTest`](./src/test/java/com/postponementsystem/repository/PostponementTransactionTest.java) contains an HSQLDB competing-decision test. Earlier PostgreSQL and HTTP load observations elsewhere in this README concern the earlier persistence/application baseline, not this payment implementation. [`PaymentTest`](./src/test/java/com/postponementsystem/domain/PaymentTest.java) does not establish checkout, webhook, refund or payment-concurrency correctness. No live Stripe, MySQL or PostgreSQL payment flow has been verified. |
+| Diagrams | Simplified matching light/dark diagrams and a context diagram show the current view. The earlier generated diagrams and original images remain unchanged and visible above. |
+
+#### Concurrency mechanisms and gaps
+
+| Mechanism and source | Intended protection | Evidence and limitations |
+|---|---|---|
+| Student-row locking in selected [`PostponementServiceImpl`](./src/main/java/com/postponementsystem/service/PostponementServiceImpl.java) / [`PostponementJpaRepository`](./src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java) submission paths | Serializes selected concurrent submissions for the same student. | Earlier concurrency tests and load runs are documented below, but do not prove current MySQL, PostgreSQL or payment behavior. Direct writes and paths outside the checks remain a concern. |
+| Conditional decision updates and the postponement version column | Rejects selected stale decisions and conflicting administrative updates. | Competing decisions are covered by the HSQLDB test; this is not full database-specific concurrency verification. |
+| Payment and attempt row locks in [`PaymentJpaRepository`](./src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java) | Coordinates selected local attempt, payment and refund updates; refund reservation counts outstanding refunds. | No payment/refund concurrency test was identified. A remote checkout session is created before its attempt is persisted, so the lock does not prevent concurrent duplicate Stripe sessions. |
+| Unique payment, session, attempt-key, refund and event IDs in the migrations | Rejects duplicate local records when the relevant constraints are installed. | The checkout key is not a stable retry key and is not passed as Stripe request idempotency; refund idempotency is not effective. Constraints alone do not prevent duplicate remote charges or refunds. Not verified against live payment databases. |
+| Unique webhook event ID and processed-status check | Rejects duplicate event rows and skips an already processed event. | There is no demonstrated atomic processing claim for concurrent deliveries, and failure recording may roll back. Duplicate and simultaneous webhook delivery have not been adequately tested. |
+| HikariCP and `JpaTransactionManager` in [`root-context.xml`](./src/main/webapp/WEB-INF/root-context.xml) | Pool database connections and provide transaction boundaries around annotated operations. | A pool is not a concurrency correctness mechanism. The refund network call inside a transaction and interrupted processing need dedicated tests; existing HSQLDB rollback tests do not establish end-to-end payment recovery. |
 
 ---
 
@@ -694,7 +763,7 @@ The child may access inherited infrastructure, services and repositories from th
 
 Restricting each context's component scan prevents broad scanning from creating duplicate service and repository instances in both contexts. The Root context should not depend on MVC controllers.
 
-The latest runtime context diagnostic verified 10/10 Root services and 9/9 Root repositories, with 18/18 controllers (12 MVC and 6 REST) plus the REST exception advice in the MVC Child context. It found no controllers in Root, no services or repositories in Child, and no duplicate application component registrations. Required service-to-repository injection and repository transaction-proxy checks passed (each repository uses the shared `EntityManager` and the Root `transactionManager`); the diagnostic passed.
+An earlier runtime context diagnostic checked ownership, injection and transaction proxies. Its recorded component counts predate the payment components and are not current totals. The XML scan boundaries above are the basis for the current diagram; rerun the diagnostic in a suitably isolated environment to verify current runtime registration.
 
 ### Dependency-injection lifecycle
 
@@ -1020,7 +1089,7 @@ Submission validation, database and file errors return an error view and do not 
 |---|---|
 | Spring MVC application | Implemented |
 | Root/child application contexts | Implemented |
-| JDBC persistence | Implemented |
+| Application persistence | JPA/Hibernate repositories; JDBC remains in Spring Security authentication |
 | JDBC-backed Spring Security | Implemented |
 | Module postponement submission | Implemented |
 | Programme postponement submission | Implemented |
@@ -1046,7 +1115,7 @@ Submission validation, database and file errors return an error view and do not 
 
 ## 14. Database
 
-Run `DatabaseSetup-postponement_system_v2.sql` to create the MySQL schema for the upgraded application (see [Upgrade database: postponement_system_v2](#upgrade-database-postponement_system_v2)). `DatabaseSetup.sql` is the setup script of the previous `spring_project` database, which is retained as a fallback.
+For fresh databases, see the consolidated [MySQL](#mysql-setup) and [PostgreSQL](#postgresql) setup instructions below. `DatabaseSetup.sql` targets the previous MySQL `spring_project` database and is retained as a fallback.
 
 For an existing MySQL or PostgreSQL database, back it up and apply `add-postponement-decision-details.sql` **once** before running the updated application. It adds nullable `Decision_Lect_ID` and `Rejection_Reason` columns; existing decisions remain without recorded details. Do not apply it to a new database already created with the updated schema. The migration is not run automatically.
 
@@ -1095,19 +1164,26 @@ MySQL concurrency and locking behaviour therefore should not be assumed to have 
 
 ## Database Installation and Default Test Accounts
 
-### Upgrade database: postponement_system_v2
+This area covers creating and configuring either MySQL or PostgreSQL. Install the appropriate database server and command-line client first. Run the commands from the repository root, and use a disposable database for initial testing. These instructions do not migrate existing data.
+
+<a id="upgrade-database-postponement_system_v2"></a>
+<a id="mysql-setup"></a>
+
+### MySQL setup
 
 **Why it exists.** The upgraded application adds programme grouping, lecturer assignments, application tracking and history, and archiving (new tables and columns). Instead of migrating the existing database in place, the upgrade uses a new, independent database named **`postponement_system_v2`**. The previous database, **`spring_project`**, is retained unchanged as a fallback.
 
 This creates a clean database with the default development data. It does **not** copy student applications or historical decisions from `spring_project`.
 
-**Create it.** The script is [`DatabaseSetup-postponement_system_v2.sql`](./DatabaseSetup-postponement_system_v2.sql). Run it as an account that may create databases (for example `root`):
+**Create it.** Ensure MySQL Server is running and `mysql` is available. The script is [`DatabaseSetup-postponement_system_v2.sql`](./DatabaseSetup-postponement_system_v2.sql). From PowerShell, run the following as an account that may create databases; replace `root` and port `3307` if your setup differs:
 
 ```powershell
-mysql -h 127.0.0.1 -P 3307 -u root -p < DatabaseSetup-postponement_system_v2.sql
+cmd.exe /c 'mysql -h 127.0.0.1 -P 3307 -u root -p < "DatabaseSetup-postponement_system_v2.sql"'
 ```
 
-Then grant the application's database user access to the new database, using the same privileges that user has on `spring_project`, for example:
+Enter the password at the prompt. The command uses `cmd.exe` because PowerShell does not support `<` input redirection. Check for errors before continuing.
+
+Then provision the application's database user and grant it access to the new database, using the same privileges that user has on `spring_project`, for example:
 
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON `postponement_system_v2`.* TO '<application-user>'@'localhost';
@@ -1116,19 +1192,27 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `postponement_system_v2`.* TO '<applicat
 The script:
 
 - Creates `postponement_system_v2` if it does not exist (character set `utf8`) and never drops anything.
-- Creates the 11 InnoDB tables `lecturer`, `student`, `programme`, `semester`, `modules`, `registration`, `postponements`, `programme_application`, `postponement_history`, `users` and `user_roles`, with all primary keys, unique keys, indexes and the 11 foreign keys defined inside each `CREATE TABLE`.
+- Creates the application and authentication tables, plus `payments`, `payment_attempts`, `refunds` and `stripe_webhook_events`.
 - Inserts the default data with `INSERT IGNORE`: 2 students, 3 lecturers, 2 programmes (with coordinators), 4 semesters, 4 module offerings (with lecturer assignments), 3 registrations, 6 users, 6 role assignments and 1 sample pending postponement. The data is the same as in [Default academic data](#default-academic-data).
-- Can be run again safely; existing tables and rows are not overwritten.
+- Contains unconditional foreign-key additions for the payment tables: **do not rerun it** against an existing schema or treat it as an upgrade script.
 
-Its structure is identical to the one created by the current `DatabaseSetup.sql`, with one addition: the index `postponements_group` on `postponements.Group_ID`.
+The payment additions to the fresh setup script have not been verified against a live MySQL server. Fresh schema creation has also failed under MySQL 8.4's default foreign-key restriction. Test on a disposable database and check for partially created objects after errors; the payment integration is not ready for real payments.
 
-**Configure the connection.** Set the database name in the ignored `src/main/resources/prop.properties` (see [Local database](#local-database)):
+MySQL Workbench is a client, not the database server. The previously documented local port `3307` belonged to MySQL 5.7; check your own server and version. Oracle's [Connector/J 9.7 release notes](https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-7-0.html) specify MySQL 8.0 and later, while its [download page](https://dev.mysql.com/downloads/connector/j/) describes broader compatibility. Resolve that discrepancy before relying on 5.7 in production.
+
+<a id="local-mysql"></a>
+<a id="local-database"></a>
+
+**Configure the connection.** Create the ignored `src/main/resources/prop.properties` with values appropriate for your MySQL server and application account:
 
 ```properties
+jdbc.driverClassName=com.mysql.cj.jdbc.Driver
 jdbc.url=jdbc:mysql://localhost:3307/postponement_system_v2
+jdbc.username=<local-database-user>
+jdbc.password=<local-database-password>
 ```
 
-Credentials are unchanged and stay out of source control. The file is read when the application starts, so restart or redeploy after changing it.
+Do not commit credentials. The file is read when the application starts, so restart or redeploy after changing it. An enabled `DATABASE_URL` selects PostgreSQL instead of these MySQL settings. See [local environment variables](#local-environment-variables) for the `.env` opt-in.
 
 **Start the application.** Build and start it as described in [Building and Running](#17-building-and-running), with `prop.properties` pointing at `postponement_system_v2`. An environment `DATABASE_URL` (PostgreSQL) takes precedence over `prop.properties` if it is set.
 
@@ -1142,15 +1226,69 @@ Credentials are unchanged and stay out of source control. The file is read when 
 
 Replace these credentials before any real use.
 
-**Tests.** The unit tests (`mvn test`) and the browser tests (see [Selenium UI tests](#selenium-ui-tests)) use their own in-memory HSQLDB and test server. They do not connect to `postponement_system_v2` or `spring_project`, so they pass whichever database `prop.properties` names.
+**Tests.** Repository and browser tests use in-memory HSQLDB; the Spring context diagnostic can initialize the configured application data source. Never point database-mutating tests at a production or shared database.
 
-**Verification performed.** The script was run twice against a freshly created, throwaway MySQL 5.7 server: both runs completed without errors, the tables, row counts and foreign keys were as listed above, there were no orphaned references, and the structure was compared with the one created by `DatabaseSetup.sql`. The real application was then started against that database, all six accounts signed in and reached their role dashboards (wrong passwords were rejected), and the seeded data appeared in the lecturer, student and administrator pages. It has not been run against your own MySQL service; run the script there as described above.
+**Historical verification.** Before the payment additions, an earlier version of the script was tested against a throwaway MySQL 5.7 server and its development accounts were used to sign in. Those results do not verify the current payment-enabled script or the JPA payment workflows.
 
 **Fallback and cautions.**
 
 - `spring_project` was not modified. To go back, set `jdbc.url` to `spring_project` again. Note that the upgraded application needs the new columns and tables, so it only runs against `spring_project` after `add-assignments-and-tracking.sql` has been applied to it, which has not been done.
 - Uploaded supporting PDFs are stored as `<postponement id>.pdf` in the webapp's `WEB-INF/uploadedForms` folder and an existing file is never overwritten. `postponement_system_v2` numbers postponements from 782 as the previous setup did, so if the same deployed webapp folder was also used with `spring_project`, a leftover PDF with the same id would make a submission fail. Use a clean deployment or upload folder for the new database.
 - The sample postponement (id 1) has no supporting PDF.
+
+<a id="heroku-postgresql"></a>
+
+### PostgreSQL
+
+When `DATABASE_URL` is set in the process environment or loaded through the explicit `.env` opt-in, the application selects PostgreSQL instead of `prop.properties`. For a new Heroku environment, provision Heroku Postgres and use its `DATABASE_URL` config var. For local use, add a connection URL to the ignored `.env` file:
+
+```properties
+DATABASE_URL=postgres://<database-user>:<database-password>@<host>:<port>/<database>
+```
+
+Replace the placeholders; URL-encode special characters in credentials. Do not commit the file or put real credentials in shell history. Enable `.env` loading as described in [local environment variables](#local-environment-variables); existing environment variables take precedence.
+
+**Create an empty database.** Install and start PostgreSQL 18 with ICU support and make `psql` available. For example, connect to a local server as a user permitted to create databases, replacing the host, port and username for your environment:
+
+```powershell
+psql --host=127.0.0.1 --port=5432 --username=YOUR_ADMIN --dbname=postgres --password
+```
+
+At the `psql` prompt, create a new database and exit:
+
+```sql
+CREATE DATABASE postponement_system;
+\q
+```
+
+Provision an application database account and grant it the permissions required to connect and use the schema. The account running the setup and guard scripts must also be allowed to create the required schema objects and triggers. For Heroku, the provisioned database already exists; use the assigned connection details instead of creating another database.
+
+**Create the schema once.** Confirm the destination is the new, empty database before running [`DatabaseSetup-postgresql.sql`](./DatabaseSetup-postgresql.sql). The following example prompts for the database user's password; adjust the host, port, user and database:
+
+```powershell
+psql --host=127.0.0.1 --port=5432 --username=YOUR_DATABASE_USER --dbname=postponement_system --password -v ON_ERROR_STOP=1 -f .\DatabaseSetup-postgresql.sql
+```
+
+PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. The script creates the application, authentication and payment tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship. It does not copy or seed records: provision initial accounts and roles securely. The MySQL development accounts are not included. Payment additions and live payment workflows have not been verified against PostgreSQL.
+
+**Add the duplicate-submission guard.** For a fresh schema, run once against the same target:
+
+```powershell
+psql --host=127.0.0.1 --port=5432 --username=YOUR_DATABASE_USER --dbname=postponement_system --password -v ON_ERROR_STOP=1 -f .\add-postponement-duplicate-guard-postgresql.sql
+```
+
+For an existing database, back it up and stop all writers during a maintenance window first. The guard locks the postponements table and refuses to proceed if conflicting pending records exist; resolve conflicts deliberately. It adds a table and trigger, and PostgreSQL application roles that write postponements need permission to lock the relevant student row and read, insert and update the guard table.
+
+**Verification and limitations.** Before the payment additions, schema and representative data operations were checked against an isolated PostgreSQL 18 instance. Those checks do not verify the current payment-enabled schema or every PostgreSQL workflow. The schema uses a case- and accent-insensitive ICU collation for identifiers; it is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison.
+
+### Payment schema for existing databases
+
+Fresh setup scripts already contain payment tables; do not apply these payment migrations on top of a freshly created schema. For an existing MySQL or PostgreSQL database, back it up first and rehearse the appropriate migration on a disposable copy:
+
+- [MySQL payment migration](./database/migrations/mysql/V20261226__add_payment_processing.sql)
+- [PostgreSQL payment migration](./database/migrations/postgresql/V20261226__add_payment_processing.sql)
+
+The migrations and payment workflows have not been verified against live MySQL or PostgreSQL. Do not use the payment implementation for real payments. Stripe settings are documented under [Stripe configuration](#stripe-configuration).
 
 ### Previous database installation (spring_project, fallback)
 
@@ -1166,7 +1304,7 @@ The installation script is [`DatabaseSetup.sql`](./DatabaseSetup.sql). It target
 Run the script from MySQL 5.x or a compatible client:
 
 ```powershell
-mysql -u <database-user> -p < DatabaseSetup.sql
+cmd.exe /c 'mysql -u YOUR_DATABASE_USER -p < "DatabaseSetup.sql"'
 ```
 
 The script is intended for a fresh development database. If you need to migrate an existing database, back it up first and use the migration scripts described in [Database](#14-database).
@@ -1347,46 +1485,17 @@ The application was not launched with the `spring_project` seed accounts. The id
 
 Spring application-context responsibilities are listed in [Configuration Responsibilities](#5-configuration-responsibilities).
 
-<a id="local-mysql"></a>
-
-### Local database
-
-Create an ignored `src/main/resources/prop.properties` file using environment-appropriate values:
-
-```properties
-jdbc.driverClassName=com.mysql.cj.jdbc.Driver
-jdbc.url=jdbc:mysql://localhost:3307/postponement_system_v2
-jdbc.username=<local-database-user>
-jdbc.password=<local-database-password>
-```
-
-`postponement_system_v2` is the database for the upgraded application; create it with `DatabaseSetup-postponement_system_v2.sql` (see [Upgrade database: postponement_system_v2](#upgrade-database-postponement_system_v2)). The previous database, `spring_project`, is retained unchanged as a fallback.
-
-Do not commit database credentials or SMTP credentials.
+### Local environment variables
 
 For an explicitly opted-in local run, place `KEY=value` entries in the ignored `.env` file at the application process's working directory and start the JVM with `-Dpostponement.loadDotEnv=true`. The optional JVM property `-Dpostponement.dotEnvPath=<path>` selects a different file. Existing environment variables and JVM properties take precedence. The file uses Java properties syntax; do not quote values, and escape literal backslashes. A missing or unreadable file fails startup when loading is enabled. Loading is disabled by default, including in tests and on Heroku. Local runs still use local file storage; Google Drive is enabled only on Heroku (`DYNO`). Never run database-mutating tests against production.
 
-MySQL Workbench 8.0 is a client, not the database server. Although MySQL Server 8.4 is installed separately, the application port above belongs to the MySQL 5.7 service. Do not switch the application or move data without a backup, an isolated migration rehearsal, and separate authorization. Oracle's [Connector/J 9.7 release notes](https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-7-0.html) specify MySQL 8.0 and later; its [download page](https://dev.mysql.com/downloads/connector/j/) also describes broad 5.7 compatibility. Resolve that documentation discrepancy with Oracle before relying on 5.7 in production.
+<a id="stripe-and-payment-migration"></a>
 
-<a id="heroku-postgresql"></a>
+### Stripe configuration
 
-### PostgreSQL
+Configure `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_BASE_URL` as environment variables or in the ignored local `.env` file. Never commit either Stripe key. For local `.env` loading, start the JVM with `-Dpostponement.loadDotEnv=true`. The browser success URL is not proof of payment. The implemented webhook path checks a signature, payment status, currency, amount and recorded attempt before marking a payment successful, but not every application-processing path is safely gated.
 
-The deployed Heroku application uses PostgreSQL; local development continues to use MySQL and the existing `prop.properties`. When `DATABASE_URL` is set, `HerokuDataSourceFactory` selects PostgreSQL instead of the local properties. Unset `DATABASE_URL` to use the local MySQL configuration.
-
-For a new Heroku environment, attach/provision Heroku Postgres and use its `DATABASE_URL` config var. Heroku normally supplies this when the database is attached; otherwise configure it through Heroku's config vars. The expected format is `postgres://user:password@host:port/database`, optionally with JDBC PostgreSQL connection options such as `?sslmode=require`. Do not commit the URL or credentials, print them in logs, or paste them into shell history.
-
-Create the schema **once in a new, empty PostgreSQL 18 database with ICU support** using [`DatabaseSetup-postgresql.sql`](./DatabaseSetup-postgresql.sql). PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. For example, with `psql` installed and `DATABASE_URL` securely available in the environment:
-
-```powershell
-psql "$env:DATABASE_URL" -v ON_ERROR_STOP=1 -f DatabaseSetup-postgresql.sql
-```
-
-Confirm the target is the intended Heroku database before running the command. The script creates the eleven tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship because `modules.Module_ID` is not unique. It does not modify MySQL or copy or seed any records. Provision initial accounts and roles securely before use; the MySQL development accounts and passwords are not included.
-
-After creating a fresh schema, also apply [`add-postponement-duplicate-guard-postgresql.sql`](./add-postponement-duplicate-guard-postgresql.sql) once using `psql` and `ON_ERROR_STOP=1`. For an existing PostgreSQL database, back it up and stop all writers during a maintenance window before applying the guard. The migration locks the postponements table and refuses to proceed if conflicting pending records already exist; resolve those records deliberately before retrying. It does not delete or automatically change application records. The guard adds a table and trigger, and PostgreSQL application roles that write postponements need permission to lock the relevant student row and read, insert, and update the guard table. It has not been applied to any existing or deployed database.
-
-**Verification and limitations:** the schema, connection via `DATABASE_URL`, user/role reads, and representative module and programme postponement inserts were checked against an isolated PostgreSQL 18 instance using synthetic data. The Heroku application deployment has been verified by the project owner; these isolated checks do not establish that every PostgreSQL workflow or collation edge case has been independently verified against the deployed database. The schema uses a case- and accent-insensitive ICU collation for usernames and student, lecturer, programme and module identifiers, including their related foreign-key columns. Password comparisons remain exact. Email addresses are stored and retrieved but are not used in repository comparison queries. ICU is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison; other text columns, including approval statuses, retain PostgreSQL's default collation.
+The configured Stripe test webhook endpoint is `/webhooks/stripe`. Event IDs have a unique database constraint, but concurrent duplicate processing and durable failure recording are not established. Refunds can be initiated through administrator web and API routes. See the [payment schema instructions](#payment-schema-for-existing-databases) and [verification report](#architecture-verification-report) before testing.
 
 ### Heroku Google Drive storage
 
@@ -1557,7 +1666,7 @@ mvn "-Dtest=WebApplicationContextDiagnosticTest" test
 
 The diagnostic creates the real Root context and the conventional `mvc-dispatcher` child context. It verifies bean ownership, context separation, dependency injection, MVC mappings, and transaction proxies. It also prints bean inventories and handler mappings to the test output.
 
-Latest runtime diagnostic results:
+Historical runtime diagnostic results, before the payment components were added (not current bean totals):
 
 | Component/check | Verified result |
 |---|---:|
@@ -1569,7 +1678,7 @@ Latest runtime diagnostic results:
 | Repositories in Child context | 0 |
 | Duplicate application component registrations | 0 |
 
-The MVC Child context correctly inherits infrastructure, services and repositories from the Root context. Services and repositories are registered in Root; controllers are registered in the MVC Child. Required service-to-repository injection checks and repository transaction-proxy checks passed. The runtime context diagnostic passed.
+That historical run reported that the MVC Child inherited infrastructure, services and repositories from the Root, with the expected ownership and proxy checks passing. It does not verify the newly added payment components.
 
 Configuration diagnostics prove configuration and proxy structure. They do not prove successful business transactions or end-to-end browser behaviour.
 
@@ -1590,6 +1699,14 @@ mvn -Pui-tests clean package
 ```
 
 The `ui-tests` profile runs the existing Selenium classes plus `AsyncApiUiTest` through a suite that starts the application and database for the duration of the browser tests. It uses the embedded Tomcat dependencies and the HSQLDB test dependency already in the project; it does not require an externally deployed Tomcat or a running MySQL server. To run one class: `mvn -Pui-tests "-Dpostponement.ui.only=AsyncApiUiTest" test-compile surefire:test@autonomous-ui-tests`.
+
+To test module submission through the confirmation dialog and the pending-payment page without touching MySQL, use an unused loopback port:
+
+```powershell
+mvn -Pui-tests "-Dpostponement.ui.baseUrl=http://127.0.0.1:18769/PostponementSystem" "-Dpostponement.ui.only=SubmissionPaymentUiTest" test-compile surefire:test@autonomous-ui-tests
+```
+
+`SubmissionPaymentUiTest` uses isolated HSQLDB and disabled mail, checks that the browser reaches My Applications within 15 seconds, and verifies one pending payment obligation. It does not exercise MySQL, Stripe or a slow SMTP server, so passing it does not rule those out as causes of a stalled submission.
 
 The suite creates an isolated in-memory database from `src/test/resources/test-schema.sql`, starts the web application in embedded Tomcat at `http://localhost:8080/PostponementSystem`, and shuts both down after the suite. DBUnit `CLEAN_INSERT` therefore targets only the test database, not the normal application database. The suite fails explicitly if the configured loopback port is already in use or the application does not become ready.
 
@@ -1673,10 +1790,6 @@ The following are outside the current implementation scope:
 - React
 - Angular
 - Another frontend framework
-- Stripe integration
-- Payment processing
-- Payment gateways
-- Automated payment collection
 - REST endpoints for user/role administration, document upload/download, or the module/lecturer assignment screens (these remain JSP-only)
 - Token or API-key authentication (the API uses the existing form-login session)
 
@@ -1688,7 +1801,7 @@ The JSP, Jakarta Tags, Spring MVC, JPA/Hibernate, and embedded WAR architecture 
 
 ## REST API Reference
 
-All endpoints return JSON, require authentication (an unauthenticated call returns `401`), and require the CSRF token (`X-CSRF-TOKEN`, header name and value in the page `<meta name="_csrf_header">` / `<meta name="_csrf">` tags) on `POST`, `PUT` and `DELETE`. Per-record rules are enforced again by the service layer.
+The application API endpoints below return JSON, require authentication (an unauthenticated call returns `401`), and require the CSRF token (`X-CSRF-TOKEN`, header name and value in the page `<meta name="_csrf_header">` / `<meta name="_csrf">` tags) on `POST`, `PUT` and `DELETE`. Per-record rules vary by service; payment-service authorisation remains incomplete.
 
 The real-time endpoint is `GET /notifications/stream` and uses `text/event-stream` instead of JSON. It requires authentication and is associated with the logged-in username and roles. It sends no database identifiers to users that are not recipients, and it does not require a CSRF token for the GET connection.
 
@@ -1717,6 +1830,7 @@ API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the dat
 ## 21. Known Limitations
 
 - Legacy operations outside the postponement and administrator CRUD areas should still be audited for transaction propagation.
+- Payment integration is incomplete and is not suitable for real payments. Checkout/refund idempotency, webhook concurrency and recovery, payment gating, authorisation, refund correlation, and integration tests need further work; see the [verification report](#architecture-verification-report).
 - PDF rollback cleanup is best effort and not crash-safe; SMTP delivery has no durable outbox or retry.
 - SSE delivery is transient and has no missed-update replay or notification-history guarantee; a durable notification outbox is not implemented.
 - Concurrent submissions have not been verified against PostgreSQL, and no database uniqueness constraint currently enforces the full duplicate-submission rules. Administrative or direct database writes can bypass the student submission checks.

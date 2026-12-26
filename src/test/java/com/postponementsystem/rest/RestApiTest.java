@@ -51,6 +51,8 @@ import com.github.springtestdbunit.annotation.DatabaseSetup;
 import com.jayway.jsonpath.JsonPath;
 import com.postponementsystem.service.PostponementNotificationEvent;
 import com.postponementsystem.service.NotificationService;
+import com.postponementsystem.repository.PaymentDAO;
+import com.postponementsystem.domain.Payment;
 
 /**
  * Exercises the REST API through the real Spring MVC stack and the real Spring Security chain
@@ -74,6 +76,8 @@ public class RestApiTest {
 	private ApplicationEventPublisher events;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+	@Autowired
+	private PaymentDAO paymentDAO;
 
 	private MockMvc mvc;
 
@@ -83,6 +87,10 @@ public class RestApiTest {
 		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 		jdbc.update("delete from postponement_history");
 		jdbc.update("delete from programme_application");
+		jdbc.update("delete from refunds");
+		jdbc.update("delete from payment_attempts");
+		jdbc.update("delete from payments");
+		jdbc.update("delete from stripe_webhook_events");
 		SecurityContextHolder.clearContext();
 	}
 
@@ -105,7 +113,10 @@ public class RestApiTest {
 				.andExpect(status().isCreated())
 				.andExpect(header().string("Location", startsWith("/api/postponements/")))
 				.andReturn().getResponse().getContentAsString();
-		return JsonPath.read(body, "$.ids[0]");
+		int id = JsonPath.read(body, "$.ids[0]");
+		Payment payment = paymentDAO.findByApplication("MODULE", id);
+		paymentDAO.markPaymentSucceeded(payment, "pi_test_" + id);
+		return id;
 	}
 
 	// ----- Authentication and authorisation -----

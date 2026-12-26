@@ -66,6 +66,7 @@ public interface PostponementDAO {
 	boolean hasPendingModulePostponement(String studentId, String moduleId, int crnNumber);
 
 	boolean hasPendingProgrammePostponement(String studentId, String programmeId);
+	void markPaymentEligible(String applicationType, long applicationId);
 
 	/**
 	 * This is the method to be used to list all postponements of a particular

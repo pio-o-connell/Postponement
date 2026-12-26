@@ -112,6 +112,18 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 	@Override
 	@Transactional
+	public void markPaymentEligible(String applicationType, long applicationId) {
+		if ("MODULE".equals(applicationType)) {
+			execute(em.createQuery("update Postponement p set p.approval = 'False', p.version = p.version "
+					+ "where p.posId = :id").setParameter("id", applicationId));
+		} else {
+			execute(em.createQuery("update Postponement p set p.approval = 'False', p.version = p.version "
+					+ "where p.groupId = :id").setParameter("id", (int) applicationId));
+		}
+	}
+
+	@Override
+	@Transactional
 	public int approveModulePostponement(String studId, String moduleId) {
 		return execute(em.createQuery("update Postponement p set p.approval = 'True', p.version = p.version + 1 "
 				+ "where p.studentId = :student and p.moduleId = :module and p.approval = 'False'")
@@ -389,7 +401,14 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 	@Override
 	public List<Postponement> listUnapprovedPostponementsByCoordinatorId(String coordinatorId) {
-		return list("where p.approval = 'False' and p.lectId = :lecturer", "lecturer", coordinatorId);
+		return list("where p.approval = 'False' and p.lectId = :lecturer "
+				+ "and ((p.groupId is null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'MODULE' and pay.applicationId = p.posId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')) "
+				+ "or (p.groupId is not null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'PROGRAMME' and pay.applicationId = p.groupId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')))",
+				"lecturer", coordinatorId);
 	}
 
 	@Override
@@ -430,6 +449,19 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 			postponement.setLecturerName(name((String) row[4], (String) row[5]));
 			postponement.setDecisionLecturerName(name((String) row[6], (String) row[7]));
 			postponement.setModuleName((String) row[8]);
+			String paymentType = postponement.getGroupId() == null ? "MODULE" : "PROGRAMME";
+			long applicationId = postponement.getGroupId() == null ? postponement.getPosId() : postponement.getGroupId();
+			List<com.postponementsystem.domain.Payment> payments = em.createQuery(
+					"select pay from Payment pay where pay.applicationType = :type "
+							+ "and pay.applicationId = :id", com.postponementsystem.domain.Payment.class)
+					.setParameter("type", paymentType).setParameter("id", applicationId).getResultList();
+			if (!payments.isEmpty()) {
+				postponement.setPaymentStatus(payments.get(0).getPaymentStatus());
+				postponement.setFeeMinor(payments.get(0).getAmountMinor());
+			} else {
+				postponement.setPaymentStatus("PENDING");
+				postponement.setFeeMinor(paymentType.equals("MODULE") ? 5000L : 10000L);
+			}
 			result.add(postponement);
 		}
 		return result;
@@ -478,20 +510,38 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 	@Override
 	public List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId) {
-		return detailQuery("where d.lectId = :lecturer and d.approval = 'False' and d.archivedAt is null",
+		return detailQuery("where d.lectId = :lecturer and d.approval = 'False' and d.archivedAt is null "
+				+ "and ((d.groupId is null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'MODULE' and pay.applicationId = d.posId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')) "
+				+ "or (d.groupId is not null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'PROGRAMME' and pay.applicationId = d.groupId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')))",
 				"lecturer", lecturerId);
 	}
 
 	@Override
 	public List<Postponement> listPendingPostponementDetailsByLecturer(String lecturerId, int offset, int limit) {
-		return detailPageQuery("where d.lectId = :lecturer and d.approval = 'False' and d.archivedAt is null",
+		return detailPageQuery("where d.lectId = :lecturer and d.approval = 'False' and d.archivedAt is null "
+				+ "and ((d.groupId is null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'MODULE' and pay.applicationId = d.posId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')) "
+				+ "or (d.groupId is not null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'PROGRAMME' and pay.applicationId = d.groupId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')))",
 				offset, limit, "lecturer", lecturerId);
 	}
 
 	@Override
 	public long countPendingPostponementDetailsByLecturer(String lecturerId) {
 		return em.createQuery("select count(d) from Postponement d where d.lectId = :lecturer "
-				+ "and d.approval = 'False' and d.archivedAt is null", Long.class)
+				+ "and d.approval = 'False' and d.archivedAt is null "
+				+ "and ((d.groupId is null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'MODULE' and pay.applicationId = d.posId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')) "
+				+ "or (d.groupId is not null and exists (select 1 from Payment pay "
+				+ "where pay.applicationType = 'PROGRAMME' and pay.applicationId = d.groupId "
+				+ "and pay.paymentStatus = 'SUCCEEDED')))", Long.class)
 				.setParameter("lecturer", lecturerId).getSingleResult();
 	}
 
@@ -521,6 +571,20 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 		return detailQuery("where d.groupId = :group and d.archivedAt is null", "group", groupId);
 	}
 
+	private void setProgrammePaymentStatus(ProgrammeApplication application) {
+		List<com.postponementsystem.domain.Payment> payments = em.createQuery(
+				"select pay from Payment pay where pay.applicationType = 'PROGRAMME' "
+						+ "and pay.applicationId = :id", com.postponementsystem.domain.Payment.class)
+				.setParameter("id", (long) application.getGroupId()).getResultList();
+		if (!payments.isEmpty()) {
+			application.setPaymentStatus(payments.get(0).getPaymentStatus());
+			application.setFeeMinor(payments.get(0).getAmountMinor());
+		} else {
+			application.setPaymentStatus("PENDING");
+			application.setFeeMinor(10000L);
+		}
+	}
+
 	private List<ProgrammeApplication> applicationQuery(String where, Object... namedParameters) {
 		TypedQuery<Object[]> query = em.createQuery(APPLICATION_SELECT + where + " order by pa.groupId",
 				Object[].class);
@@ -531,6 +595,7 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 			em.detach(application);
 			application.setStudentName(name((String) row[1], (String) row[2]));
 			application.setCoordinatorName(name((String) row[3], (String) row[4]));
+			setProgrammePaymentStatus(application);
 			applications.add(application);
 		}
 		for (ProgrammeApplication application : applications) {
@@ -553,6 +618,7 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 			em.detach(application);
 			application.setStudentName(name((String) row[1], (String) row[2]));
 			application.setCoordinatorName(name((String) row[3], (String) row[4]));
+			setProgrammePaymentStatus(application);
 			applications.add(application);
 			groupIds.add(application.getGroupId());
 			applicationsByGroupId.put(application.getGroupId(), application);

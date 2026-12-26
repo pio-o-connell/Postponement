@@ -90,6 +90,10 @@ public class Postponement {
 	private String lecturerName;
 	@Transient
 	private String decisionLecturerName;
+	@Transient
+	private String paymentStatus;
+	@Transient
+	private Long feeMinor;
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "Student_ID", insertable = false, updatable = false)
 	private Student student;
@@ -153,6 +157,26 @@ public class Postponement {
 
 	public boolean isArchived() {
 		return archivedAt != null;
+	}
+
+	public String getPaymentStatus() {
+		return paymentStatus;
+	}
+
+	public void setPaymentStatus(String paymentStatus) {
+		this.paymentStatus = paymentStatus;
+	}
+
+	public Long getFeeMinor() {
+		return feeMinor;
+	}
+
+	public void setFeeMinor(Long feeMinor) {
+		this.feeMinor = feeMinor;
+	}
+
+	public boolean isPaid() {
+		return "SUCCEEDED".equalsIgnoreCase(paymentStatus);
 	}
 
 	public boolean isProgrammeApplication() {

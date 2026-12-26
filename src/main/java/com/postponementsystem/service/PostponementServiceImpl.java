@@ -48,6 +48,8 @@ public class PostponementServiceImpl implements PostponementService {
 	private GoogleDriveDocumentStorage driveStorage;
 	@Autowired
 	private ApplicationEventPublisher applicationEventPublisher;
+	@Autowired
+	private PaymentService paymentService;
 	
 	@Override
 	public void setPostponementDAO(PostponementDAO postponementDAO) {
@@ -193,6 +195,12 @@ public class PostponementServiceImpl implements PostponementService {
 		if (postponement.isArchived() || !"False".equalsIgnoreCase(postponement.getApproval())) {
 			throw new InvalidPostponementStateException("Postponement is no longer pending.");
 		}
+		boolean paid = postponement.getGroupId() == null
+				? paymentService.hasSucceeded("MODULE", postponement.getPosId())
+				: paymentService.hasSucceeded("PROGRAMME", postponement.getGroupId());
+		if (!paid) {
+			throw new InvalidPostponementStateException("A postponement cannot be decided before payment is confirmed.");
+		}
 		if (reason == null && "Rejected".equalsIgnoreCase(decision)) {
 			throw new InvalidPostponementStateException("A reason is required when rejecting a postponement.");
 		}
@@ -248,13 +256,13 @@ public class PostponementServiceImpl implements PostponementService {
 					+ " module postponements is allowed.");
 		}
 		int id = postponementDAO.createModulePostponementGetId(studentId, moduleId, crnNumber, reason, null);
+		paymentService.createObligation("MODULE", id, studentId);
 		ArrayList<Integer> ids = new ArrayList<Integer>();
 		ids.add(id);
 		recordSubmission(ids, studentId, reason);
 		writeDocuments(ids, document, uploadDirectory);
 		postponementDAO.markDocumentReceived(ids, null);
 		recordDocumentReceived(ids, studentId);
-		publishSubmissionNotifications(ids);
 		return id;
 	}
 
@@ -284,12 +292,12 @@ public class PostponementServiceImpl implements PostponementService {
 		if (ids.isEmpty()) {
 			throw new IllegalArgumentException("No modules are registered for this student and programme.");
 		}
+		Integer groupId = postponementDAO.getPostponement(ids.get(0)).getGroupId();
+		paymentService.createObligation("PROGRAMME", groupId, studentId);
 		recordSubmission(ids, studentId, reason);
 		writeDocuments(ids, document, uploadDirectory);
-		Integer groupId = postponementDAO.getPostponement(ids.get(0)).getGroupId();
 		postponementDAO.markDocumentReceived(ids, groupId);
 		recordDocumentReceived(ids, studentId);
-		publishSubmissionNotifications(ids);
 		return ids;
 	}
 
@@ -777,12 +785,17 @@ public class PostponementServiceImpl implements PostponementService {
 			rejectPendingModuleSubmission(studentId, moduleId, crnNumber);
 			ids.add(postponementDAO.createModulePostponementGetId(studentId, moduleId, crnNumber, trimmed, null));
 		}
+		if (programmePostponement) {
+			Postponement first = postponementDAO.getPostponement(ids.get(0));
+			paymentService.createObligation("PROGRAMME", first.getGroupId(), studentId);
+		} else {
+			paymentService.createObligation("MODULE", ids.get(0), studentId);
+		}
 		for (Integer id : ids) {
 			Postponement created = postponementDAO.getPostponement(id);
 			postponementDAO.addHistory(id, PostponementHistory.CREATED_BY_ADMIN, administrator.getName(), null,
 					"Assigned to " + lecturerLabel(created.getLectId()), trimmed);
 		}
-		publishSubmissionNotifications(ids);
 		return ids;
 	}
 

@@ -45,6 +45,8 @@ import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
 import com.postponementsystem.service.StudentService;
 import com.postponementsystem.service.UserAccountService;
+import com.postponementsystem.repository.PaymentDAO;
+import com.postponementsystem.domain.Payment;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
@@ -85,16 +87,32 @@ public class AssignmentRoutingTest {
 	private com.postponementsystem.service.ProgrammeService programmes;
 	@Autowired
 	private UserAccountService users;
+	@Autowired
+	private PaymentDAO payments;
 
 	private JdbcTemplate jdbc;
 
 	@Before
 	public void cleanTrackingTables() {
 		jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("delete from refunds");
+		jdbc.update("delete from payment_attempts");
+		jdbc.update("delete from stripe_webhook_events");
+		jdbc.update("delete from payments");
 		jdbc.update("delete from postponement_history");
 		jdbc.update("delete from programme_application");
 		jdbc.update("delete from postponements");
 		login(JEAN, "ROLE_USER");
+	}
+
+	private void markModulePaid(int id) {
+		Payment payment = payments.findByApplication("MODULE", id);
+		payments.markPaymentSucceeded(payment, "pi_test_module_" + id);
+	}
+
+	private void markProgrammePaid(int groupId) {
+		Payment payment = payments.findByApplication("PROGRAMME", groupId);
+		payments.markPaymentSucceeded(payment, "pi_test_programme_" + groupId);
 	}
 
 	@After
@@ -293,6 +311,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void decisionRecordsLecturerDateAndCannotBeRepeated() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 
 		login("L001", "ROLE_LECTURER");
 		assertEquals(1, postponements.listPendingPostponementDetailsByLecturer("L001").size());
@@ -319,6 +338,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void coordinatorSeesTheGroupButCannotDecideOtherLecturersModules() throws Exception {
 		ArrayList<Integer> ids = postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, uploads());
+		markProgrammePaid(postponements.getPostponementForViewer(ids.get(0)).getGroupId());
 		int groupId = postponements.getPostponementForViewer(ids.get(0)).getGroupId();
 
 		login("L002", "ROLE_LECTURER"); // programme coordinator and lecturer of CRN 22780 only
@@ -363,6 +383,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void programmeStatusReflectsTheActualModuleDecisions() throws Exception {
 		ArrayList<Integer> ids = postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, uploads());
+		markProgrammePaid(postponements.getPostponementForViewer(ids.get(0)).getGroupId());
 		int groupId = postponements.getPostponementForViewer(ids.get(0)).getGroupId();
 
 		login("L001", "ROLE_LECTURER");
@@ -386,6 +407,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void studentsSeeAndWithdrawOnlyTheirOwnPendingApplications() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 
 		login(BILL, "ROLE_USER");
 		assertEquals(0, postponements.listPostponementDetailsByStudent(BILL).size());
@@ -422,6 +444,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void withdrawingAProgrammeApplicationKeepsDecidedModulesAndHistory() throws Exception {
 		ArrayList<Integer> ids = postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, uploads());
+		markProgrammePaid(postponements.getPostponementForViewer(ids.get(0)).getGroupId());
 		int groupId = postponements.getPostponementForViewer(ids.get(0)).getGroupId();
 		login("L001", "ROLE_LECTURER");
 		postponements.decidePostponement(postponements.listPendingPostponementDetailsByLecturer("L001").get(0).getPosId(),
@@ -440,6 +463,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void reassignmentRecordsHistoryAndNeverErasesTheDecision() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 		login("L001", "ROLE_LECTURER");
 		postponements.decidePostponement(id, "L001", "True");
 
@@ -478,6 +502,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void correctingADecisionRequiresAReasonAndKeepsThePreviousDecisionInHistory() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 		login("L001", "ROLE_LECTURER");
 		postponements.decidePostponement(id, "L001", "Rejected", "Wrong form");
 
@@ -501,6 +526,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void deletingAPostponementArchivesItAndPreservesHistory() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 		login("L001", "ROLE_LECTURER");
 		postponements.decidePostponement(id, "L001", "True");
 
@@ -689,6 +715,7 @@ public class AssignmentRoutingTest {
 	@Test
 	public void rejectionRequiresAReasonInTheServiceAndOnlyAdministratorsCanDeleteRawRecords() throws Exception {
 		int id = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
+		markModulePaid(id);
 		login("L001", "ROLE_LECTURER");
 		try {
 			postponements.decidePostponement(id, "L001", "Rejected", " ");

@@ -21,6 +21,7 @@ import org.springframework.test.context.support.DependencyInjectionTestExecution
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.ProgrammeApplication;
+import com.postponementsystem.domain.Payment;
 import com.postponementsystem.repository.PostponementJpaRepository;
 import com.postponementsystem.repository.ModuleJpaRepository;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
@@ -37,6 +38,8 @@ public class PostponementJpaRepositoryTest {
 	ApplicationContext autoWireContext;
 	@Autowired
 	DataSource dataSource;
+	@Autowired
+	PaymentDAO paymentDAO;
 	PostponementJpaRepository postponementJpaRepository;
 	ModuleJpaRepository moduleJpaRepository;
 	RegistrationJpaRepository registrationJpaRepository;
@@ -259,6 +262,10 @@ public class PostponementJpaRepositoryTest {
 				"R0004444", "L001", "KCMSD_Y5", "COMP8040");
 		int secondId = postponementJpaRepository.createPostponementGetId(
 				"R0020934", "L001", "KCLDC_Y4", "COMP8038");
+		Payment firstPayment = paymentDAO.createObligation("MODULE", firstId, "R0004444", 5000);
+		Payment secondPayment = paymentDAO.createObligation("MODULE", secondId, "R0020934", 5000);
+		paymentDAO.markPaymentSucceeded(firstPayment, "pi_test_" + firstId);
+		paymentDAO.markPaymentSucceeded(secondPayment, "pi_test_" + secondId);
 
 		assertEquals(2, postponementJpaRepository.countPostponementDetails(false));
 		assertEquals(firstId, postponementJpaRepository.listPostponementDetails(false, 0, 1).get(0).getPosId());

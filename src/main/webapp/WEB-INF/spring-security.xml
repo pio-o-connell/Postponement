@@ -14,6 +14,12 @@
 		401 status instead of a redirect to the login page, and authorisation mirrors the JSP areas:
 		students /mine, lecturers decide, administrators manage. The services enforce the per-record rules again.
 	-->
+	<security:http pattern="/webhooks/**" use-expressions="true" create-session="stateless"
+		entry-point-ref="restAuthenticationEntryPoint">
+		<security:intercept-url pattern="/webhooks/**" access="permitAll"/>
+		<security:csrf disabled="true"/>
+	</security:http>
+
 	<security:http pattern="/notifications/**" use-expressions="true" create-session="ifRequired"
 		entry-point-ref="restAuthenticationEntryPoint">
 		<security:intercept-url pattern="/notifications/**"
@@ -42,6 +48,12 @@
 		<security:intercept-url pattern="/api/postponements/*/history" method="GET"
 			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
 		<security:intercept-url pattern="/api/postponements/**" access="hasRole('ROLE_ADMIN')" />
+
+		<security:intercept-url pattern="/api/payments/mine" method="GET" access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/api/payments/*/refund" method="POST" access="hasRole('ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/payments/*" method="GET"
+			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
+		<security:intercept-url pattern="/api/payments/**" access="hasRole('ROLE_ADMIN')" />
 
 		<security:intercept-url pattern="/api/programme-applications/mine" method="GET"
 			access="hasRole('ROLE_USER')" />
@@ -85,6 +97,8 @@
 			access="hasRole('ROLE_USER')" />
 		<security:intercept-url pattern="/admin/postponement/addProgrammePostponementPage2"
 			access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/student/payments/**" access="hasRole('ROLE_USER')" />
+		<security:intercept-url pattern="/admin/payments/**" access="hasRole('ROLE_ADMIN')" />
 		<security:intercept-url pattern="/admin/postponement/downloadForm/**"
 			access="hasAnyRole('ROLE_USER','ROLE_LECTURER','ROLE_ADMIN')" />
 		<security:intercept-url pattern="/admin/postponement/**"
