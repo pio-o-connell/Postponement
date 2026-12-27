@@ -1,11 +1,14 @@
 package com.postponementsystem.controllers;
 
 import java.security.Principal;
+import java.net.URI;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
@@ -21,6 +24,7 @@ import com.postponementsystem.service.PaymentService;
 
 @Controller
 public class PaymentController {
+	private static final Logger logger = LoggerFactory.getLogger(PaymentController.class);
 	@Autowired
 	private PaymentService paymentService;
 	@Autowired
@@ -41,7 +45,8 @@ public class PaymentController {
 					principal.getName(), successUrl, cancellationUrl);
 			return "redirect:" + checkoutUrl;
 		} catch (RuntimeException e) {
-			redirectAttributes.addFlashAttribute("message", "Payment could not be started: " + e.getMessage());
+			logger.error("Could not start Stripe checkout for application {} {}", applicationType, applicationId, e);
+			redirectAttributes.addFlashAttribute("message", "Payment could not be started. Please try again or contact support.");
 			return "redirect:/student/applications";
 		}
 	}
@@ -65,9 +70,11 @@ public class PaymentController {
 			Principal principal, ModelMap model) {
 		requireStudent(principal);
 		Payment payment = paymentService.getObligation(applicationType, applicationId);
+		if (payment == null || !payment.getStudentId().equals(principal.getName())) {
+			throw new AccessDeniedException("You may only access your own payment.");
+		}
 		model.addAttribute("payment", payment);
-		model.addAttribute("verified", payment != null && payment.isSucceeded()
-				&& payment.getStudentId().equals(principal.getName()));
+		model.addAttribute("verified", payment.isSucceeded());
 		model.addAttribute("applicationType", applicationType);
 		model.addAttribute("applicationId", applicationId);
 		return "paymentConfirmation";
@@ -131,15 +138,32 @@ public class PaymentController {
 			paymentService.initiateRefund(paymentId, refundAmount, reason, 0);
 			redirectAttributes.addFlashAttribute("message", "Refund submitted to Stripe.");
 		} catch (RuntimeException e) {
-			redirectAttributes.addFlashAttribute("message", "Refund failed: " + e.getMessage());
+			logger.error("Could not confirm refund for payment {}", paymentId, e);
+			redirectAttributes.addFlashAttribute("message",
+					"Refund could not be confirmed. Check the payment register and Stripe before retrying.");
 		}
 		return "redirect:/admin/payments/" + paymentId;
 	}
 
 	private String baseUrl() {
 		String configured = environment.getProperty("APP_BASE_URL");
-		if (configured != null && !configured.isBlank()) return configured.replaceAll("/+$", "");
-		return "http://localhost:8080/PostponementSystem";
+		boolean deployed = environment.getProperty("DYNO") != null && !environment.getProperty("DYNO").isBlank();
+		if (configured == null || configured.isBlank()) {
+			if (deployed) throw new IllegalStateException("APP_BASE_URL is required in deployment.");
+			configured = "http://localhost:8080/PostponementSystem";
+		}
+		URI url;
+		try {
+			url = URI.create(configured);
+		} catch (IllegalArgumentException e) {
+			throw new IllegalStateException("Invalid APP_BASE_URL configuration.", e);
+		}
+		if (url.getHost() == null || url.getUserInfo() != null || url.getRawQuery() != null
+				|| url.getRawFragment() != null || (!"https".equalsIgnoreCase(url.getScheme())
+				&& (deployed || !"http".equalsIgnoreCase(url.getScheme())))) {
+			throw new IllegalStateException("Invalid APP_BASE_URL configuration.");
+		}
+		return configured.replaceAll("/+$", "");
 	}
 
 	private Date parseDate(String value) {

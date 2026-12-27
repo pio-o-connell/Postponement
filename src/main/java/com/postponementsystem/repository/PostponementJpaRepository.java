@@ -111,15 +111,13 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	}
 
 	@Override
-	@Transactional
-	public void markPaymentEligible(String applicationType, long applicationId) {
-		if ("MODULE".equals(applicationType)) {
-			execute(em.createQuery("update Postponement p set p.approval = 'False', p.version = p.version "
-					+ "where p.posId = :id").setParameter("id", applicationId));
-		} else {
-			execute(em.createQuery("update Postponement p set p.approval = 'False', p.version = p.version "
-					+ "where p.groupId = :id").setParameter("id", (int) applicationId));
-		}
+	public boolean isPayableApplication(String applicationType, long applicationId, String studentId) {
+		String applicationCondition = "MODULE".equals(applicationType)
+				? "p.posId = :id and p.groupId is null" : "p.groupId = :id";
+		int id = Math.toIntExact(applicationId);
+		return count(em.createQuery("select count(p) from Postponement p where " + applicationCondition
+				+ " and p.studentId = :student and p.approval = 'False' and p.archivedAt is null", Long.class)
+				.setParameter("id", id).setParameter("student", studentId)) > 0;
 	}
 
 	@Override

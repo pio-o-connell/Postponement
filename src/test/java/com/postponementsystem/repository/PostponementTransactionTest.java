@@ -54,6 +54,11 @@ import com.postponementsystem.service.PostponementServiceImpl;
 import com.postponementsystem.service.GoogleDriveDocumentStorage;
 import com.postponementsystem.repository.PaymentDAO;
 import com.postponementsystem.domain.Payment;
+import com.postponementsystem.domain.PaymentAttempt;
+import com.postponementsystem.service.PaymentService;
+import com.stripe.Stripe;
+import com.stripe.net.ApiResource;
+import com.stripe.model.Event;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
@@ -74,11 +79,45 @@ public class PostponementTransactionTest {
 	private DataSource dataSource;
 	@Autowired
 	private PaymentDAO payments;
+	@Autowired
+	private PaymentService paymentService;
 
 	private void markModulePaid(int id) {
 		Payment payment = payments.findByApplication("MODULE", id);
 		if (payment == null) payment = payments.createObligation("MODULE", id, "R0004444", 5000);
 		payments.markPaymentSucceeded(payment, "pi_test_module_" + id);
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void latePaymentsDoNotReopenWithdrawnOrDecidedApplications() {
+		PostponementDAO dao = applicationContext.getBean(PostponementDAO.class);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		for (String state : new String[] { "Withdrawn", "True", "Rejected" }) {
+			int id = dao.createPostponementGetId("R0004444", "L001", "KCMSD_Y5", "COMP8040");
+			Payment payment = payments.createObligation("MODULE", id, "R0004444", 5000);
+			PaymentAttempt attempt = payments.reserveAttempt(payment.getPaymentId());
+			String session = "cs_late_" + attempt.getAttemptId();
+			payments.attachSession(attempt.getAttemptId(), session);
+			dao.updatePostponement(id, state);
+			try {
+				paymentService.createCheckoutSession("MODULE", id, "R0004444", "https://example.test/success",
+						"https://example.test/cancel");
+				fail("A non-pending application must not start checkout.");
+			} catch (IllegalStateException expected) {
+				assertEquals("This application is no longer available for payment.", expected.getMessage());
+			}
+			String json = "{\"id\":\"evt_late_" + attempt.getAttemptId() + "\",\"object\":\"event\","
+					+ "\"api_version\":\"" + Stripe.API_VERSION + "\",\"type\":\"checkout.session.completed\","
+					+ "\"data\":{\"object\":{\"object\":\"checkout.session\",\"id\":\"" + session
+					+ "\",\"payment_status\":\"paid\",\"currency\":\"eur\",\"amount_total\":5000,"
+					+ "\"payment_intent\":\"pi_" + attempt.getAttemptId() + "\",\"metadata\":{\"payment_id\":\""
+					+ payment.getPaymentId() + "\",\"application_id\":\"" + id
+					+ "\",\"application_type\":\"MODULE\",\"student_id\":\"R0004444\"}}}}";
+			paymentService.processVerifiedWebhook(ApiResource.GSON.fromJson(json, Event.class));
+			assertEquals(state, jdbc.queryForObject("select Approved from postponements where Pos_ID=?", String.class, id));
+			assertTrue(payments.findById(payment.getPaymentId()).isSucceeded());
+		}
 	}
 
 	@Before

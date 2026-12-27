@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
@@ -19,7 +20,6 @@ import com.postponementsystem.repository.PostponementDAO;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.checkout.Session;
-import com.stripe.model.Charge;
 
 @Service
 @Transactional(readOnly = true)
@@ -61,6 +61,7 @@ public class PaymentServiceImpl implements PaymentService {
 	}
 
 	@Override
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public String createCheckoutSession(String applicationType, long applicationId, String studentId,
 			String successUrl, String cancellationUrl) {
 		String type = normalizeType(applicationType);
@@ -70,17 +71,20 @@ public class PaymentServiceImpl implements PaymentService {
 			throw new AccessDeniedException("You may only pay for your own application.");
 		}
 		if (payment.isSucceeded()) throw new IllegalStateException("Payment has already succeeded.");
-		PaymentAttempt existing = paymentDAO.findLatestPendingAttempt(payment.getPaymentId());
-		if (existing != null && existing.getStripeSessionId() != null && !existing.getStripeSessionId().isBlank()) {
-			return "https://checkout.stripe.com/c/pay/" + existing.getStripeSessionId();
+		if (!postponementDAO.isPayableApplication(type, applicationId, studentId)) {
+			throw new IllegalStateException("This application is no longer available for payment.");
 		}
-		StripeGateway.CheckoutSessionResult result =
-				stripeGateway.createCheckoutSession(payment, successUrl, cancellationUrl);
-		String idempotencyKey = "checkout-" + payment.getPaymentId() + "-" + System.nanoTime();
-		paymentDAO.createAttempt(payment, result.sessionId(), idempotencyKey);
-		return result.checkoutUrl() == null
-				? "https://checkout.stripe.com/c/pay/" + result.sessionId()
-				: result.checkoutUrl();
+		PaymentAttempt attempt = paymentDAO.reserveAttempt(payment.getPaymentId());
+		if (attempt.getStripeSessionId() != null) {
+			return stripeGateway.retrieveCheckoutSession(attempt.getStripeSessionId()).checkoutUrl();
+		}
+		if (attempt.getCreatedAt().getTime() < System.currentTimeMillis() - 20L * 60 * 60 * 1000) {
+			throw new IllegalStateException("The earlier checkout requires administrator reconciliation before retrying.");
+		}
+		StripeGateway.CheckoutSessionResult result = stripeGateway.createCheckoutSession(payment, successUrl,
+				cancellationUrl, attempt.getIdempotencyKey());
+		paymentDAO.attachSession(attempt.getAttemptId(), result.sessionId());
+		return result.checkoutUrl();
 	}
 
 	@Override
@@ -112,20 +116,14 @@ public class PaymentServiceImpl implements PaymentService {
 	}
 
 	@Override
-	@Transactional(rollbackFor = Exception.class)
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public Refund initiateRefund(long paymentId, long amountMinor, String reason, long initiatedBy) {
 		Payment payment = paymentDAO.findById(paymentId);
 		if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
-		Refund refund = paymentDAO.createRefund(payment, amountMinor, reason, initiatedBy,
-				"refund-" + paymentId + "-" + System.nanoTime());
-		try {
-			String stripeRefundId = stripeGateway.createRefund(payment, amountMinor, reason);
-			paymentDAO.markRefundSubmitted(refund, stripeRefundId);
-			return refund;
-		} catch (RuntimeException e) {
-			paymentDAO.markRefundStatus(refund, Refund.FAILED);
-			throw e;
-		}
+		Refund refund = paymentDAO.createRefund(payment, amountMinor, reason, initiatedBy);
+		String stripeRefundId = stripeGateway.createRefund(payment, amountMinor, reason, refund.getRefundId());
+		paymentDAO.markRefundSubmitted(refund, stripeRefundId);
+		return paymentDAO.findRefundById(refund.getRefundId());
 	}
 
 	@Override
@@ -185,18 +183,27 @@ public class PaymentServiceImpl implements PaymentService {
 		if (session.getAmountTotal() == null || session.getAmountTotal().longValue() != payment.getAmountMinor()) {
 			throw new IllegalArgumentException("Stripe Checkout amount does not match the payment obligation.");
 		}
+		if (session.getMetadata() == null
+				|| !Long.toString(payment.getPaymentId()).equals(session.getMetadata().get("payment_id"))
+				|| !Long.toString(payment.getApplicationId()).equals(session.getMetadata().get("application_id"))
+				|| !payment.getApplicationType().equals(session.getMetadata().get("application_type"))
+				|| !payment.getStudentId().equals(session.getMetadata().get("student_id"))) {
+			throw new IllegalArgumentException("Stripe Checkout metadata does not match the payment obligation.");
+		}
 		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(session.getId());
 		String paymentIntentId = session.getPaymentIntent() == null ? null : session.getPaymentIntent();
+		if (paymentIntentId == null || paymentIntentId.isBlank()) {
+			throw new IllegalArgumentException("Stripe Checkout payment intent is missing.");
+		}
 		paymentDAO.markAttemptPaid(attempt, payment, paymentIntentId);
-		postponementDAO.markPaymentEligible(payment.getApplicationType(), payment.getApplicationId());
 	}
 
 	private void processCheckoutFailure(Event event, String status) {
 		EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
 		Object data = deserializer.getObject().orElse(null);
-		if (!(data instanceof Session session)) return;
+		if (!(data instanceof Session session)) throw new IllegalArgumentException("Stripe Checkout session data is missing.");
 		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(session.getId());
-		if (attempt == null) return;
+		if (attempt == null) throw new IllegalStateException("Stripe Checkout session is not associated with a payment.");
 		Payment payment = paymentDAO.findById(attempt.getPaymentId());
 		paymentDAO.markAttemptFailed(attempt, payment, status);
 	}
@@ -204,41 +211,34 @@ public class PaymentServiceImpl implements PaymentService {
 	private void processRefundEvent(Event event) {
 		EventDataObjectDeserializer deserializer = event.getDataObjectDeserializer();
 		Object data = deserializer.getObject().orElse(null);
-		String refundId;
-		String status = null;
-		if (data instanceof com.stripe.model.Refund refund) {
-			refundId = refund.getId();
-			status = refund.getStatus();
-		} else if (data instanceof Charge charge) {
-			refundId = charge.getId();
-			status = "SUCCEEDED";
-		} else {
-			return;
+		if ("charge.refunded".equals(event.getType())) return;
+		if (!(data instanceof com.stripe.model.Refund stripeRefund) || stripeRefund.getId() == null) {
+			throw new IllegalArgumentException("Stripe refund data is missing.");
 		}
-		List<Refund> refunds = listRefundsByStripeId(refundId);
-		for (Refund refund : refunds) {
-			if ("succeeded".equalsIgnoreCase(status)) paymentDAO.markRefundStatus(refund, Refund.SUCCEEDED);
-			else if ("failed".equalsIgnoreCase(status)) paymentDAO.markRefundStatus(refund, Refund.FAILED);
-			else if ("canceled".equalsIgnoreCase(status) || "cancelled".equalsIgnoreCase(status))
-				paymentDAO.markRefundStatus(refund, Refund.CANCELLED);
-			else paymentDAO.markRefundStatus(refund, Refund.PROCESSING);
+		Refund refund = paymentDAO.findRefundByStripeId(stripeRefund.getId());
+		if (refund == null && stripeRefund.getMetadata() != null
+				&& stripeRefund.getMetadata().get("local_refund_id") != null) {
+			refund = paymentDAO.findRefundById(Long.parseLong(stripeRefund.getMetadata().get("local_refund_id")));
 		}
-	}
-
-	private List<Refund> listRefundsByStripeId(String stripeRefundId) {
-		if (stripeRefundId == null) return List.of();
-		// Stripe charge/refund events identify refunds through the refund ID or charge ID.
-		// The payment register still correlates the Refund row through its persisted Stripe reference.
-		List<Payment> payments = paymentDAO.listPayments();
-		for (Payment payment : payments) {
-			for (Refund refund : paymentDAO.listRefunds(payment.getPaymentId())) {
-				if (stripeRefundId.equals(refund.getStripeRefundId())) return List.of(refund);
-			}
+		if (refund == null) throw new IllegalStateException("Stripe refund is not associated with a local refund.");
+		Payment payment = paymentDAO.findById(refund.getPaymentId());
+		if (payment == null || !java.util.Objects.equals(payment.getStripePaymentIntentId(), stripeRefund.getPaymentIntent())
+				|| stripeRefund.getAmount() == null || refund.getAmountMinor() != stripeRefund.getAmount()
+				|| !"eur".equalsIgnoreCase(stripeRefund.getCurrency())) {
+			throw new IllegalStateException("Stripe refund does not match the local refund.");
 		}
-		return List.of();
+		paymentDAO.markRefundSubmitted(refund, stripeRefund.getId());
+		String status = stripeRefund.getStatus();
+		if ("succeeded".equalsIgnoreCase(status)) paymentDAO.markRefundStatus(refund, Refund.SUCCEEDED);
+		else if ("failed".equalsIgnoreCase(status)) paymentDAO.markRefundStatus(refund, Refund.FAILED);
+		else if ("canceled".equalsIgnoreCase(status)) paymentDAO.markRefundStatus(refund, Refund.CANCELLED);
+		else if ("pending".equalsIgnoreCase(status) || "requires_action".equalsIgnoreCase(status))
+			paymentDAO.markRefundStatus(refund, Refund.PROCESSING);
+		else throw new IllegalStateException("Unrecognized Stripe refund status.");
 	}
 
 	@Override
+	@Transactional
 	public void markCheckoutFailed(String sessionId, String status) {
 		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(sessionId);
 		if (attempt == null) return;

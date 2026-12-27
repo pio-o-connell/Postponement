@@ -13,7 +13,8 @@ public interface PaymentDAO {
 	Payment findById(long paymentId);
 	Payment findByAttemptSessionId(String sessionId);
 	boolean hasSucceeded(String applicationType, long applicationId);
-	PaymentAttempt createAttempt(Payment payment, String sessionId, String idempotencyKey);
+	PaymentAttempt reserveAttempt(long paymentId);
+	void attachSession(long attemptId, String sessionId);
 	PaymentAttempt findAttemptBySessionId(String sessionId);
 	PaymentAttempt findLatestPendingAttempt(long paymentId);
 	void markAttemptPaid(PaymentAttempt attempt, Payment payment, String paymentIntentId);
@@ -28,8 +29,9 @@ public interface PaymentDAO {
 	long sumSuccessfulPayments();
 	long sumRefunds();
 	long countByStatus(String status);
-	Refund createRefund(Payment payment, long amountMinor, String reason, long initiatedBy, String idempotencyKey);
+	Refund createRefund(Payment payment, long amountMinor, String reason, long initiatedBy);
 	Refund findRefundById(long refundId);
+	Refund findRefundByStripeId(String stripeRefundId);
 	void markRefundSubmitted(Refund refund, String stripeRefundId);
 	void markRefundStatus(Refund refund, String status);
 	long sumReservedAndSucceededRefunds(long paymentId);

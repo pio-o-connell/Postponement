@@ -63,6 +63,10 @@ public class SubmissionPaymentUiTest {
 		String baseUrl = System.getProperty("postponement.ui.baseUrl", "http://localhost:8080/PostponementSystem")
 				.replaceAll("/+$", "");
 		UiLogin.loginAs(driver, baseUrl, "R0004444");
+		driver.get(baseUrl + "/student/applications");
+		assertTrue("An empty application list must not show payment or refresh notices",
+				driver.findElements(By.id("paymentRequiredNotice")).isEmpty()
+						&& driver.findElements(By.id("refreshApplications")).isEmpty());
 		driver.get(baseUrl + "/admin/postponement/addModulePostponementPage1");
 		driver.findElement(By.id("file")).sendKeys(
 				new File("src/main/webapp/resources/form/Withdrawal_Form.pdf").getAbsolutePath());
@@ -83,9 +87,17 @@ public class SubmissionPaymentUiTest {
 		Payment payment = paymentDAO.findByApplication("MODULE", application.getPosId());
 		assertNotNull("The application must have a payment obligation", payment);
 		assertEquals("PENDING", payment.getPaymentStatus());
+		assertTrue(driver.findElement(By.id("paymentRequiredNotice")).isDisplayed());
+		assertTrue(driver.findElement(By.id("refreshApplications")).isDisplayed());
 		WebElement row = driver.findElement(By.cssSelector(
 				"#moduleApplicationsTable tr[data-module-id='" + application.getPosId() + "']"));
 		assertTrue(row.getText().contains("PENDING"));
 		assertTrue(row.getText().contains("Pay Now"));
+
+		paymentDAO.markPaymentSucceeded(payment, "pi_ui_" + payment.getPaymentId());
+		driver.navigate().refresh();
+		assertTrue("A paid application must not show the payment-required notice",
+				driver.findElements(By.id("paymentRequiredNotice")).isEmpty());
+		assertTrue(driver.findElement(By.id("refreshApplications")).isDisplayed());
 	}
 }

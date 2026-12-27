@@ -17,8 +17,8 @@
     <maven.compiler.parameters>true</maven.compiler.parameters>
     <postponement.ui.baseUrl>http://localhost:8080/PostponementSystem</postponement.ui.baseUrl>
     <selenium.headless>true</selenium.headless>
-    <!-- Keep the six browser tests separate from the normal test run. -->
-    <ui.tests.exclude>%regex[.*mvc.(AdminWorkflowUi|AsyncApiUi|NotificationUi|Postponement|Lecturer|Login|Module|NavActiveUnderlineUi|Programme|RoleWorkflowUi|StudentSelenium)Test.*]</ui.tests.exclude>
+    <!-- Keep browser tests in the isolated UI test suite. -->
+    <ui.tests.exclude>%regex[.*mvc.(AdminWorkflowUi|AsyncApiUi|NotificationUi|Postponement|Lecturer|Login|Module|NavActiveUnderlineUi|Programme|RoleWorkflowUi|SubmissionPaymentUi|StudentSelenium)Test.*]</ui.tests.exclude>
 </properties>
 
 <dependencyManagement>

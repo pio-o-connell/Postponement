@@ -5,16 +5,32 @@
 	<div class="notice" role="status"><c:out value="${message}"/></div>
 </c:if>
 
+<c:set var="paymentRequired" value="${false}"/>
+<c:forEach var="application" items="${programmeApplications}">
+	<c:if test="${application.withdrawable and application.paymentStatus ne 'SUCCEEDED'}">
+		<c:set var="paymentRequired" value="${true}"/>
+	</c:if>
+</c:forEach>
+<c:forEach var="postponement" items="${moduleApplications}">
+	<c:if test="${postponement.pending and postponement.paymentStatus ne 'SUCCEEDED'}">
+		<c:set var="paymentRequired" value="${true}"/>
+	</c:if>
+</c:forEach>
+
 <div class="toolbar">
 	<h2>My postponement applications</h2>
-	<button type="button" id="refreshApplications" class="button button-secondary js-only" hidden>Refresh status</button>
+	<c:if test="${not empty moduleApplications or not empty programmeApplications}">
+		<button type="button" id="refreshApplications" class="button button-secondary js-only" hidden>Refresh status</button>
+	</c:if>
 	<a class="button" href="${ctx}/student/submit">Submit a postponement</a>
 </div>
 <div id="apiNotice" class="notice" role="status" aria-live="polite" hidden></div>
-<div class="notice notice-warning" role="status">
-	<strong>Payment required</strong>
-	<p>This application cannot proceed to lecturer review until payment has been successfully completed.</p>
-</div>
+<c:if test="${paymentRequired}">
+	<div id="paymentRequiredNotice" class="notice notice-warning" role="status">
+		<strong>Payment required</strong>
+		<p>A pending application on this page cannot proceed to lecturer review until payment has been successfully completed.</p>
+	</div>
+</c:if>
 
 <h3>Programme applications</h3>
 <c:choose>

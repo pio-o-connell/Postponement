@@ -82,4 +82,31 @@ public class LocalEnvironmentInitializerTest {
 			context.close();
 		}
 	}
+
+	@Test
+	public void emptyDatabaseOverrideUsesMysqlWhileLoadingLocalStripeKey() throws Exception {
+		Path file = temporaryFolder.newFile(".env").toPath();
+		Files.writeString(file, "DATABASE_URL=postgresql://test:test@db.example/test\nSTRIPE_SECRET_KEY=local-test-key\n");
+		MockEnvironment environment = new MockEnvironment()
+				.withProperty("postponement.loadDotEnv", "true")
+				.withProperty("postponement.dotEnvPath", file.toString())
+				.withProperty("DATABASE_URL", "")
+				.withProperty("jdbc.driverClassName", "com.mysql.cj.jdbc.Driver")
+				.withProperty("jdbc.url", "jdbc:mysql://127.0.0.1:3307/test")
+				.withProperty("jdbc.username", "test")
+				.withProperty("jdbc.password", "test");
+		XmlWebApplicationContext context = new XmlWebApplicationContext();
+		context.setEnvironment(environment);
+		context.setServletContext(new MockServletContext(
+				new File("src/main/webapp").getAbsolutePath(), new FileSystemResourceLoader()));
+		context.setConfigLocation("/WEB-INF/root-context.xml");
+		new LocalEnvironmentInitializer().initialize(context);
+		try {
+			context.refresh();
+			assertEquals("jdbc:mysql://127.0.0.1:3307/test", context.getBean(HerokuDataSourceFactory.class).getUrl());
+			assertEquals("local-test-key", environment.getProperty("STRIPE_SECRET_KEY"));
+		} finally {
+			context.close();
+		}
+	}
 }

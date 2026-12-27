@@ -2,6 +2,7 @@ package com.postponementsystem.repository;
 
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
@@ -76,26 +77,18 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 
 	@Override
 	@Transactional
-	public PaymentAttempt createAttempt(Payment payment, String sessionId, String idempotencyKey) {
-		Payment locked = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
+	public PaymentAttempt reserveAttempt(long paymentId) {
+		Payment locked = em.find(Payment.class, paymentId, LockModeType.PESSIMISTIC_WRITE);
 		if (locked == null) throw new IllegalArgumentException("Payment does not exist.");
 		if (locked.isSucceeded()) throw new IllegalStateException("Payment has already succeeded.");
 		if (Payment.EUR.equals(locked.getCurrency()) == false) throw new IllegalStateException("Invalid payment currency.");
-		List<PaymentAttempt> existing = em.createQuery("select a from PaymentAttempt a "
-				+ "where a.idempotencyKey = :key", PaymentAttempt.class)
-				.setParameter("key", idempotencyKey).getResultList();
-		if (!existing.isEmpty()) {
-			PaymentAttempt attempt = existing.get(0);
-			if (attempt.getStripeSessionId() == null) attempt.setStripeSessionId(sessionId);
-			attempt.setUpdatedAt(new Date());
-			return attempt;
-		}
+		PaymentAttempt existing = findLatestPendingAttempt(paymentId);
+		if (existing != null) return existing;
 		Date now = new Date();
 		PaymentAttempt attempt = new PaymentAttempt();
 		attempt.setPaymentId(locked.getPaymentId());
-		attempt.setStripeSessionId(sessionId);
 		attempt.setAttemptStatus(PaymentAttempt.PENDING);
-		attempt.setIdempotencyKey(idempotencyKey);
+		attempt.setIdempotencyKey("checkout-" + UUID.randomUUID());
 		attempt.setCreatedAt(now);
 		attempt.setUpdatedAt(now);
 		em.persist(attempt);
@@ -103,6 +96,19 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 		locked.setUpdatedAt(now);
 		em.flush();
 		return attempt;
+	}
+
+	@Override
+	@Transactional
+	public void attachSession(long attemptId, String sessionId) {
+		if (sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("Stripe session ID is required.");
+		PaymentAttempt attempt = em.find(PaymentAttempt.class, attemptId, LockModeType.PESSIMISTIC_WRITE);
+		if (attempt == null) throw new IllegalArgumentException("Payment attempt does not exist.");
+		if (attempt.getStripeSessionId() != null && !sessionId.equals(attempt.getStripeSessionId())) {
+			throw new IllegalStateException("Payment attempt already has a different Stripe session.");
+		}
+		attempt.setStripeSessionId(sessionId);
+		attempt.setUpdatedAt(new Date());
 	}
 
 	@Override
@@ -126,7 +132,13 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	public void markAttemptPaid(PaymentAttempt attempt, Payment payment, String paymentIntentId) {
 		PaymentAttempt lockedAttempt = em.find(PaymentAttempt.class, attempt.getAttemptId(), LockModeType.PESSIMISTIC_WRITE);
 		Payment lockedPayment = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
-		if (lockedAttempt == null || lockedPayment == null) return;
+		if (lockedAttempt == null || lockedPayment == null) throw new IllegalStateException("Payment or attempt no longer exists.");
+		if (lockedPayment.isSucceeded()) {
+			if (!java.util.Objects.equals(lockedPayment.getStripePaymentIntentId(), paymentIntentId)) {
+				throw new IllegalStateException("A different payment has already succeeded for this obligation.");
+			}
+			return;
+		}
 		lockedAttempt.setAttemptStatus(PaymentAttempt.PAID);
 		lockedAttempt.setStripePaymentIntentId(paymentIntentId);
 		lockedAttempt.setUpdatedAt(new Date());
@@ -141,14 +153,19 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	public void markAttemptFailed(PaymentAttempt attempt, Payment payment, String status) {
 		PaymentAttempt lockedAttempt = em.find(PaymentAttempt.class, attempt.getAttemptId(), LockModeType.PESSIMISTIC_WRITE);
 		Payment lockedPayment = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
-		if (lockedAttempt == null || lockedPayment == null) return;
+		if (lockedAttempt == null || lockedPayment == null) throw new IllegalStateException("Payment or attempt no longer exists.");
+		if (PaymentAttempt.PAID.equals(lockedAttempt.getAttemptStatus())) return;
 		String normalized = "EXPIRED".equalsIgnoreCase(status) ? PaymentAttempt.EXPIRED
 				: "CANCELLED".equalsIgnoreCase(status) ? PaymentAttempt.CANCELLED : PaymentAttempt.FAILED;
 		lockedAttempt.setAttemptStatus(normalized);
 		lockedAttempt.setUpdatedAt(new Date());
-		lockedPayment.setPaymentStatus(normalized.equals(PaymentAttempt.EXPIRED) ? Payment.EXPIRED
-				: normalized.equals(PaymentAttempt.CANCELLED) ? Payment.CANCELLED : Payment.FAILED);
-		lockedPayment.setUpdatedAt(new Date());
+		if (!lockedPayment.isSucceeded()) {
+			PaymentAttempt pending = findLatestPendingAttempt(lockedPayment.getPaymentId());
+			lockedPayment.setPaymentStatus(pending != null ? Payment.PROCESSING
+					: normalized.equals(PaymentAttempt.EXPIRED) ? Payment.EXPIRED
+					: normalized.equals(PaymentAttempt.CANCELLED) ? Payment.CANCELLED : Payment.FAILED);
+			lockedPayment.setUpdatedAt(new Date());
+		}
 	}
 
 	@Override
@@ -240,11 +257,14 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 
 	@Override
 	@Transactional
-	public Refund createRefund(Payment payment, long amountMinor, String reason, long initiatedBy, String idempotencyKey) {
+	public Refund createRefund(Payment payment, long amountMinor, String reason, long initiatedBy) {
 		Payment locked = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
 		if (locked == null || !locked.isSucceeded()) throw new IllegalStateException("Only successful payments can be refunded.");
+		long inFlight = count(em.createQuery("select count(r) from Refund r where r.paymentId = :id "
+				+ "and r.refundStatus in ('PENDING','PROCESSING')", Long.class).setParameter("id", locked.getPaymentId()));
+		if (inFlight > 0) throw new IllegalStateException("An earlier refund requires confirmation before another can be submitted.");
 		long reserved = sumReservedAndSucceededRefunds(locked.getPaymentId());
-		if (amountMinor <= 0 || reserved + amountMinor > locked.getAmountMinor()) {
+		if (amountMinor <= 0 || reserved > locked.getAmountMinor() || amountMinor > locked.getAmountMinor() - reserved) {
 			throw new IllegalArgumentException("Refund exceeds the original payment.");
 		}
 		Date now = new Date();
@@ -268,12 +288,22 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	}
 
 	@Override
+	public Refund findRefundByStripeId(String stripeRefundId) {
+		List<Refund> found = em.createQuery("select r from Refund r where r.stripeRefundId = :id", Refund.class)
+				.setParameter("id", stripeRefundId).getResultList();
+		return found.isEmpty() ? null : found.get(0);
+	}
+
+	@Override
 	@Transactional
 	public void markRefundSubmitted(Refund refund, String stripeRefundId) {
 		Refund locked = em.find(Refund.class, refund.getRefundId(), LockModeType.PESSIMISTIC_WRITE);
 		if (locked == null) return;
+		if (locked.getStripeRefundId() != null && !locked.getStripeRefundId().equals(stripeRefundId)) {
+			throw new IllegalStateException("Refund already has a different Stripe ID.");
+		}
 		locked.setStripeRefundId(stripeRefundId);
-		locked.setRefundStatus(Refund.PROCESSING);
+		if (Refund.PENDING.equals(locked.getRefundStatus())) locked.setRefundStatus(Refund.PROCESSING);
 		locked.setUpdatedAt(new Date());
 	}
 
@@ -282,6 +312,12 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	public void markRefundStatus(Refund refund, String status) {
 		Refund locked = em.find(Refund.class, refund.getRefundId(), LockModeType.PESSIMISTIC_WRITE);
 		if (locked == null) return;
+		if (Refund.SUCCEEDED.equals(locked.getRefundStatus()) && !Refund.SUCCEEDED.equals(status)) {
+			if (Refund.FAILED.equals(status) || Refund.CANCELLED.equals(status)) {
+				throw new IllegalStateException("A previously successful refund changed status; Stripe reconciliation is required.");
+			}
+			return;
+		}
 		Date now = new Date();
 		locked.setRefundStatus(status);
 		locked.setUpdatedAt(now);
@@ -301,7 +337,7 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	public StripeWebhookEvent findWebhookEvent(String stripeEventId) {
 		List<StripeWebhookEvent> found = em.createQuery("select e from StripeWebhookEvent e "
 				+ "where e.stripeEventId = :id", StripeWebhookEvent.class)
-				.setParameter("id", stripeEventId).getResultList();
+				.setParameter("id", stripeEventId).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
 		return found.isEmpty() ? null : found.get(0);
 	}
 
