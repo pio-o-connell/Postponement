@@ -85,7 +85,9 @@ public class PaymentServiceImpl implements PaymentService {
 					return stripeGateway.retrieveCheckoutSession(attempt.getStripeSessionId()).checkoutUrl();
 				}
 			} else if ("paid".equalsIgnoreCase(existing.getPaymentStatus())) {
-				confirmCheckoutSession(existing, payment);
+				if (!confirmCheckoutSession(existing, payment)) {
+					throw new IllegalStateException("Checkout is not complete; payment confirmation is pending.");
+				}
 				return successUrl.replace("{CHECKOUT_SESSION_ID}", existing.getId());
 			} else {
 				if (!"open".equals(existing.getStatus()) || existing.getUrl() == null || existing.getUrl().isBlank()) {
@@ -243,7 +245,8 @@ public class PaymentServiceImpl implements PaymentService {
 
 	private boolean confirmCheckoutSession(Session session, Payment payment) {
 		validateCheckoutSession(session, payment);
-		if (!"paid".equalsIgnoreCase(session.getPaymentStatus())) return false;
+		if (!"complete".equalsIgnoreCase(session.getStatus())
+				|| !"paid".equalsIgnoreCase(session.getPaymentStatus())) return false;
 		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(session.getId());
 		String paymentIntentId = session.getPaymentIntent() == null ? null : session.getPaymentIntent();
 		if (paymentIntentId == null || paymentIntentId.isBlank()) {

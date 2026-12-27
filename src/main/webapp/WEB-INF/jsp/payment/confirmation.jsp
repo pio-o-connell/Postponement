@@ -7,9 +7,14 @@
 			<h2>Payment successful</h2>
 			<p>Your payment has been confirmed. View your application for its current status.</p>
 		</c:when>
+		<c:when test="${verificationFailed}">
+			<h2>Payment verification failed</h2>
+			<p class="notice notice-warning">We could not verify this checkout. Your application is saved.
+				Check your payment status or contact support before attempting another payment.</p>
+		</c:when>
 		<c:otherwise>
 			<h2>Payment not confirmed</h2>
-			<p class="notice notice-warning">We could not confirm this checkout. Your application is saved.
+			<p class="notice notice-warning">This checkout is not yet confirmed. Your application is saved.
 				Check your payment status or contact support before attempting another payment.</p>
 		</c:otherwise>
 	</c:choose>

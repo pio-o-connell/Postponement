@@ -64,7 +64,7 @@ public class WebApplicationContextDiagnosticTest {
 			"userAccountController", "postponementRestController", "programmeApplicationRestController",
 			"studentRestController", "lecturerRestController", "moduleRestController",
 			"programmeRestController", "notificationController", "paymentController",
-			"stripeWebhookController", "paymentRestController" };
+			"paymentRestController" };
 
 	/** A @RestControllerAdvice: registered with the controllers but it handles no requests itself. */
 	private static final String[] ADVICE_BEANS = { "restExceptionHandler" };
@@ -130,6 +130,7 @@ public class WebApplicationContextDiagnosticTest {
 			assertLocallyRegistered(rootContext, "ROOT", REPOSITORY_BEANS);
 			assertLocallyRegistered(rootContext, "ROOT", ROOT_INFRASTRUCTURE_BEANS);
 			assertLocallyRegistered(childContext, "CHILD", CONTROLLER_BEANS);
+			assertNotLocallyRegistered(childContext, "CHILD", new String[] { "stripeWebhookController" });
 			assertLocallyRegistered(childContext, "CHILD", CHILD_MVC_INFRASTRUCTURE_BEANS);
 			assertNotLocallyRegistered(rootContext, "ROOT", CONTROLLER_BEANS);
 			assertNotLocallyRegistered(childContext, "CHILD", SERVICE_BEANS);

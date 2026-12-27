@@ -110,7 +110,7 @@ public class PostponementTransactionTest {
 			String json = "{\"id\":\"evt_late_" + attempt.getAttemptId() + "\",\"object\":\"event\","
 					+ "\"api_version\":\"" + Stripe.API_VERSION + "\",\"type\":\"checkout.session.completed\","
 					+ "\"data\":{\"object\":{\"object\":\"checkout.session\",\"id\":\"" + session
-					+ "\",\"payment_status\":\"paid\",\"currency\":\"eur\",\"amount_total\":5000,"
+					+ "\",\"status\":\"complete\",\"payment_status\":\"paid\",\"currency\":\"eur\",\"amount_total\":5000,"
 					+ "\"payment_intent\":\"pi_" + attempt.getAttemptId() + "\",\"metadata\":{\"payment_id\":\""
 					+ payment.getPaymentId() + "\",\"application_id\":\"" + id
 					+ "\",\"application_type\":\"MODULE\",\"student_id\":\"R0004444\"}}}}";

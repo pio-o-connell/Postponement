@@ -75,14 +75,22 @@ public class PaymentController {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
 		boolean verified = false;
+		boolean verificationFailed = false;
 		try {
 			verified = paymentService.confirmCheckoutReturn(applicationType, applicationId, principal.getName(), sessionId);
-			payment = paymentService.getObligation(applicationType, applicationId);
 		} catch (RuntimeException e) {
 			logger.error("Could not verify Stripe checkout for application {} {}", applicationType, applicationId, e);
+			verificationFailed = true;
+		}
+		payment = paymentService.getObligation(applicationType, applicationId);
+		if (verified && (payment == null || !payment.isSucceeded())) {
+			logger.error("Verified checkout has no successful persisted payment for application {} {}", applicationType, applicationId);
+			verified = false;
+			verificationFailed = true;
 		}
 		model.addAttribute("payment", payment);
 		model.addAttribute("verified", verified);
+		model.addAttribute("verificationFailed", verificationFailed);
 		model.addAttribute("applicationType", applicationType);
 		model.addAttribute("applicationId", applicationId);
 		return "paymentConfirmation";

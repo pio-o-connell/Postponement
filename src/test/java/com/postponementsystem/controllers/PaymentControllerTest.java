@@ -49,6 +49,7 @@ public class PaymentControllerTest {
 		ModelMap model = new ModelMap();
 		controller.success("MODULE", 1, "cs_test", student, model);
 		assertEquals(Boolean.FALSE, model.get("verified"));
+		assertEquals(Boolean.FALSE, model.get("verificationFailed"));
 	}
 
 	@Test
@@ -62,6 +63,7 @@ public class PaymentControllerTest {
 					if ("confirmCheckoutReturn".equals(method.getName())) {
 						assertEquals("student", args[2]);
 						sessionId.set((String) args[3]);
+						payment.setPaymentStatus(Payment.SUCCEEDED);
 						return true;
 					}
 					throw new UnsupportedOperationException(method.getName());
@@ -70,6 +72,39 @@ public class PaymentControllerTest {
 		controller(service, new MockEnvironment()).success("MODULE", 1, "cs_test", student, model);
 		assertEquals("cs_test", sessionId.get());
 		assertEquals(Boolean.TRUE, model.get("verified"));
+	}
+
+	@Test
+	public void verificationFailureDoesNotDisplaySuccess() {
+		Payment payment = new Payment();
+		payment.setStudentId("student");
+		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
+				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
+					if ("getObligation".equals(method.getName())) return payment;
+					if ("confirmCheckoutReturn".equals(method.getName())) throw new IllegalStateException("Stripe unavailable");
+					throw new UnsupportedOperationException(method.getName());
+				});
+		ModelMap model = new ModelMap();
+		controller(service, new MockEnvironment()).success("MODULE", 1, "cs_test", student, model);
+		assertEquals(Boolean.FALSE, model.get("verified"));
+		assertEquals(Boolean.TRUE, model.get("verificationFailed"));
+		assertEquals(payment, model.get("payment"));
+	}
+
+	@Test
+	public void successfulVerificationRequiresSuccessfulPersistedStatus() {
+		Payment payment = new Payment();
+		payment.setStudentId("student");
+		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
+				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
+					if ("getObligation".equals(method.getName())) return payment;
+					if ("confirmCheckoutReturn".equals(method.getName())) return true;
+					throw new UnsupportedOperationException(method.getName());
+				});
+		ModelMap model = new ModelMap();
+		controller(service, new MockEnvironment()).success("MODULE", 1, "cs_test", student, model);
+		assertEquals(Boolean.FALSE, model.get("verified"));
+		assertEquals(Boolean.TRUE, model.get("verificationFailed"));
 	}
 
 	@Test
@@ -92,5 +127,32 @@ public class PaymentControllerTest {
 				controller.pay("MODULE", 1, student, new RedirectAttributesModelMap()));
 		assertEquals("https://example.test/PostponementSystem/student/payments/success?applicationType=MODULE&applicationId=1&session_id={CHECKOUT_SESSION_ID}",
 				successUrl.get());
+	}
+
+	@Test
+	public void checkoutUsesLocalAndDeployedReturnUrls() {
+		AtomicReference<String> successUrl = new AtomicReference<>();
+		AtomicReference<String> cancelUrl = new AtomicReference<>();
+		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
+				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
+					if ("createCheckoutSession".equals(method.getName())) {
+						successUrl.set((String) args[3]);
+						cancelUrl.set((String) args[4]);
+						return "https://checkout.stripe.com/test";
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		for (MockEnvironment environment : new MockEnvironment[] {
+				new MockEnvironment(),
+				new MockEnvironment().withProperty("DYNO", "web.1")
+						.withProperty("APP_BASE_URL", "https://example.test/PostponementSystem/") }) {
+			String base = environment.getProperty("DYNO") == null
+					? "http://localhost:8080/PostponementSystem" : "https://example.test/PostponementSystem";
+			assertEquals("redirect:https://checkout.stripe.com/test",
+					controller(service, environment).pay("MODULE", 1, student, new RedirectAttributesModelMap()));
+			assertEquals(base + "/student/payments/success?applicationType=MODULE&applicationId=1&session_id={CHECKOUT_SESSION_ID}",
+					successUrl.get());
+			assertEquals(base + "/student/payments/cancel?applicationType=MODULE&applicationId=1", cancelUrl.get());
+		}
 	}
 }

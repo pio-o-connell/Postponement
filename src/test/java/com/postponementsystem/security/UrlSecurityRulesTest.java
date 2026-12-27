@@ -102,5 +102,6 @@ public class UrlSecurityRulesTest {
 	public void unknownRoutesAreDenied() throws Exception {
 		assertEquals("denyAll", accessFor("/anything/else"));
 		assertEquals("denyAll", accessFor("/assignments"));
+		assertEquals("denyAll", accessFor("/webhooks/stripe"));
 	}
 }

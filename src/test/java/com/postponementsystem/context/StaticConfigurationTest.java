@@ -160,7 +160,20 @@ public class StaticConfigurationTest {
         for (int i = 0; i < scans.getLength(); i++) {
             Element scan = (Element) scans.item(i);
             packages.addAll(tokens(Collections.singletonList(scan.getAttribute("base-package"))));
-            if (scan.getAttributes().getLength() != 1 || scan.getElementsByTagNameNS("*", "*").getLength() != 0) {
+            NodeList filters = scan.getElementsByTagNameNS("*", "*");
+            if (scan.getAttributes().getLength() != 1) {
+                simple = false;
+            }
+            if (CHILD.equals(path) && filters.getLength() == 1) {
+                Element filter = (Element) filters.item(0);
+                if (!"http://www.springframework.org/schema/context".equals(filter.getNamespaceURI())
+                        || !"exclude-filter".equals(filter.getLocalName())
+                        || filter.getAttributes().getLength() != 2
+                        || !"assignable".equals(filter.getAttribute("type"))
+                        || !"com.postponementsystem.controllers.StripeWebhookController".equals(filter.getAttribute("expression"))) {
+                    simple = false;
+                }
+            } else if (CHILD.equals(path) || filters.getLength() != 0) {
                 simple = false;
             }
         }

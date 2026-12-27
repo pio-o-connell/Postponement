@@ -1,6 +1,12 @@
 package com.postponementsystem.service;
 
 import static org.junit.Assert.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
@@ -24,7 +30,10 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.postponementsystem.controllers.PaymentController;
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
 import com.postponementsystem.domain.Refund;
@@ -68,7 +77,7 @@ public class PaymentProcessingTest {
 	}
 
 	private String session(Payment payment, String id, String status, long amount) {
-		return "{\"id\":\"" + id + "\",\"object\":\"checkout.session\",\"payment_status\":\"" + status
+		return "{\"id\":\"" + id + "\",\"object\":\"checkout.session\",\"status\":\"complete\",\"payment_status\":\"" + status
 				+ "\",\"currency\":\"eur\",\"amount_total\":" + amount + ",\"payment_intent\":\"pi_" + id
 				+ "\",\"metadata\":{\"payment_id\":\"" + payment.getPaymentId()
 				+ "\",\"application_id\":\"" + payment.getApplicationId()
@@ -117,6 +126,49 @@ public class PaymentProcessingTest {
 	}
 
 	@Test
+	public void checkoutReturnAndRefreshPersistOnePaymentWithoutWebhooks() throws Exception {
+		Payment payment = payment();
+		PaymentController controller = new PaymentController();
+		ReflectionTestUtils.setField(controller, "paymentService", service);
+		ReflectionTestUtils.setField(controller, "environment",
+				new MockEnvironment().withProperty("APP_BASE_URL", "https://example.test"));
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+		PaymentServiceImpl target = AopTestUtils.getTargetObject(service);
+		ReflectionTestUtils.setField(target, "stripeGateway", new SessionGateway(null));
+		try {
+			String applicationId = Long.toString(payment.getApplicationId());
+			mvc.perform(post("/student/payments/pay/MODULE/{id}", applicationId).principal(() -> "student"))
+					.andExpect(status().is3xxRedirection())
+					.andExpect(header().string("Location", "https://checkout.stripe.test/new"));
+			String id = "cs_new_" + payment.getPaymentId();
+			assertNotNull(payments.findAttemptBySessionId(id));
+
+			mvc.perform(get("/student/payments/cancel").param("applicationType", "MODULE")
+					.param("applicationId", applicationId).principal(() -> "student"))
+					.andExpect(status().is3xxRedirection());
+			assertFalse(payments.findById(payment.getPaymentId()).isSucceeded());
+			assertTrue(postponements.applicationBelongsToStudent("MODULE", payment.getApplicationId(), "student"));
+
+			SessionGateway stripe = new SessionGateway(stripeSession(payment, id, "paid", 5000));
+			ReflectionTestUtils.setField(target, "stripeGateway", stripe);
+			for (int i = 0; i < 2; i++) {
+				mvc.perform(get("/student/payments/success").param("applicationType", "MODULE")
+						.param("applicationId", applicationId).param("session_id", id).principal(() -> "student"))
+						.andExpect(status().isOk())
+						.andExpect(view().name("paymentConfirmation"))
+						.andExpect(model().attribute("verified", true));
+			}
+			assertEquals(2, stripe.retrieved);
+			assertEquals(1, payments.listAttempts(payment.getPaymentId()).size());
+			assertEquals(PaymentAttempt.PAID, payments.findAttemptBySessionId(id).getAttemptStatus());
+			assertEquals("pi_" + id, payments.findById(payment.getPaymentId()).getStripePaymentIntentId());
+			assertTrue(payments.findById(payment.getPaymentId()).isSucceeded());
+		} finally {
+			ReflectionTestUtils.setField(target, "stripeGateway", gateway);
+		}
+	}
+
+	@Test
 	public void browserReturnConfirmsBothFeesAndSharesWebhookIdempotency() {
 		for (Payment payment : new Payment[] { payment(), programmePayment() }) {
 			PaymentAttempt attempt = attempt(payment);
@@ -160,7 +212,15 @@ public class PaymentProcessingTest {
 			assertThrows(AccessDeniedException.class,
 					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "other", id));
 			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", null));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", " "));
+			assertThrows(IllegalArgumentException.class,
 					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", "cs_unknown"));
+			Payment otherPayment = payment();
+			PaymentAttempt otherAttempt = attempt(otherPayment);
+			assertThrows(IllegalArgumentException.class, () -> service.confirmCheckoutReturn(
+					"MODULE", payment.getApplicationId(), "student", otherAttempt.getStripeSessionId()));
 			assertEquals(0, stub.retrieved);
 			stripe.setId("cs_wrong");
 			assertThrows(IllegalArgumentException.class,
@@ -183,9 +243,17 @@ public class PaymentProcessingTest {
 			stripe.setPaymentIntent(null);
 			assertThrows(IllegalArgumentException.class,
 					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			stripe.setPaymentIntent("pi_" + id);
+			stripe.setStatus("open");
+			assertFalse(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			assertThrows(IllegalStateException.class, () -> service.createCheckoutSession(
+					"MODULE", payment.getApplicationId(), "student",
+					"https://example.test/success?session_id={CHECKOUT_SESSION_ID}", "https://example.test/cancel"));
+			stripe.setStatus("complete");
 			stripe.setPaymentStatus("unpaid");
 			assertFalse(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
 			assertFalse(service.hasSucceeded("MODULE", payment.getApplicationId()));
+			assertEquals(PaymentAttempt.PENDING, payments.findAttemptBySessionId(id).getAttemptStatus());
 		});
 	}
 
@@ -280,6 +348,7 @@ public class PaymentProcessingTest {
 			service.processVerifiedWebhook(event("evt_new_" + first.getAttemptId(), "checkout.session.completed",
 					session(payment, newId, "paid", 5000)));
 			expired.setPaymentStatus("paid");
+			expired.setStatus("complete");
 			assertThrows(IllegalStateException.class,
 					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", oldId));
 			assertEquals("pi_" + newId, payments.findById(payment.getPaymentId()).getStripePaymentIntentId());

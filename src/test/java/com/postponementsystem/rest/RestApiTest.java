@@ -128,6 +128,12 @@ public class RestApiTest {
 	}
 
 	@Test
+	public void webhookIsDeniedEvenForAuthenticatedAdministrators() throws Exception {
+		mvc.perform(post("/webhooks/stripe").with(admin()).with(csrf()).contentType(JSON).content("{}"))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
 	public void notificationStreamsOnlyReceiveTheirCommittedEvents() throws Exception {
 		mvc.perform(get("/notifications/stream")).andExpect(status().isUnauthorized());
 		int id = createBillsPostponement();
