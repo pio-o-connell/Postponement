@@ -24,6 +24,9 @@
     <bean id="assignments" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Assignments',layoutBody='/WEB-INF/jsp/admin/assignments.jsp'"/></bean>
     <bean id="displayUsers" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Users',layoutBody='/WEB-INF/jsp/admin/users.jsp'"/></bean>
     <bean id="postponementDetailFragment" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/postponement/detailFragment.jsp"/></bean>
+    <bean id="studentRegistrationEditor" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/student/registrationEditor.jsp"/></bean>
+    <bean id="studentRegistrationView" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/student/registrationView.jsp"/></bean>
+    <bean id="studentRegistrationOptions" class="org.springframework.web.servlet.view.JstlView"><property name="url" value="/WEB-INF/jsp/student/registrationOptions.jsp"/></bean>
 
     <bean id="displayStudents" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Students List',layoutBody='/WEB-INF/jsp/student/listall.jsp'"/></bean>
     <bean id="displayStudent" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Display Student',layoutBody='/WEB-INF/jsp/student/display.jsp'"/></bean>

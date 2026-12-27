@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Registration;
 
 @Repository
 public interface ModuleDAO {
@@ -50,6 +51,15 @@ public interface ModuleDAO {
 	 * Student ID.
 	 */
 	public List<Module> listStudentModules(String studId);
+
+	public List<Registration> listStudentRegistrations(String studId);
+
+	public List<Registration> listStudentRegistrationsForStudents(List<String> studentIds);
+
+	public List<Module> listActiveModulesByProgramme(String programmeId);
+
+	public void replaceStudentRegistrations(String studId, String programmeId, List<Integer> crns,
+			boolean confirmed);
 
 	/**
 	 * This is the method to be used to list all the modules corresponding to a

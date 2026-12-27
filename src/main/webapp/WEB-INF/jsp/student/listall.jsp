@@ -27,6 +27,7 @@
 						<th>Student ID</th>
 						<th>First name</th>
 						<th>Last name</th>
+						<th>Programme</th>
 						<th>Email</th>
 						<th>Actions</th>
 					</tr>
@@ -37,10 +38,15 @@
 							<td><a href="${ctx}/admin/student/display/id/<c:out value='${student.studentId}'/>" class="ui-btn ui-corner-all"><c:out value="${student.studentId}"/></a></td>
 							<td><h3><c:out value="${student.firstName}"/></h3></td>
 							<td><h3><c:out value="${student.lastName}"/></h3></td>
+							<td><c:choose>
+								<c:when test="${not empty studentProgrammes[student.studentId]}"><c:forEach var="programme" items="${studentProgrammes[student.studentId]}" varStatus="status"><c:if test="${not status.first}">, </c:if><c:out value="${programme}"/></c:forEach></c:when>
+								<c:otherwise>No programme</c:otherwise>
+							</c:choose></td>
 							<td><h3><c:out value="${student.email}"/></h3></td>
 							<td>
 								<div class="action-pills">
 									<button type="button" class="pill pill-view" data-dialog="viewStudent"
+										data-fetch-url="${ctx}/admin/student/display/id/<c:out value='${student.studentId}'/>/registrations/view"
 										data-student-id="<c:out value='${student.studentId}'/>"
 										data-first-name="<c:out value='${student.firstName}'/>"
 										data-last-name="<c:out value='${student.lastName}'/>"
@@ -54,6 +60,7 @@
 										</c:when>
 										<c:otherwise>
 									<button type="button" class="pill pill-edit" data-dialog="editStudent"
+										data-fetch-url="${ctx}/admin/student/display/id/<c:out value='${student.studentId}'/>/registrations/edit"
 										data-student-id="<c:out value='${student.studentId}'/>"
 										data-first-name="<c:out value='${student.firstName}'/>"
 										data-last-name="<c:out value='${student.lastName}'/>"
@@ -92,6 +99,7 @@
 			<dt>Last name</dt><dd data-text="lastName"></dd>
 			<dt>Email</dt><dd data-text="email"></dd>
 		</dl>
+		<div data-fragment>Loading...</div>
 	</div>
 	<div class="modal-actions">
 		<button type="button" class="button button-secondary" data-close-dialog>Close</button>
@@ -111,6 +119,7 @@
 				<input id="addStudentLast" name="lastName" required maxlength="30"></div>
 			<div class="form-field"><label for="addStudentEmail">Email</label>
 				<input id="addStudentEmail" name="email" type="email" maxlength="30"></div>
+			<jsp:include page="/WEB-INF/jsp/student/newRegistrationFields.jsp"/>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>
@@ -120,7 +129,7 @@
 </dialog>
 
 <dialog id="editStudent" class="modal" aria-labelledby="editStudentTitle">
-	<form method="post" action="${ctx}/admin/student/update">
+	<form method="post" action="${ctx}/admin/student/update" data-student-personal-form>
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 		<input type="hidden" name="studentId">
 		<div class="modal-head"><h2 id="editStudentTitle">Edit student <span data-text="studentId"></span></h2></div>
@@ -131,12 +140,17 @@
 				<input id="editStudentLast" name="lastName" required maxlength="30"></div>
 			<div class="form-field"><label for="editStudentEmail">Email</label>
 				<input id="editStudentEmail" name="email" type="email" maxlength="30"></div>
+			<p class="hint">Save personal details and programme / module changes separately.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>
-			<button type="submit" class="button">Save changes</button>
+			<button type="submit" class="button">Save personal details</button>
 		</div>
 	</form>
+	<div class="modal-body">
+		<h3>Programme / Modules</h3>
+		<div data-fragment>Loading...</div>
+	</div>
 </dialog>
 
 <dialog id="deleteStudent" class="modal" aria-labelledby="deleteStudentTitle">

@@ -1,11 +1,20 @@
 package com.postponementsystem.controllers;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import jakarta.validation.Valid;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.validation.BindingResult;
@@ -14,9 +23,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Programme;
+import com.postponementsystem.domain.Registration;
 import com.postponementsystem.domain.Student;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
@@ -32,6 +43,7 @@ import com.postponementsystem.service.StudentService;
 @RequestMapping("/admin/student")
 public class StudentController {
 
+		private static final Logger logger = LoggerFactory.getLogger(StudentController.class);
 		
 		@Autowired
 		StudentService studentService;
@@ -56,58 +68,168 @@ public class StudentController {
 
 		private void addStudentPage(ModelMap model, boolean archived, int page) {
 			PagedResult<Student> studentPage = studentService.listStudents(archived, page);
+			Map<String, Set<String>> studentProgrammes = new LinkedHashMap<>();
+			List<String> studentIds = studentPage.getContent().stream().map(Student::getStudentId).toList();
+			for (Registration registration : moduleService.listStudentRegistrationsForStudents(studentIds)) {
+				studentProgrammes.computeIfAbsent(registration.getStudentId(), key -> new LinkedHashSet<>())
+						.add(registration.getProgrammeId());
+			}
 			model.addAttribute("studentPage", studentPage);
 			model.addAttribute("students", studentPage.getContent());
+			model.addAttribute("studentProgrammes", studentProgrammes);
 			model.addAttribute("showArchived", archived);
+			model.addAttribute("availableProgrammes", programmeService.listProgrammes());
 		}
 		
 		
 		@RequestMapping(value= "/display/id/{id}", method = RequestMethod.GET)
-		public String displayStudentById(@PathVariable String id, ModelMap model){
-			//get student by id and get their details
-			Student student = studentService.getStudent(id);
-			model.addAttribute("message", "Student "+ id);
+		public String displayStudentById(@PathVariable String id,
+				@RequestParam(value = "editRegistrations", defaultValue = "false") boolean editing,
+				@RequestParam(value = "programmeId", required = false) String selectedProgramme, ModelMap model){
+			Student student;
+			try {
+				student = studentService.getStudent(id);
+			} catch (EmptyResultDataAccessException e) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
+			}
+			model.addAttribute("id", student.getStudentId());
 			model.addAttribute("firstname", student.getFirstName());
 			model.addAttribute("lastname", student.getLastName());
 			model.addAttribute("email", student.getEmail());
-			
-			//get the programme the student is registered on
-			String programmeID =null;
-			try {
-				programmeID = programmeService.getStudentProgrammeId(id);
-				} catch (Exception e) {
-				System.out.println("no programme");
+			List<Registration> registrations = moduleService.listStudentRegistrations(id);
+			Set<String> programmes = new LinkedHashSet<>();
+			Set<Integer> registeredCrns = new LinkedHashSet<>();
+			for (Registration registration : registrations) {
+				programmes.add(registration.getProgrammeId());
+				registeredCrns.add(registration.getCrnNumber());
 			}
-			
-			model.addAttribute("programme", programmeID);	
-			
-			//get the student's registered modules
-			ArrayList<String> moduleIDList = new ArrayList<String>();
-			try {
-				List<Module> moduleList = moduleService.listStudentModules(id);
-				for(Module module: moduleList){
-					String moduleId = module.getModuleId();
-					moduleIDList.add(moduleId);
-				}
-			} catch (Exception e) {
-				System.out.println("No modules");
+			model.addAttribute("programmes", programmes);
+			model.addAttribute("modules", moduleService.listModulesByStudentId(id));
+			model.addAttribute("postponements", postponementService.listPostponementsByStudent(id));
+			model.addAttribute("editingRegistrations", editing);
+			model.addAttribute("hasRegistrations", !registrations.isEmpty());
+			if (editing) {
+				populateRegistrationEditor(programmes, registeredCrns, selectedProgramme, model);
 			}
-			model.addAttribute("modules", moduleIDList);
-			
-			//get the student's postponements
-			ArrayList<Postponement> postponementList = new ArrayList<Postponement>();
-			try {
-				List<Postponement> postponementDBList = postponementService.listPostponementsByStudent(id);
-				for(Postponement postponement: postponementDBList){
-					postponementList.add(postponement);
-				}
-			} catch (Exception e) {
-				System.out.println("No postponements");
-				
-			} 
-			model.addAttribute("postponements",postponementList);
-			
 			return "displayStudent";
+		}
+
+		@RequestMapping(value = "/display/id/{id}/registrations/edit", method = RequestMethod.GET)
+		public String editRegistrationFragment(@PathVariable String id,
+				@RequestParam(value = "programmeId", required = false) String selectedProgramme, ModelMap model) {
+			Student student;
+			try {
+				student = studentService.getStudent(id);
+			} catch (EmptyResultDataAccessException e) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
+			}
+			List<Registration> registrations = moduleService.listStudentRegistrations(id);
+			Set<String> programmes = new LinkedHashSet<>();
+			Set<Integer> registeredCrns = new LinkedHashSet<>();
+			for (Registration registration : registrations) {
+				programmes.add(registration.getProgrammeId());
+				registeredCrns.add(registration.getCrnNumber());
+			}
+			model.addAttribute("id", student.getStudentId());
+			model.addAttribute("hasRegistrations", !registrations.isEmpty());
+			model.addAttribute("registrationDialog", true);
+			populateRegistrationEditor(programmes, registeredCrns, selectedProgramme, model);
+			return "studentRegistrationEditor";
+		}
+
+		@RequestMapping(value = "/display/id/{id}/registrations/view", method = RequestMethod.GET)
+		public String viewRegistrations(@PathVariable String id, ModelMap model) {
+			try {
+				studentService.getStudent(id);
+			} catch (EmptyResultDataAccessException e) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
+			}
+			Set<String> programmes = new LinkedHashSet<>();
+			for (Registration registration : moduleService.listStudentRegistrations(id)) {
+				programmes.add(registration.getProgrammeId());
+			}
+			model.addAttribute("programmes", programmes);
+			model.addAttribute("modules", moduleService.listModulesByStudentId(id));
+			return "studentRegistrationView";
+		}
+
+		@RequestMapping(value = "/registration-options", method = RequestMethod.GET)
+		public String registrationOptions(@RequestParam("programmeId") String programmeId, ModelMap model) {
+			if (programmeService.listProgrammes().stream()
+					.noneMatch(programme -> programme.getProgrammeId().equals(programmeId))) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an available programme.");
+			}
+			model.addAttribute("selectedProgramme", programmeId);
+			model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(programmeId));
+			model.addAttribute("selectedCrns", List.of());
+			return "studentRegistrationOptions";
+		}
+
+		private void populateRegistrationEditor(Set<String> programmes, Set<Integer> registeredCrns,
+				String selectedProgramme, ModelMap model) {
+			List<Programme> available = programmeService.listProgrammes();
+			model.addAttribute("availableProgrammes", available);
+			if (selectedProgramme == null && programmes.size() == 1) {
+				selectedProgramme = programmes.iterator().next();
+			}
+			String requestedProgramme = selectedProgramme;
+			boolean availableSelection = requestedProgramme != null && available.stream()
+					.anyMatch(programme -> programme.getProgrammeId().equals(requestedProgramme));
+			if (availableSelection) {
+				model.addAttribute("selectedProgramme", selectedProgramme);
+				model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(selectedProgramme));
+			}
+			if (!model.containsAttribute("selectedCrns")) {
+				model.addAttribute("selectedCrns", registeredCrns);
+			}
+		}
+
+		@RequestMapping(value = "/display/id/{id}/registrations", method = RequestMethod.POST)
+		public String updateRegistrations(@PathVariable String id,
+				@RequestParam(value = "programmeId", required = false) String programmeId,
+				@RequestParam(value = "crns", required = false) List<String> crnValues,
+				@RequestParam(value = "confirmed", defaultValue = "false") boolean confirmed,
+				RedirectAttributes redirectAttributes) {
+			List<Integer> crns = new ArrayList<>();
+			try {
+				if (crnValues != null) {
+					for (String crn : crnValues) {
+						try {
+							crns.add(Integer.valueOf(crn));
+						} catch (NumberFormatException e) {
+							throw new IllegalArgumentException("Select valid module offerings.", e);
+						}
+					}
+				}
+				moduleService.replaceStudentRegistrations(id, programmeId, crns, confirmed);
+				redirectAttributes.addFlashAttribute("message", "Student programme and module registrations have been updated.");
+			} catch (IllegalArgumentException e) {
+				try {
+					studentService.getStudent(id);
+				} catch (EmptyResultDataAccessException missingStudent) {
+					redirectAttributes.addFlashAttribute("message", "The selected student does not exist.");
+					redirectAttributes.addFlashAttribute("flashType", "error");
+					return "redirect:/admin/student/listall";
+				}
+				redirectAttributes.addFlashAttribute("message", e.getMessage());
+				redirectAttributes.addFlashAttribute("flashType", "error");
+				preserveRegistrationForm(redirectAttributes, programmeId, crns);
+			} catch (DataAccessException e) {
+				logger.error("Could not update registrations for student {}", id, e);
+				redirectAttributes.addFlashAttribute("message", "The registrations could not be updated. Please try again.");
+				redirectAttributes.addFlashAttribute("flashType", "error");
+				preserveRegistrationForm(redirectAttributes, programmeId, crns);
+			}
+			redirectAttributes.addAttribute("id", id);
+			return "redirect:/admin/student/display/id/{id}";
+		}
+
+		private void preserveRegistrationForm(RedirectAttributes attributes, String programmeId, List<Integer> crns) {
+			attributes.addFlashAttribute("selectedCrns", crns == null ? List.of() : crns);
+			attributes.addAttribute("editRegistrations", true);
+			if (programmeId != null && !programmeId.isBlank()) {
+				attributes.addAttribute("programmeId", programmeId);
+			}
 		}
 		
 		
@@ -157,39 +279,61 @@ public class StudentController {
 		@RequestMapping(value= "/addNew", method = RequestMethod.GET)
 		public String addNewStudent(ModelMap model){
 			model.addAttribute("student", new Student());
+			populateNewStudentRegistrations(model, null, List.of());
 			return "newStudent";
 		}
 		
 		
 		@RequestMapping(value= "/addNew", method = RequestMethod.POST)
-		public String displayNewStudent(@ModelAttribute ("student") @Valid Student student, BindingResult result, 
+		public String displayNewStudent(@ModelAttribute ("student") @Valid Student student, BindingResult result,
+				@RequestParam(value = "programmeId", required = false) String programmeId,
+				@RequestParam(value = "crns", required = false) List<String> crnValues,
 				ModelMap model){
-			
-			if(result.hasErrors()){
+			List<String> selectedCrns = crnValues == null ? List.of() : crnValues;
+			if (result.hasErrors()) {
+				populateNewStudentRegistrations(model, programmeId, selectedCrns);
 				return "newStudent";
-			}	
-			
+			}
 			try {
-				model.addAttribute("id", student.getStudentId());
-				model.addAttribute("firstname", student.getFirstName());
-				model.addAttribute("lastname", student.getLastName());
-				model.addAttribute("email", student.getEmail());
-				
-				studentService.createStudent(student.getStudentId(), student.getFirstName(),student.getLastName(),
-						student.getEmail());
+				if ((programmeId == null || programmeId.isBlank()) && selectedCrns.isEmpty()) {
+					studentService.createStudent(student.getStudentId(), student.getFirstName(),
+							student.getLastName(), student.getEmail());
+				} else {
+					List<Integer> crns = new ArrayList<>();
+					for (String crn : selectedCrns) {
+						try {
+							crns.add(Integer.valueOf(crn));
+						} catch (NumberFormatException e) {
+							throw new IllegalArgumentException("Select valid module offerings.", e);
+						}
+					}
+					studentService.createStudentWithRegistrations(student.getStudentId(), student.getFirstName(),
+							student.getLastName(), student.getEmail(), programmeId, crns);
+				}
 				model.addAttribute("message", "Student " + student.getStudentId()+ " has been added");
 				addStudentPage(model, false, 0);
-			} catch (Exception e) {
-				System.out.println("creation of student failed");
-				model.addAttribute("message", "Creation of new student failed. ");
-				addStudentPage(model, false, 0);
-				
+				return "displayStudents";
+			} catch (IllegalArgumentException e) {
+				model.addAttribute("message", e.getMessage());
+			} catch (DataAccessException e) {
+				logger.error("Could not create student {}", student.getStudentId(), e);
+				model.addAttribute("message", "Creation of new student failed. Please check the details and try again.");
 			}
-			
-			
-			return "displayStudents";
+			model.addAttribute("flashType", "error");
+			populateNewStudentRegistrations(model, programmeId, selectedCrns);
+			return "newStudent";
 		}
-		
+
+		private void populateNewStudentRegistrations(ModelMap model, String programmeId, List<String> selectedCrns) {
+			List<Programme> programmes = programmeService.listProgrammes();
+			model.addAttribute("availableProgrammes", programmes);
+			model.addAttribute("selectedCrns", selectedCrns);
+			if (programmeId != null && programmes.stream()
+					.anyMatch(programme -> programme.getProgrammeId().equals(programmeId))) {
+				model.addAttribute("selectedProgramme", programmeId);
+				model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(programmeId));
+			}
+		}
 		
 		@RequestMapping(value= "/advancedlist", method = RequestMethod.GET)
 		public String studentSearchById(ModelMap model){
@@ -202,52 +346,7 @@ public class StudentController {
 		
 		@RequestMapping(value="/studentSearchResult",method=RequestMethod.POST)
 		public String displayStudentSeachById(@ModelAttribute("student")Student student, ModelMap model){
-			String id = student.getStudentId();
-			model.addAttribute("message", "Student "+ id);
-			model.addAttribute("id", id);
-			model.addAttribute("firstname", studentService.getStudent(id).getFirstName());
-			model.addAttribute("lastname", studentService.getStudent(id).getLastName());
-			model.addAttribute("email", studentService.getStudent(id).getEmail());
-	
-			//get the programme the student is registered on
-			String programmeID = null;
-			try {
-				programmeID = programmeService.getStudentProgrammeId(id);
-				} catch (Exception e) {
-				System.out.println("no programme");
-				
-			}
-			
-			model.addAttribute("programme", programmeID);	
-			
-			//get the student's registered modules
-			ArrayList<String> moduleIDList = new ArrayList<String>();
-			try {
-				List<Module> moduleList = moduleService.listStudentModules(id);
-				for(Module module: moduleList){
-					String moduleId = module.getModuleId();
-					moduleIDList.add(moduleId);
-				}
-			} catch (Exception e) {
-				System.out.println("No modules");
-				
-			}
-			model.addAttribute("modules", moduleIDList);
-			
-			//get the student's postponements
-			ArrayList<Postponement> postponementList = new ArrayList<Postponement>();
-			try {
-				List<Postponement> postponementDBList = postponementService.listPostponementsByStudent(id);
-				for(Postponement postponement: postponementDBList){
-					postponementList.add(postponement);
-				}
-			} catch (Exception e) {
-				System.out.println("No postponements");
-				
-			} 
-			model.addAttribute("postponements",postponementList);
-			
-			return "displayStudent";
+			return displayStudentById(student.getStudentId(), false, null, model);
 		}
 		
 	}   

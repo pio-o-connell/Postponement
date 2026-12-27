@@ -66,7 +66,10 @@ public class UrlSecurityRulesTest {
 				"/admin/users/create", "/admin/users/delete/id/3", "/admin/postponement/listall",
 				"/admin/postponement/create", "/admin/postponement/correct/id/1", "/admin/postponement/reassign/id/1",
 				"/admin/postponement/delete/id/1", "/admin/postponement/restore/id/1", "/admin/postponement/detail/id/1",
-				"/admin/postponement/group/2", "/admin/student/update", "/admin/lecturer/update",
+				"/admin/postponement/group/2", "/admin/student/update", "/admin/student/display/id/R1",
+				"/admin/student/display/id/R1/registrations", "/admin/student/display/id/R1/registrations/edit",
+				"/admin/student/display/id/R1/registrations/view", "/admin/student/registration-options",
+				"/admin/lecturer/update",
 				"/admin/module/update", "/admin/programme/update", "/admin/student/delete/id/R1" }) {
 			assertEquals(path, ADMIN, accessFor(path));
 		}

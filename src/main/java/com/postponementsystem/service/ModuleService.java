@@ -3,6 +3,7 @@ package com.postponementsystem.service;
 import java.util.List;
 
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Registration;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.repository.ModuleDAO;
 
@@ -54,6 +55,15 @@ public interface ModuleService {
 	 * Student ID.
 	 */
 	public List<Module> listStudentModules(String studId);
+
+	public List<Registration> listStudentRegistrations(String studId);
+
+	public List<Registration> listStudentRegistrationsForStudents(List<String> studentIds);
+
+	public List<Module> listActiveModulesByProgramme(String programmeId);
+
+	public void replaceStudentRegistrations(String studId, String programmeId, List<Integer> crns,
+			boolean confirmed);
 
 	/**
 	 * This is the method to be used to list all the modules corresponding to a

@@ -124,7 +124,7 @@ public class StudentSeleniumTest {
 		 assertEquals("R12345", driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr["+numStudentsOnScreenAfter+"]/td[1]/a")).getText());
 		 assertEquals("John", driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr["+numStudentsOnScreenAfter+"]/td[2]/h3")).getText());
 		 assertEquals("Brown", driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr["+numStudentsOnScreenAfter+"]/td[3]/h3")).getText());
-		 assertEquals("johnb@cit.ie", driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr["+numStudentsOnScreenAfter+"]/td[4]/h3")).getText());
+		 assertEquals("johnb@cit.ie", driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr["+numStudentsOnScreenAfter+"]/td[5]/h3")).getText());
 		 	 
 		 }
 	 
@@ -147,15 +147,12 @@ public class StudentSeleniumTest {
 		 driver.findElement(By.id("email")).sendKeys("johnb@cit.ie");
 		 driver.findElement(By.xpath("//input[@value='Save']")).click();
 		 
-		 int numStudentsOnScreenAfter = driver.findElements(By.xpath("//table[@id='studentTable']/tbody/tr/td[1]/a")).size();
 		 int numStudentsDBAfter = studentDAO.listStudents().size();
-		 assertEquals(numStudentsDBAfter, numStudentsOnScreenAfter); //testing that number on screen matches number in DB
 		 assertEquals(numStudentsDBAfter, numStudentsDBBefore); //testing that no change in the DB
 		 
 		 Thread.sleep(1000);
-		 assertEquals("Students List | Postponement", driver.getTitle());
-		 assertEquals("Creation of new student failed.", 
-				 driver.findElement(By.xpath("//div[contains(@class, 'message')]/h4")).getText());
+		 assertTrue(driver.findElement(By.cssSelector(".flash-message")).getText().contains("Creation of new student failed"));
+		 assertEquals("R0004444", driver.findElement(By.id("studentId")).getAttribute("value"));
 	 }
 	 
 
@@ -331,7 +328,7 @@ public class StudentSeleniumTest {
 		 assertEquals(studentDAO.getStudent(idModify).getLastName(), 
 				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[3]/h3")).getText());
 		 assertEquals(studentDAO.getStudent(idModify).getEmail(),
-				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[4]/h3")).getText());
+				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[5]/h3")).getText());
 		 Thread.sleep(1000);
 		 editFirstStudentLastName("Walsh");
 		 Thread.sleep(1000);
@@ -363,7 +360,7 @@ public class StudentSeleniumTest {
 		 assertEquals(studentDAO.getStudent(idModify).getLastName(), 
 				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[3]/h3")).getText());
 		 assertEquals(studentDAO.getStudent(idModify).getEmail(),
-				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[4]/h3")).getText());
+				 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr/td[5]/h3")).getText());
 		 Thread.sleep(1000);
 		 //the Edit popup limits the last name to 30 characters, so an over-long entry is truncated in the browser
 		 driver.findElement(By.xpath("//table[@id='studentTable']/tbody/tr[1]//button[normalize-space()='Edit']")).click();

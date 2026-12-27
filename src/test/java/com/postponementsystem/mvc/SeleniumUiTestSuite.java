@@ -17,6 +17,7 @@ import org.junit.runners.Suite;
 		ProgrammeTest.class,
 		RoleWorkflowUiTest.class,
 		SubmissionPaymentUiTest.class,
+		StudentRegistrationUiTest.class,
 		StudentSeleniumTest.class
 })
 public class SeleniumUiTestSuite {

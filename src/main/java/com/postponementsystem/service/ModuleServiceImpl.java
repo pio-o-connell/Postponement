@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Registration;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.repository.PostponementDAO;
@@ -103,6 +104,28 @@ public class ModuleServiceImpl implements ModuleService {
 	@Override
 	public List<Module> listStudentModules(String studId) {
 		return moduleDAO.listStudentModules(studId);
+	}
+
+	@Override
+	public List<Registration> listStudentRegistrations(String studId) {
+		return moduleDAO.listStudentRegistrations(studId);
+	}
+
+	@Override
+	public List<Registration> listStudentRegistrationsForStudents(List<String> studentIds) {
+		return moduleDAO.listStudentRegistrationsForStudents(studentIds);
+	}
+
+	@Override
+	public List<Module> listActiveModulesByProgramme(String programmeId) {
+		return moduleDAO.listActiveModulesByProgramme(programmeId);
+	}
+
+	@Override
+	@Transactional(rollbackFor = Exception.class)
+	public void replaceStudentRegistrations(String studId, String programmeId, List<Integer> crns,
+			boolean confirmed) {
+		moduleDAO.replaceStudentRegistrations(studId, programmeId, crns, confirmed);
 	}
 
 	@Override

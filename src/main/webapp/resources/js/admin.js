@@ -37,6 +37,35 @@
 		});
 	}
 
+	function loadFragment(container, url) {
+		var requestId = (container.fragmentRequestId || 0) + 1;
+		container.fragmentRequestId = requestId;
+		container.textContent = 'Loading...';
+		return fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+			.then(function (response) {
+				if (!response.ok || response.redirected) {
+					throw new Error('failed');
+				}
+				return response.text();
+			})
+			.then(function (html) {
+				if (container.fragmentRequestId === requestId) {
+					container.innerHTML = html;
+				}
+			})
+			.catch(function () {
+				if (container.fragmentRequestId === requestId) {
+					container.textContent = 'The details could not be loaded.';
+				}
+			});
+	}
+
+	function loadRegistrationPicker(form) {
+		var url = new URL(form.action, window.location.href);
+		url.search = new URLSearchParams(new FormData(form)).toString();
+		loadFragment(form.closest('[data-fragment]'), url.toString());
+	}
+
 	function openDialog(trigger) {
 		var dialog = document.getElementById(trigger.getAttribute('data-dialog'));
 		if (!dialog || typeof dialog.showModal !== 'function') {
@@ -49,24 +78,26 @@
 		dialog.querySelectorAll('form').forEach(function (form) {
 			form.reset();
 		});
+		var addModules = dialog.querySelector('[data-add-student-modules]');
+		if (addModules) {
+			addModules.fragmentRequestId = (addModules.fragmentRequestId || 0) + 1;
+			addModules.textContent = 'Select a programme to see its modules.';
+			dialog.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (button) {
+				button.disabled = false;
+			});
+		}
 		fill(dialog, data);
+		var personalForm = dialog.querySelector('[data-student-personal-form]');
+		if (personalForm) {
+			personalForm.querySelectorAll('input:not([type="hidden"])').forEach(function (field) {
+				field.dataset.initialValue = field.value;
+			});
+			dialog.dataset.registrationDirty = 'false';
+		}
 		var url = trigger.getAttribute('data-fetch-url');
 		var container = dialog.querySelector('[data-fragment]');
 		if (url && container) {
-			container.textContent = 'Loading...';
-			fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
-				.then(function (response) {
-					if (!response.ok) {
-						throw new Error('failed');
-					}
-					return response.text();
-				})
-				.then(function (html) {
-					container.innerHTML = html;
-				})
-				.catch(function () {
-					container.textContent = 'The details could not be loaded.';
-				});
+			loadFragment(container, url);
 		}
 		dialog.showModal();
 		var first = dialog.querySelector('input:not([type="hidden"]):not([readonly]), select, textarea');
@@ -108,6 +139,28 @@
 	// application is sent. Without JavaScript or <dialog> support the form simply submits as normal.
 	document.addEventListener('submit', function (event) {
 		var form = event.target;
+		var editDialog = form.closest && form.closest('#editStudent');
+		if (editDialog && form.matches('form[data-registration-save="true"]')) {
+			var personalInputs = editDialog.querySelectorAll('[data-student-personal-form] input:not([type="hidden"])');
+			var personalDirty = Array.prototype.some.call(personalInputs, function (field) {
+				return field.value !== field.dataset.initialValue;
+			});
+			if (personalDirty && !window.confirm('Personal details have unsaved changes. Continue without saving them?')) {
+				event.preventDefault();
+				return;
+			}
+		}
+		if (editDialog && form.matches('form[data-student-personal-form]')
+				&& editDialog.dataset.registrationDirty === 'true'
+				&& !window.confirm('Programme or module changes have not been saved. Continue without saving them?')) {
+			event.preventDefault();
+			return;
+		}
+		if (form.matches && form.matches('form[data-registration-picker="true"]')) {
+			event.preventDefault();
+			loadRegistrationPicker(form);
+			return;
+		}
 		var dialogId = form.getAttribute && form.getAttribute('data-review-dialog');
 		if (!dialogId) {
 			return;
@@ -165,6 +218,41 @@
 
 	document.addEventListener('change', function (event) {
 		var target = event.target;
+		if (target.matches && target.matches('select[data-add-student-programme]')) {
+			var addForm = target.form;
+			var modules = addForm.querySelector('[data-add-student-modules]');
+			var submitButtons = addForm.querySelectorAll('button[type="submit"], input[type="submit"]');
+			if (!target.value) {
+				modules.fragmentRequestId = (modules.fragmentRequestId || 0) + 1;
+				modules.textContent = 'Select a programme to see its modules.';
+				submitButtons.forEach(function (button) { button.disabled = false; });
+				return;
+			}
+			var optionsUrl = new URL(target.dataset.optionsUrl, window.location.href);
+			optionsUrl.searchParams.set('programmeId', target.value);
+			submitButtons.forEach(function (button) { button.disabled = true; });
+			var request = loadFragment(modules, optionsUrl.toString());
+			var requestId = modules.fragmentRequestId;
+			request.then(function () {
+				if (modules.fragmentRequestId === requestId) {
+					submitButtons.forEach(function (button) { button.disabled = false; });
+				}
+			});
+			return;
+		}
+		var editDialog = target.closest && target.closest('#editStudent');
+		if (editDialog && target.matches
+				&& target.matches('select[data-registration-programme], input[name="crns"]')) {
+			editDialog.dataset.registrationDirty = 'true';
+		}
+		if (target.matches && target.matches('select[data-registration-programme]')) {
+			if (target.form.matches('form[data-registration-picker="true"]')) {
+				loadRegistrationPicker(target.form);
+			} else {
+				target.form.submit();
+			}
+			return;
+		}
 		if (target.matches && target.matches('select[data-reject-toggle]')) {
 			var reason = document.getElementById(target.getAttribute('data-reject-toggle'));
 			if (reason) {

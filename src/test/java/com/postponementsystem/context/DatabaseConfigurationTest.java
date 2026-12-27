@@ -18,6 +18,10 @@ import com.postponementsystem.repository.HerokuDataSourceFactory;
 import com.postponementsystem.repository.MySQL57Dialect;
 import com.postponementsystem.domain.Student;
 import com.postponementsystem.domain.Payment;
+import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.domain.Module;
+import com.postponementsystem.domain.Programme;
+import com.postponementsystem.domain.Semester;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -114,6 +118,16 @@ public class DatabaseConfigurationTest {
                     + "Created_At timestamp, Paid_At timestamp, Updated_At timestamp)");
             statement.execute("insert into payments (Payment_ID, Application_ID, Application_Type, Student_ID, "
                     + "Amount_Minor, Currency, Payment_Status) values (1, 1, 'MODULE', 'student', 5000, 'EUR', 'PENDING')");
+            statement.execute("create table programme (Programme_ID varchar(20) primary key, Num_Years integer, "
+                    + "Coord_ID varchar(10), Prog_Year integer, Archived_At timestamp)");
+            statement.execute("insert into programme (Programme_ID, Num_Years, Prog_Year) values ('TEST_Y1', 1, 1)");
+            statement.execute("create table semester (Semester_ID varchar(20) primary key, Programme_ID varchar(20), "
+                    + "StartDate varchar(4), FinishDate varchar(3))");
+            statement.execute("insert into semester (Semester_ID, Programme_ID) values ('TEST_S1', 'TEST_Y1')");
+            statement.execute("create table modules (Module_ID varchar(10), CRN integer, Name varchar(45), "
+                    + "Lect_ID varchar(10), Semester_ID varchar(20), Archived_At timestamp, primary key (Module_ID, CRN))");
+            statement.execute("insert into modules (Module_ID, CRN, Name, Semester_ID) "
+                    + "values ('TESTMOD', 12345, 'Test', 'TEST_S1')");
         }
         AtomicReference<String> captured = new AtomicReference<>();
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
@@ -124,13 +138,14 @@ public class DatabaseConfigurationTest {
                 .applySetting("hibernate.dialect", MySQL57Dialect.class.getName())
                 .applySetting("hibernate.boot.allow_jdbc_metadata_access", "false")
                 .applySetting("hibernate.session_factory.statement_inspector", (StatementInspector) sql -> {
-                    if (sql.toLowerCase().contains("from student") || sql.toLowerCase().contains("from payments"))
+                    if (sql.toLowerCase().contains(" for update"))
                         captured.set(sql.toLowerCase());
                     return sql;
                 })
                 .build();
         try (var factory = new MetadataSources(registry).addAnnotatedClass(Student.class)
-                    .addAnnotatedClass(Payment.class).buildMetadata().buildSessionFactory();
+                    .addAnnotatedClass(Payment.class).addAnnotatedClass(Programme.class).addAnnotatedClass(Semester.class)
+                    .addAnnotatedClass(Module.class).addAnnotatedClass(Lecturer.class).buildMetadata().buildSessionFactory();
                 var session = factory.openSession()) {
             var transaction = session.beginTransaction();
             session.find(Student.class, "student", LockModeType.PESSIMISTIC_WRITE);
@@ -142,6 +157,19 @@ public class DatabaseConfigurationTest {
             session.clear();
             Payment payment = session.find(Payment.class, 1L);
             session.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            captured.set(null);
+            session.find(Programme.class, "TEST_Y1", LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            captured.set(null);
+            session.find(Semester.class, "TEST_S1", LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            captured.set(null);
+            session.createQuery("select m from ModuleOffering m where m.crnNumber = :crn", Module.class)
+                    .setParameter("crn", 12345).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
             assertTrue(captured.get().contains(" for update"));
             assertFalse(captured.get().contains(" for update of "));
             transaction.rollback();

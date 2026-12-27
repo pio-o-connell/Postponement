@@ -828,6 +828,12 @@ The MVC child has one annotation-driven declaration; the duplicate plain declara
 
 ## 7. Business Workflows
 
+### Managing student registrations
+
+Administrators can open a student from the student list and select **Edit Programme / Modules**, or use the **Edit** button on the student list. Personal details and registrations have separate save buttons. The dialog warns before discarding unsaved changes in the other section. Choose an active programme and its active module offerings, then save. At least one module is required because the programme is recorded through module registrations. Replacing existing registrations requires confirmation and leaves earlier postponement applications and their history unchanged.
+
+The student list shows registered programmes, and **View** displays personal details and registrations read-only. When adding a student, the programme and its modules can be selected; if a programme is chosen, at least one module must be selected. A student can also be added without registrations and assigned them later.
+
 ### Module postponement submission
 
 <a id="student-submission"></a>

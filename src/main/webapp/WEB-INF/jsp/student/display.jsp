@@ -2,8 +2,8 @@
 
 
 
-<table style="position: relative; bottom: 80px" data-role="table"
-	data-mode="" class="ui-responsive" id="myTable">
+<c:url var="studentDetailsUrl" value="/admin/student/display/id/${id}"/>
+<table data-role="table" data-mode="" class="ui-responsive" id="myTable">
 	<thead>
 		<tr>
 			<th data-priority="2">Student Id</th>
@@ -16,40 +16,45 @@
 	<tbody>
 		<tr>
 
-			<td><h3>${id}</h3></td>
-			<td><h3>${firstname}</h3></td>
-			<td><h3>${lastname}</h3></td>
+			<td><h3><c:out value="${id}"/></h3></td>
+			<td><h3><c:out value="${firstname}"/></h3></td>
+			<td><h3><c:out value="${lastname}"/></h3></td>
 			<c:choose>
-				<c:when test="${not empty programme}">
-					<td><a
-						href="<%= request.getContextPath() %>/admin/programme/display/id/${programme}"
-						class="ui-btn ui-corner-all">${programme}</a></td>
+				<c:when test="${not empty programmes}">
+					<td><c:forEach var="programme" items="${programmes}" varStatus="status">
+						<c:if test="${not status.first}">, </c:if>
+						<c:url var="programmeUrl" value="/admin/programme/display/id/${programme}"/>
+						<a href="<c:out value='${programmeUrl}'/>" class="ui-btn ui-corner-all"><c:out value="${programme}"/></a>
+					</c:forEach></td>
 				</c:when>
 				<c:otherwise>
 					<td><h3>No programme</h3></td>
 				</c:otherwise>
 			</c:choose>
-			<td><h3>${email}</h3></td>
+			<td><h3><c:out value="${email}"/></h3></td>
 		</tr>
 	</tbody>
 </table>
 
 <c:if test="${not empty modules}">
-	<p style="position: relative; bottom: 90px">Modules:</p>
-	<table style="position: relative; bottom: 115px" data-role="table"
-		id="moduleTable">
+	<p>Modules:</p>
+	<table data-role="table" id="moduleTable">
 		<thead>
 			<tr>
 				<th>Module Id</th>
+				<th>Module name</th>
+				<th>CRN</th>
 			</tr>
 		</thead>
 
 		<tbody>
-			<c:forEach var="moduleId" items="${modules}" varStatus="status">
+			<c:forEach var="module" items="${modules}">
 				<tr>
-					<td><a
-						href="<%= request.getContextPath() %>/admin/module/list/id/${moduleId}"
-						class="ui-btn ui-btn-inline ui-corner-all">${moduleId}</a></td>
+					<c:url var="moduleUrl" value="/admin/module/list/id/${module.moduleId}"/>
+					<td><a href="<c:out value='${moduleUrl}'/>"
+						class="ui-btn ui-btn-inline ui-corner-all"><c:out value="${module.moduleId}"/></a></td>
+					<td><c:out value="${module.name}"/><c:if test="${not empty module.archivedAt}"> (archived)</c:if></td>
+					<td><c:out value="${module.crnNumber}"/></td>
 				</tr>
 			</c:forEach>
 		</tbody>
@@ -62,10 +67,24 @@
 	</div>
 </c:if>
 
+<section class="panel" id="registrationManagement">
+	<h2>Edit Programme / Modules</h2>
+	<c:choose>
+		<c:when test="${not editingRegistrations}">
+			<c:url var="editUrl" value="/admin/student/display/id/${id}">
+				<c:param name="editRegistrations" value="true"/>
+			</c:url>
+			<a class="button" href="<c:out value='${editUrl}'/>">Edit Programme / Modules</a>
+		</c:when>
+		<c:otherwise>
+			<jsp:include page="/WEB-INF/jsp/student/registrationEditor.jsp"/>
+		</c:otherwise>
+	</c:choose>
+</section>
+
 <c:if test="${not empty postponements}">
-	<p style="position: relative; bottom: 110px">Postponements:</p>
-	<table style="position: relative; bottom: 140px" data-role="table"
-		id="postponementTable">
+	<p>Postponements:</p>
+	<table data-role="table" id="postponementTable">
 		<thead>
 			<tr>
 				<th>Postponement Id</th>
@@ -84,8 +103,7 @@
 			</c:forEach>
 		</tbody>
 	</table>
-	<div style="position: relative; bottom: 140px" data-role="main"
-		class="ui-content">
+	<div data-role="main" class="ui-content">
 		<a
 			href="<%= request.getContextPath() %>/admin/postponement/advancedlist/studentId/${id}"
 			class="ui-btn ui-corner-all">View this student's postponements</a>
