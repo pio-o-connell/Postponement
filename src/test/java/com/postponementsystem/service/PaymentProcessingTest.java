@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
+import java.util.Date;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -13,9 +14,12 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.Test;
+import org.junit.Before;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.util.AopTestUtils;
@@ -25,9 +29,12 @@ import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
 import com.postponementsystem.domain.Refund;
 import com.postponementsystem.repository.PaymentDAO;
+import com.postponementsystem.repository.PostponementDAO;
 import com.stripe.Stripe;
 import com.stripe.model.Event;
 import com.stripe.net.ApiResource;
+import com.stripe.model.checkout.Session;
+import javax.sql.DataSource;
 
 @RunWith(SpringJUnit4ClassRunner.class)
 @ContextConfiguration("classpath:test-repository-context.xml")
@@ -35,9 +42,23 @@ public class PaymentProcessingTest {
 	@Autowired private PaymentDAO payments;
 	@Autowired private PaymentService service;
 	@Autowired private StripeGateway gateway;
+	@Autowired private PostponementDAO postponements;
+	@Autowired private DataSource dataSource;
+
+	@Before
+	public void prepareApplicationOwner() {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		if (jdbc.queryForObject("select count(*) from student where Student_ID = 'student'", Integer.class) == 0) {
+			jdbc.update("insert into student (Student_ID, Firstname, Surname) values ('student', 'Test', 'Student')");
+		}
+		if (jdbc.queryForObject("select count(*) from programme where Programme_ID = 'PAYTEST'", Integer.class) == 0) {
+			jdbc.update("insert into programme (Programme_ID, Num_Years, Prog_Year) values ('PAYTEST', 1, 1)");
+		}
+	}
 
 	private Payment payment() {
-		return payments.createObligation("MODULE", System.nanoTime(), "student", 5000);
+		int id = postponements.createPostponementGetId("student", "lecturer", "PAYTEST", "TEST");
+		return payments.createObligation("MODULE", id, "student", 5000);
 	}
 
 	private Event event(String id, String type, String object) {
@@ -51,7 +72,218 @@ public class PaymentProcessingTest {
 				+ "\",\"currency\":\"eur\",\"amount_total\":" + amount + ",\"payment_intent\":\"pi_" + id
 				+ "\",\"metadata\":{\"payment_id\":\"" + payment.getPaymentId()
 				+ "\",\"application_id\":\"" + payment.getApplicationId()
-				+ "\",\"application_type\":\"MODULE\",\"student_id\":\"student\"}}";
+				+ "\",\"application_type\":\"" + payment.getApplicationType() + "\",\"student_id\":\"student\"}}";
+	}
+
+	private Session stripeSession(Payment payment, String id, String status, long amount) {
+		return ApiResource.GSON.fromJson(session(payment, id, status, amount), Session.class);
+	}
+
+	private PaymentAttempt attempt(Payment payment) {
+		PaymentAttempt attempt = payments.reserveAttempt(payment.getPaymentId());
+		payments.attachSession(attempt.getAttemptId(), "cs_return_" + attempt.getAttemptId());
+		return payments.findAttemptBySessionId("cs_return_" + attempt.getAttemptId());
+	}
+
+	private class SessionGateway implements StripeGateway {
+		private final Session session;
+		private int retrieved;
+		SessionGateway(Session session) { this.session = session; }
+		@Override public Session retrieveSession(String id) { retrieved++; return session; }
+		@Override public CheckoutSessionResult createCheckoutSession(Payment p, String s, String c, String key) {
+			return new CheckoutSessionResult("cs_new_" + p.getPaymentId(), null, "https://checkout.stripe.test/new");
+		}
+		@Override public CheckoutSessionResult retrieveCheckoutSession(String id) { throw new UnsupportedOperationException(); }
+		@Override public Event constructWebhookEvent(String payload, String signature) { throw new UnsupportedOperationException(); }
+		@Override public String createRefund(Payment p, long amount, String reason, long id) { throw new UnsupportedOperationException(); }
+	}
+
+	private void withGateway(StripeGateway replacement, Runnable test) {
+		PaymentServiceImpl target = AopTestUtils.getTargetObject(service);
+		ReflectionTestUtils.setField(target, "stripeGateway", replacement);
+		try {
+			test.run();
+		} finally {
+			ReflectionTestUtils.setField(target, "stripeGateway", gateway);
+		}
+	}
+
+	private Payment programmePayment() {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("insert into programme_application (Student_ID, Programme_ID, Submitted_At) values "
+				+ "('student', 'PAYTEST', CURRENT_TIMESTAMP)");
+		long id = jdbc.queryForObject("select max(Group_ID) from programme_application where Student_ID = 'student'", Long.class);
+		return payments.createObligation("PROGRAMME", id, "student", 10000);
+	}
+
+	@Test
+	public void browserReturnConfirmsBothFeesAndSharesWebhookIdempotency() {
+		for (Payment payment : new Payment[] { payment(), programmePayment() }) {
+			PaymentAttempt attempt = attempt(payment);
+			String id = attempt.getStripeSessionId();
+			Session stripe = stripeSession(payment, id, "paid", payment.getAmountMinor());
+			withGateway(new SessionGateway(stripe), () -> {
+				assertTrue(service.confirmCheckoutReturn(payment.getApplicationType(), payment.getApplicationId(), "student", id));
+				Date paidAt = payments.findById(payment.getPaymentId()).getPaidAt();
+				assertTrue(service.confirmCheckoutReturn(payment.getApplicationType(), payment.getApplicationId(), "student", id));
+				service.processVerifiedWebhook(event("evt_browser_" + attempt.getAttemptId(), "checkout.session.completed",
+						session(payment, id, "paid", payment.getAmountMinor())));
+				assertEquals(paidAt, payments.findById(payment.getPaymentId()).getPaidAt());
+				assertEquals(PaymentAttempt.PAID, payments.findAttemptBySessionId(id).getAttemptStatus());
+				assertTrue(service.hasSucceeded(payment.getApplicationType(), payment.getApplicationId()));
+			});
+		}
+	}
+
+	@Test
+	public void browserReturnAfterWebhookRemainsIdempotent() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		service.processVerifiedWebhook(event("evt_before_browser_" + attempt.getAttemptId(), "checkout.session.completed",
+				session(payment, id, "paid", 5000)));
+		Date paidAt = payments.findById(payment.getPaymentId()).getPaidAt();
+		withGateway(new SessionGateway(stripeSession(payment, id, "paid", 5000)), () -> {
+			assertTrue(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			assertEquals(paidAt, payments.findById(payment.getPaymentId()).getPaidAt());
+		});
+	}
+
+	@Test
+	public void browserReturnRejectsMismatchesAndUnpaidSessions() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		Session stripe = stripeSession(payment, id, "paid", 5000);
+		SessionGateway stub = new SessionGateway(stripe);
+		withGateway(stub, () -> {
+			assertThrows(AccessDeniedException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "other", id));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", "cs_unknown"));
+			assertEquals(0, stub.retrieved);
+			stripe.setId("cs_wrong");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			stripe.setId(id);
+			stripe.setAmountTotal(100L);
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			stripe.setAmountTotal(5000L);
+			stripe.setCurrency("usd");
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			stripe.setCurrency("eur");
+			for (String key : new String[] { "payment_id", "application_id", "application_type", "student_id" }) {
+				String original = stripe.getMetadata().put(key, "wrong");
+				assertThrows(IllegalArgumentException.class,
+						() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+				stripe.getMetadata().put(key, original);
+			}
+			stripe.setPaymentIntent(null);
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			stripe.setPaymentStatus("unpaid");
+			assertFalse(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			assertFalse(service.hasSucceeded("MODULE", payment.getApplicationId()));
+		});
+	}
+
+	@Test
+	public void browserReturnRejectsPaymentWithoutTheStudentsApplication() {
+		Payment payment = payments.createObligation("MODULE", Integer.MAX_VALUE, "student", 5000);
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		withGateway(new SessionGateway(stripeSession(payment, id, "paid", 5000)), () -> {
+			assertThrows(IllegalArgumentException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			assertFalse(service.hasSucceeded("MODULE", payment.getApplicationId()));
+		});
+	}
+
+	@Test
+	public void resumingCompletedCheckoutVerifiesInsteadOfCreatingAnotherSession() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		Session stripe = stripeSession(payment, id, "paid", 5000);
+		stripe.setStatus("complete");
+		withGateway(new SessionGateway(stripe), () -> {
+			assertEquals("https://example.test/success?session_id=" + id, service.createCheckoutSession(
+					"MODULE", payment.getApplicationId(), "student",
+					"https://example.test/success?session_id={CHECKOUT_SESSION_ID}", "https://example.test/cancel"));
+			assertTrue(service.hasSucceeded("MODULE", payment.getApplicationId()));
+			assertEquals(1, payments.listAttempts(payment.getPaymentId()).size());
+		});
+	}
+
+	@Test
+	public void browserConfirmationMakesApplicationEligibleForLecturerReview() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		long before = postponements.countPendingPostponementDetailsByLecturer("lecturer");
+		withGateway(new SessionGateway(stripeSession(payment, id, "paid", 5000)), () -> {
+			assertTrue(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id));
+			assertEquals(before + 1, postponements.countPendingPostponementDetailsByLecturer("lecturer"));
+		});
+	}
+
+	@Test
+	public void simultaneousBrowserAndWebhookConfirmOnlyOnce() throws Exception {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		String id = attempt.getStripeSessionId();
+		PaymentServiceImpl target = AopTestUtils.getTargetObject(service);
+		ReflectionTestUtils.setField(target, "stripeGateway", new SessionGateway(stripeSession(payment, id, "paid", 5000)));
+		ExecutorService executor = Executors.newFixedThreadPool(3);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			java.util.concurrent.Callable<Boolean> browser = () -> {
+				start.await();
+				return service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", id);
+			};
+			Future<Boolean> first = executor.submit(browser);
+			Future<Boolean> second = executor.submit(browser);
+			Future<?> webhook = executor.submit(() -> {
+				start.await();
+				service.processVerifiedWebhook(event("evt_concurrent_" + attempt.getAttemptId(),
+						"checkout.session.completed", session(payment, id, "paid", 5000)));
+				return null;
+			});
+			start.countDown();
+			assertTrue(first.get(20, TimeUnit.SECONDS));
+			assertTrue(second.get(20, TimeUnit.SECONDS));
+			webhook.get(20, TimeUnit.SECONDS);
+			assertTrue(service.hasSucceeded("MODULE", payment.getApplicationId()));
+			assertEquals(1, payments.listAttempts(payment.getPaymentId()).size());
+			assertEquals("pi_" + id, payments.findById(payment.getPaymentId()).getStripePaymentIntentId());
+		} finally {
+			executor.shutdownNow();
+			ReflectionTestUtils.setField(target, "stripeGateway", gateway);
+		}
+	}
+
+	@Test
+	public void expiredSessionCanBeReplacedAndOldPaidSessionCannotOverwriteNewPayment() {
+		Payment payment = payment();
+		PaymentAttempt first = attempt(payment);
+		String oldId = first.getStripeSessionId();
+		Session expired = stripeSession(payment, oldId, "unpaid", 5000);
+		expired.setStatus("expired");
+		withGateway(new SessionGateway(expired), () -> {
+			assertEquals("https://checkout.stripe.test/new", service.createCheckoutSession(
+					"MODULE", payment.getApplicationId(), "student", "https://example.test/success",
+					"https://example.test/cancel"));
+			assertEquals(PaymentAttempt.EXPIRED, payments.findAttemptBySessionId(oldId).getAttemptStatus());
+			String newId = "cs_new_" + payment.getPaymentId();
+			service.processVerifiedWebhook(event("evt_new_" + first.getAttemptId(), "checkout.session.completed",
+					session(payment, newId, "paid", 5000)));
+			expired.setPaymentStatus("paid");
+			assertThrows(IllegalStateException.class,
+					() -> service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "student", oldId));
+			assertEquals("pi_" + newId, payments.findById(payment.getPaymentId()).getStripePaymentIntentId());
+		});
 	}
 
 	@Test
@@ -119,6 +351,7 @@ public class PaymentProcessingTest {
 				throw new UnsupportedOperationException();
 			}
 			@Override public CheckoutSessionResult retrieveCheckoutSession(String id) { throw new UnsupportedOperationException(); }
+			@Override public Session retrieveSession(String id) { throw new UnsupportedOperationException(); }
 			@Override public Event constructWebhookEvent(String payload, String signature) { throw new UnsupportedOperationException(); }
 			@Override public String createRefund(Payment p, long amount, String reason, long id) {
 				throw new IllegalStateException("simulated timeout");

@@ -1,10 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
-
 <h2>Submit a postponement</h2>
 <p>Choose the type of application. You do not need to enter any identifiers: your programme, modules and the
 	responsible lecturers are looked up automatically. A completed official postponement form (PDF) must be uploaded.</p>

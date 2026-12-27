@@ -239,6 +239,11 @@
 	<artifactId>hibernate-core</artifactId>
 	<version>${hibernate.orm.version}</version>
 </dependency>
+<dependency>
+	<groupId>org.hibernate.orm</groupId>
+	<artifactId>hibernate-community-dialects</artifactId>
+	<version>${hibernate.orm.version}</version>
+</dependency>
 <!-- JSON for the REST API (Jackson 3 is auto-detected by Spring MVC 7) -->
 <dependency>
 	<groupId>tools.jackson.core</groupId>

@@ -16,6 +16,7 @@ public interface PaymentService {
 	boolean hasSucceeded(String applicationType, long applicationId);
 	String createCheckoutSession(String applicationType, long applicationId, String studentId, String successUrl,
 			String cancellationUrl);
+	boolean confirmCheckoutReturn(String applicationType, long applicationId, String studentId, String sessionId);
 	List<PaymentAttempt> listAttempts(long paymentId, String studentId);
 	List<Payment> listAll();
 	List<Payment> search(String studentId, String applicationReference, String applicationType,

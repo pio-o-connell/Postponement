@@ -76,7 +76,23 @@ public class PaymentServiceImpl implements PaymentService {
 		}
 		PaymentAttempt attempt = paymentDAO.reserveAttempt(payment.getPaymentId());
 		if (attempt.getStripeSessionId() != null) {
-			return stripeGateway.retrieveCheckoutSession(attempt.getStripeSessionId()).checkoutUrl();
+			Session existing = stripeGateway.retrieveSession(attempt.getStripeSessionId());
+			if ("expired".equals(existing.getStatus()) && "unpaid".equals(existing.getPaymentStatus())) {
+				validateCheckoutSession(existing, payment);
+				paymentDAO.markAttemptFailed(attempt, payment, "EXPIRED");
+				attempt = paymentDAO.reserveAttempt(payment.getPaymentId());
+				if (attempt.getStripeSessionId() != null) {
+					return stripeGateway.retrieveCheckoutSession(attempt.getStripeSessionId()).checkoutUrl();
+				}
+			} else if ("paid".equalsIgnoreCase(existing.getPaymentStatus())) {
+				confirmCheckoutSession(existing, payment);
+				return successUrl.replace("{CHECKOUT_SESSION_ID}", existing.getId());
+			} else {
+				if (!"open".equals(existing.getStatus()) || existing.getUrl() == null || existing.getUrl().isBlank()) {
+					throw new IllegalStateException("Checkout is no longer open; payment confirmation may still be pending.");
+				}
+				return existing.getUrl();
+			}
 		}
 		if (attempt.getCreatedAt().getTime() < System.currentTimeMillis() - 20L * 60 * 60 * 1000) {
 			throw new IllegalStateException("The earlier checkout requires administrator reconciliation before retrying.");
@@ -85,6 +101,27 @@ public class PaymentServiceImpl implements PaymentService {
 				cancellationUrl, attempt.getIdempotencyKey());
 		paymentDAO.attachSession(attempt.getAttemptId(), result.sessionId());
 		return result.checkoutUrl();
+	}
+
+	@Override
+	@Transactional(rollbackFor = Exception.class)
+	public boolean confirmCheckoutReturn(String applicationType, long applicationId, String studentId, String sessionId) {
+		Payment payment = paymentDAO.findByApplication(normalizeType(applicationType), applicationId);
+		if (payment == null || !payment.getStudentId().equals(studentId)) {
+			throw new AccessDeniedException("You may only access your own payment.");
+		}
+		if (sessionId == null || sessionId.isBlank()) {
+			throw new IllegalArgumentException("Stripe Checkout session ID is required.");
+		}
+		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(sessionId);
+		if (attempt == null || attempt.getPaymentId() != payment.getPaymentId()) {
+			throw new IllegalArgumentException("Stripe Checkout session does not match the payment.");
+		}
+		Session session = stripeGateway.retrieveSession(sessionId);
+		if (session == null || !sessionId.equals(session.getId())) {
+			throw new IllegalArgumentException("Stripe Checkout session does not match the requested session.");
+		}
+		return confirmCheckoutSession(session, payment);
 	}
 
 	@Override
@@ -169,18 +206,26 @@ public class PaymentServiceImpl implements PaymentService {
 		if (!(data instanceof Session session)) {
 			throw new IllegalArgumentException("Stripe Checkout session data is missing.");
 		}
-		String paymentStatus = session.getPaymentStatus();
-		if (!"paid".equalsIgnoreCase(paymentStatus)) {
-			return;
-		}
-		if (!"eur".equalsIgnoreCase(session.getCurrency())) {
-			throw new IllegalArgumentException("Stripe Checkout currency is not EUR.");
-		}
+		if (!"paid".equalsIgnoreCase(session.getPaymentStatus())) return;
 		Payment payment = paymentDAO.findByAttemptSessionId(session.getId());
 		if (payment == null) {
 			throw new IllegalArgumentException("Stripe Checkout session is not associated with a payment.");
 		}
-		if (session.getAmountTotal() == null || session.getAmountTotal().longValue() != payment.getAmountMinor()) {
+		confirmCheckoutSession(session, payment);
+	}
+
+	private void validateCheckoutSession(Session session, Payment payment) {
+		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(session.getId());
+		if (attempt == null || attempt.getPaymentId() != payment.getPaymentId()) {
+			throw new IllegalArgumentException("Stripe Checkout session does not match the payment attempt.");
+		}
+		if (!"eur".equalsIgnoreCase(session.getCurrency())) {
+			throw new IllegalArgumentException("Stripe Checkout currency is not EUR.");
+		}
+		long expectedAmount = "MODULE".equals(payment.getApplicationType()) ? 5000
+				: "PROGRAMME".equals(payment.getApplicationType()) ? 10000 : -1;
+		if (!Payment.EUR.equalsIgnoreCase(payment.getCurrency()) || payment.getAmountMinor() != expectedAmount
+				|| session.getAmountTotal() == null || session.getAmountTotal().longValue() != expectedAmount) {
 			throw new IllegalArgumentException("Stripe Checkout amount does not match the payment obligation.");
 		}
 		if (session.getMetadata() == null
@@ -190,12 +235,22 @@ public class PaymentServiceImpl implements PaymentService {
 				|| !payment.getStudentId().equals(session.getMetadata().get("student_id"))) {
 			throw new IllegalArgumentException("Stripe Checkout metadata does not match the payment obligation.");
 		}
+		if (!postponementDAO.applicationBelongsToStudent(payment.getApplicationType(),
+				payment.getApplicationId(), payment.getStudentId())) {
+			throw new IllegalArgumentException("Payment is not associated with the student's application.");
+		}
+	}
+
+	private boolean confirmCheckoutSession(Session session, Payment payment) {
+		validateCheckoutSession(session, payment);
+		if (!"paid".equalsIgnoreCase(session.getPaymentStatus())) return false;
 		PaymentAttempt attempt = paymentDAO.findAttemptBySessionId(session.getId());
 		String paymentIntentId = session.getPaymentIntent() == null ? null : session.getPaymentIntent();
 		if (paymentIntentId == null || paymentIntentId.isBlank()) {
 			throw new IllegalArgumentException("Stripe Checkout payment intent is missing.");
 		}
 		paymentDAO.markAttemptPaid(attempt, payment, paymentIntentId);
+		return true;
 	}
 
 	private void processCheckoutFailure(Event event, String status) {

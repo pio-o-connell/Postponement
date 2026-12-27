@@ -38,7 +38,8 @@ public class PaymentController {
 		try {
 			String baseUrl = baseUrl();
 			String successUrl = baseUrl + "/student/payments/success"
-					+ "?applicationType=" + applicationType + "&applicationId=" + applicationId;
+					+ "?applicationType=" + applicationType + "&applicationId=" + applicationId
+					+ "&session_id={CHECKOUT_SESSION_ID}";
 			String cancellationUrl = baseUrl + "/student/payments/cancel"
 					+ "?applicationType=" + applicationType + "&applicationId=" + applicationId;
 			String checkoutUrl = paymentService.createCheckoutSession(applicationType, applicationId,
@@ -67,14 +68,21 @@ public class PaymentController {
 
 	@RequestMapping(value = "/student/payments/success", method = RequestMethod.GET)
 	public String success(@RequestParam String applicationType, @RequestParam long applicationId,
-			Principal principal, ModelMap model) {
+			@RequestParam(value = "session_id", required = false) String sessionId, Principal principal, ModelMap model) {
 		requireStudent(principal);
 		Payment payment = paymentService.getObligation(applicationType, applicationId);
 		if (payment == null || !payment.getStudentId().equals(principal.getName())) {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
+		boolean verified = false;
+		try {
+			verified = paymentService.confirmCheckoutReturn(applicationType, applicationId, principal.getName(), sessionId);
+			payment = paymentService.getObligation(applicationType, applicationId);
+		} catch (RuntimeException e) {
+			logger.error("Could not verify Stripe checkout for application {} {}", applicationType, applicationId, e);
+		}
 		model.addAttribute("payment", payment);
-		model.addAttribute("verified", payment.isSucceeded());
+		model.addAttribute("verified", verified);
 		model.addAttribute("applicationType", applicationType);
 		model.addAttribute("applicationId", applicationId);
 		return "paymentConfirmation";
@@ -85,7 +93,7 @@ public class PaymentController {
 			Principal principal, RedirectAttributes redirectAttributes) {
 		requireStudent(principal);
 		redirectAttributes.addFlashAttribute("message",
-				"Payment was cancelled. Your application remains saved and has not proceeded to academic review.");
+				"Checkout was left. Your application remains saved; check its payment status before retrying.");
 		return "redirect:/student/applications";
 	}
 

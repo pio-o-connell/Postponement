@@ -1,16 +1,14 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
-
 <h2>Programme postponement application</h2>
 <p>Student: <strong><c:out value="${studentFirstName} ${studentLastName}"/></strong> (<c:out value="${studentId}"/>)</p>
 
 <c:choose>
 	<c:when test="${empty studentProgramme or empty moduleList}">
-		<div class="notice notice-warning">No programme registration with modules was found for your account.</div>
+		<c:if test="${not programmeRegistrationNotice}">
+			<div class="notice notice-warning">No programme registration with modules was found for your account.</div>
+		</c:if>
 	</c:when>
 	<c:otherwise>
 		<div class="panel">

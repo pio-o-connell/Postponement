@@ -133,6 +133,11 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 		PaymentAttempt lockedAttempt = em.find(PaymentAttempt.class, attempt.getAttemptId(), LockModeType.PESSIMISTIC_WRITE);
 		Payment lockedPayment = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
 		if (lockedAttempt == null || lockedPayment == null) throw new IllegalStateException("Payment or attempt no longer exists.");
+		em.refresh(lockedAttempt, LockModeType.PESSIMISTIC_WRITE);
+		em.refresh(lockedPayment, LockModeType.PESSIMISTIC_WRITE);
+		if (lockedAttempt.getPaymentId() != lockedPayment.getPaymentId()) {
+			throw new IllegalStateException("Payment attempt does not match the payment.");
+		}
 		if (lockedPayment.isSucceeded()) {
 			if (!java.util.Objects.equals(lockedPayment.getStripePaymentIntentId(), paymentIntentId)) {
 				throw new IllegalStateException("A different payment has already succeeded for this obligation.");
@@ -154,6 +159,11 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 		PaymentAttempt lockedAttempt = em.find(PaymentAttempt.class, attempt.getAttemptId(), LockModeType.PESSIMISTIC_WRITE);
 		Payment lockedPayment = em.find(Payment.class, payment.getPaymentId(), LockModeType.PESSIMISTIC_WRITE);
 		if (lockedAttempt == null || lockedPayment == null) throw new IllegalStateException("Payment or attempt no longer exists.");
+		em.refresh(lockedAttempt, LockModeType.PESSIMISTIC_WRITE);
+		em.refresh(lockedPayment, LockModeType.PESSIMISTIC_WRITE);
+		if (lockedAttempt.getPaymentId() != lockedPayment.getPaymentId()) {
+			throw new IllegalStateException("Payment attempt does not match the payment.");
+		}
 		if (PaymentAttempt.PAID.equals(lockedAttempt.getAttemptStatus())) return;
 		String normalized = "EXPIRED".equalsIgnoreCase(status) ? PaymentAttempt.EXPIRED
 				: "CANCELLED".equalsIgnoreCase(status) ? PaymentAttempt.CANCELLED : PaymentAttempt.FAILED;

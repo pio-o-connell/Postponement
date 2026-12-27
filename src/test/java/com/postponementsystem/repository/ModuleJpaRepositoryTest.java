@@ -161,18 +161,20 @@ public class ModuleJpaRepositoryTest {
 
 	@Test
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
-	public void testListStudentModulesIncludesProgrammeOfferingsAndAvoidsDuplicates() {
+	public void testListStudentModulesOnlyIncludesRegisteredActiveOfferings() {
 		moduleJpaRepository = (ModuleJpaRepository) autoWireContext.getBean("moduleJpaRepository");
 
 		List<Module> modules = moduleJpaRepository.listStudentModules("R0004444");
-		assertEquals(2, modules.size());
-		assertEquals("Business Intelligence", modules.get(0).getName());
-		assertEquals(24249, modules.get(0).getCrnNumber());
-		assertEquals("Cloud Application Frameworks", modules.get(1).getName());
-		assertEquals(24248, modules.get(1).getCrnNumber());
+		assertEquals(1, modules.size());
+		assertEquals("Cloud Application Frameworks", modules.get(0).getName());
+		assertEquals(24248, modules.get(0).getCrnNumber());
+		assertTrue(moduleJpaRepository.listStudentModules("not-enrolled").isEmpty());
 
 		moduleJpaRepository.registerStudentForModule("R0004444", 24249);
-		assertEquals(2, moduleJpaRepository.listStudentModules("R0004444").size());
+		modules = moduleJpaRepository.listStudentModules("R0004444");
+		assertEquals(2, modules.size());
+		assertEquals(24249, modules.get(0).getCrnNumber());
+		assertEquals(24248, modules.get(1).getCrnNumber());
 
 		moduleJpaRepository.setModuleArchived("COMP8016", 24249, true);
 		List<Module> activeModules = moduleJpaRepository.listStudentModules("R0004444");

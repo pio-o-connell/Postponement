@@ -2,8 +2,6 @@
 
 
 
-<h3>${message}</h3>
-
 <table data-role="table" class="ui-responsive" data-mode="" id="myTable">
 	<thead>
 		<tr>

@@ -1,10 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
-
 <h2>My profile</h2>
 <div class="panel">
 	<h3>Personal details</h3>

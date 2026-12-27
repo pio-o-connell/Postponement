@@ -2,11 +2,22 @@ package com.postponementsystem.context;
 
 import java.io.File;
 import java.net.URL;
+import java.sql.DriverManager;
+import java.util.concurrent.atomic.AtomicReference;
 
+import jakarta.persistence.LockModeType;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.core.io.FileSystemResourceLoader;
 import com.postponementsystem.repository.HerokuDataSourceFactory;
+import com.postponementsystem.repository.MySQL57Dialect;
+import com.postponementsystem.domain.Student;
+import com.postponementsystem.domain.Payment;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -55,6 +66,9 @@ public class DatabaseConfigurationTest {
             assertEquals("jdbc:postgresql://db.example:5432/postponement", dataSource.getUrl());
             assertEquals("user", dataSource.getUsername());
             assertEquals("password", dataSource.getPassword());
+            assertEquals("org.hibernate.dialect.PostgreSQLDialect",
+                    context.getBean(jakarta.persistence.EntityManagerFactory.class)
+                            .unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect().getClass().getName());
         } finally {
             context.close();
         }
@@ -86,6 +100,56 @@ public class DatabaseConfigurationTest {
         assertLocalConfiguration("com.mysql.jdbc.Driver");
     }
 
+    @Test
+    public void mysql57SubmissionUsesCompatiblePessimisticLockSql() throws Exception {
+        String url = "jdbc:hsqldb:mem:mysql57_lock_test";
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+                var statement = connection.createStatement()) {
+            statement.execute("create table student (Student_ID varchar(10) primary key, Archived_At timestamp, "
+                    + "Student_Email varchar(30), Firstname varchar(20), Surname varchar(30))");
+            statement.execute("insert into student (Student_ID, Firstname, Surname) values ('student', 'Test', 'User')");
+            statement.execute("create table payments (Payment_ID bigint primary key, Application_ID bigint, "
+                    + "Application_Type varchar(20), Student_ID varchar(10), Amount_Minor bigint, Currency varchar(3), "
+                    + "Payment_Status varchar(30), Stripe_Payment_Intent_ID varchar(255), "
+                    + "Created_At timestamp, Paid_At timestamp, Updated_At timestamp)");
+            statement.execute("insert into payments (Payment_ID, Application_ID, Application_Type, Student_ID, "
+                    + "Amount_Minor, Currency, Payment_Status) values (1, 1, 'MODULE', 'student', 5000, 'EUR', 'PENDING')");
+        }
+        AtomicReference<String> captured = new AtomicReference<>();
+        StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+                .applySetting("hibernate.connection.url", url)
+                .applySetting("hibernate.connection.username", "sa")
+                .applySetting("hibernate.connection.password", "")
+                .applySetting("hibernate.connection.driver_class", "org.hsqldb.jdbc.JDBCDriver")
+                .applySetting("hibernate.dialect", MySQL57Dialect.class.getName())
+                .applySetting("hibernate.boot.allow_jdbc_metadata_access", "false")
+                .applySetting("hibernate.session_factory.statement_inspector", (StatementInspector) sql -> {
+                    if (sql.toLowerCase().contains("from student") || sql.toLowerCase().contains("from payments"))
+                        captured.set(sql.toLowerCase());
+                    return sql;
+                })
+                .build();
+        try (var factory = new MetadataSources(registry).addAnnotatedClass(Student.class)
+                    .addAnnotatedClass(Payment.class).buildMetadata().buildSessionFactory();
+                var session = factory.openSession()) {
+            var transaction = session.beginTransaction();
+            session.find(Student.class, "student", LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            session.find(Payment.class, 1L, LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            session.clear();
+            Payment payment = session.find(Payment.class, 1L);
+            session.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
+            assertTrue(captured.get().contains(" for update"));
+            assertFalse(captured.get().contains(" for update of "));
+            transaction.rollback();
+        } finally {
+            StandardServiceRegistryBuilder.destroy(registry);
+        }
+    }
+
     private void assertLocalConfiguration(String driverClassName) {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("jdbc.driverClassName", driverClassName)
@@ -99,6 +163,8 @@ public class DatabaseConfigurationTest {
             assertEquals("jdbc:mysql://localhost:3307/spring_project", dataSource.getUrl());
             assertEquals("local-user", dataSource.getUsername());
             assertEquals("local-password", dataSource.getPassword());
+            assertEquals(MySQL57Dialect.class, context.getBean(jakarta.persistence.EntityManagerFactory.class)
+                    .unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect().getClass());
         } finally {
             context.close();
         }

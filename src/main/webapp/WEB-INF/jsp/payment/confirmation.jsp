@@ -5,12 +5,12 @@
 	<c:choose>
 		<c:when test="${verified}">
 			<h2>Payment successful</h2>
-			<p>Your postponement application has been submitted successfully and is awaiting academic review.</p>
+			<p>Your payment has been confirmed. View your application for its current status.</p>
 		</c:when>
 		<c:otherwise>
-			<h2>Payment outstanding</h2>
-			<p class="notice notice-warning"><strong>Payment outstanding - Your application cannot proceed.</strong>
-				Your application is saved, but it has not yet been submitted for academic review.</p>
+			<h2>Payment not confirmed</h2>
+			<p class="notice notice-warning">We could not confirm this checkout. Your application is saved.
+				Check your payment status or contact support before attempting another payment.</p>
 		</c:otherwise>
 	</c:choose>
 	<c:if test="${not empty payment}">

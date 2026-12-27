@@ -1,6 +1,5 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
-<h2 class=ui-field-contains2>${ message}</h2>
 <table data-role="table" class="ui-responsive" data-mode="" id="myTable">
 	<thead>
 		<tr>

@@ -67,6 +67,7 @@ public interface PostponementDAO {
 
 	boolean hasPendingProgrammePostponement(String studentId, String programmeId);
 	boolean isPayableApplication(String applicationType, long applicationId, String studentId);
+	boolean applicationBelongsToStudent(String applicationType, long applicationId, String studentId);
 
 	/**
 	 * This is the method to be used to list all postponements of a particular

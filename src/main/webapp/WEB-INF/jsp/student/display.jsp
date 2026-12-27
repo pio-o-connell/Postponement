@@ -2,8 +2,6 @@
 
 
 
-<h4 style="position: relative; bottom: 60px">${message}</h4>
-
 <table style="position: relative; bottom: 80px" data-role="table"
 	data-mode="" class="ui-responsive" id="myTable">
 	<thead>

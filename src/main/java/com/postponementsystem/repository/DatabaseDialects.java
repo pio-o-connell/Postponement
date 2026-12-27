@@ -4,7 +4,7 @@ package com.postponementsystem.repository;
 public final class DatabaseDialects {
 
 	public static final String POSTGRESQL = "org.hibernate.dialect.PostgreSQLDialect";
-	public static final String MYSQL = "org.hibernate.dialect.MySQLDialect";
+	public static final String MYSQL = "com.postponementsystem.repository.MySQL57Dialect";
 	public static final String HSQL = "org.hibernate.dialect.HSQLDialect";
 
 	private DatabaseDialects() {

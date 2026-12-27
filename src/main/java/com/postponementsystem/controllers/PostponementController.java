@@ -362,6 +362,7 @@ public class PostponementController {
 			postponement.setProgrammeId((String) model.get("studentProgramme"));
 		} catch (org.springframework.dao.DataAccessException e) {
 			model.addAttribute("message", "No programme registration was found for your account.");
+			model.addAttribute("programmeRegistrationNotice", true);
 		}
 		model.addAttribute("postponement", postponement);
 		return "newProgrammePostponementPage2";

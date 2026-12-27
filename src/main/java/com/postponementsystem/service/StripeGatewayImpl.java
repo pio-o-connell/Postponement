@@ -58,12 +58,21 @@ public class StripeGatewayImpl implements StripeGateway {
 
 	@Override
 	public CheckoutSessionResult retrieveCheckoutSession(String sessionId) {
+		Session session = retrieveSession(sessionId);
+		if (!"open".equals(session.getStatus())) {
+			throw new IllegalStateException("Checkout is no longer open; payment confirmation may still be pending.");
+		}
+		return checkoutResult(session);
+	}
+
+	@Override
+	public Session retrieveSession(String sessionId) {
 		try {
 			Session session = Session.retrieve(sessionId, options(null));
-			if (!"open".equals(session.getStatus())) {
-				throw new IllegalStateException("Checkout is no longer open; payment confirmation may still be pending.");
+			if (session == null || !sessionId.equals(session.getId())) {
+				throw new IllegalStateException("Stripe returned a different Checkout session.");
 			}
-			return checkoutResult(session);
+			return session;
 		} catch (StripeException e) {
 			throw new IllegalStateException("Stripe Checkout could not be retrieved: " + e.getMessage(), e);
 		}

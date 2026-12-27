@@ -1,10 +1,6 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
-<c:if test="${not empty message}">
-	<div class="notice" role="status"><c:out value="${message}"/></div>
-</c:if>
-
 <c:set var="paymentRequired" value="${false}"/>
 <c:forEach var="application" items="${programmeApplications}">
 	<c:if test="${application.withdrawable and application.paymentStatus ne 'SUCCEEDED'}">

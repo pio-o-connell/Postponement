@@ -121,6 +121,22 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	}
 
 	@Override
+	public boolean applicationBelongsToStudent(String applicationType, long applicationId, String studentId) {
+		int id = Math.toIntExact(applicationId);
+		if ("MODULE".equals(applicationType)) {
+			return count(em.createQuery("select count(p) from Postponement p where p.posId = :id "
+					+ "and p.groupId is null and p.studentId = :student", Long.class)
+					.setParameter("id", id).setParameter("student", studentId)) > 0;
+		}
+		if ("PROGRAMME".equals(applicationType)) {
+			return count(em.createQuery("select count(p) from ProgrammeApplication p where p.groupId = :id "
+					+ "and p.studentId = :student", Long.class)
+					.setParameter("id", id).setParameter("student", studentId)) > 0;
+		}
+		return false;
+	}
+
+	@Override
 	@Transactional
 	public int approveModulePostponement(String studId, String moduleId) {
 		return execute(em.createQuery("update Postponement p set p.approval = 'True', p.version = p.version + 1 "
