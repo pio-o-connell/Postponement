@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `Amount_Minor` bigint unsigned NOT NULL,
   `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `Payment_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Lecturer_Notification_Status` varchar(20) NOT NULL DEFAULT 'PENDING',
   `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
   `Created_At` datetime NOT NULL,
   `Paid_At` datetime DEFAULT NULL,

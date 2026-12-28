@@ -14,6 +14,7 @@ import org.springframework.ui.ModelMap;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import com.postponementsystem.domain.Payment;
+import com.postponementsystem.repository.PaymentDAO;
 import com.postponementsystem.service.PaymentService;
 
 public class PaymentControllerTest {
@@ -36,6 +37,11 @@ public class PaymentControllerTest {
 		PaymentController controller = new PaymentController();
 		ReflectionTestUtils.setField(controller, "paymentService", service);
 		ReflectionTestUtils.setField(controller, "environment", environment);
+		ReflectionTestUtils.setField(controller, "paymentDAO", Proxy.newProxyInstance(PaymentDAO.class.getClassLoader(),
+				new Class<?>[] { PaymentDAO.class }, (proxy, method, args) -> {
+					if ("claimLecturerNotification".equals(method.getName())) return false;
+					throw new UnsupportedOperationException(method.getName());
+				}));
 		return controller;
 	}
 

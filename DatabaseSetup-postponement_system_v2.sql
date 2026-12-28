@@ -4,8 +4,7 @@
 -- application schema and the default development seed data. It never touches `spring_project` (the previous
 -- database, kept as a fallback) and never drops anything.
 --
--- Safe to run against a fresh server: every statement is CREATE ... IF NOT EXISTS or INSERT IGNORE, so running the
--- script again does not overwrite existing tables or rows.
+-- Fresh database setup only. Do not rerun this script or use it to migrate an existing database.
 --
 -- It does NOT copy student applications or decisions from the previous database.
 --
@@ -192,6 +191,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `Amount_Minor` bigint unsigned NOT NULL,
   `Currency` varchar(3) NOT NULL DEFAULT 'EUR',
   `Payment_Status` varchar(30) NOT NULL DEFAULT 'PENDING',
+  `Lecturer_Notification_Status` varchar(20) NOT NULL DEFAULT 'PENDING',
   `Stripe_Payment_Intent_ID` varchar(255) DEFAULT NULL,
   `Created_At` datetime NOT NULL,
   `Paid_At` datetime DEFAULT NULL,
@@ -200,7 +200,9 @@ CREATE TABLE IF NOT EXISTS `payments` (
   UNIQUE KEY `uk_payment_application` (`Application_Type`,`Application_ID`),
   UNIQUE KEY `uk_payment_intent` (`Stripe_Payment_Intent_ID`),
   KEY `idx_payment_student` (`Student_ID`),
-  KEY `idx_payment_status` (`Payment_Status`)
+  KEY `idx_payment_status` (`Payment_Status`),
+  CONSTRAINT `chk_payment_amount` CHECK (`Amount_Minor` IN (5000, 10000)),
+  CONSTRAINT `chk_payment_currency` CHECK (`Currency` = 'EUR')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `payment_attempts` (
@@ -232,7 +234,10 @@ CREATE TABLE IF NOT EXISTS `refunds` (
   `Updated_At` datetime NOT NULL,
   PRIMARY KEY (`Refund_ID`),
   UNIQUE KEY `uk_refund_stripe` (`Stripe_Refund_ID`),
-  KEY `idx_refund_payment` (`Payment_ID`)
+  KEY `idx_refund_payment` (`Payment_ID`),
+  KEY `idx_refund_status` (`Refund_Status`),
+  CONSTRAINT `chk_refund_amount` CHECK (`Amount_Minor` > 0),
+  CONSTRAINT `chk_refund_currency` CHECK (`Currency` = 'EUR')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (
@@ -244,7 +249,8 @@ CREATE TABLE IF NOT EXISTS `stripe_webhook_events` (
   `Processed_At` datetime DEFAULT NULL,
   `Error_Message` text,
   PRIMARY KEY (`Event_ID`),
-  UNIQUE KEY `uk_stripe_event` (`Stripe_Event_ID`)
+  UNIQUE KEY `uk_stripe_event` (`Stripe_Event_ID`),
+  KEY `idx_webhook_status` (`Processing_Status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 ALTER TABLE `payment_attempts`

@@ -50,7 +50,7 @@ Two concurrent decisions produced one `200` and one `409`; two duplicate submiss
 
 This is a short, local baseline, not proof of acceptable production performance. It does not measure individual database query times, CPU, long-duration behavior, network/Neon latency, real browser interaction or concurrent SSE connections; browser notification verification remains outstanding. The pool queue and mixed-burst p95 warrant further investigation before choosing production settings.
 
-To repeat, use **only a disposable local** `127.0.0.1/postponement_test` PostgreSQL database initialized with `DatabaseSetup-postgresql.sql` and `add-postponement-duplicate-guard-postgresql.sql`. Set `POSTPONEMENT_POSTGRES_LOAD_URL` to its authenticated PostgreSQL URL and run `mvn "-Dtest=PostgresqlHttpLoadTest,AutonomousUiTestEnvironmentTest" test`. The test commits uniquely named synthetic records and removes them afterward; an interruption or cleanup failure can leave records and sequences advance. Never use a production or shared database.
+To repeat, use **only a disposable local** `127.0.0.1/postponement_test` PostgreSQL database initialized with `DatabaseSetup-postgresql.sql`, which includes the duplicate guard. Set `POSTPONEMENT_POSTGRES_LOAD_URL` to its authenticated PostgreSQL URL and run `mvn "-Dtest=PostgresqlHttpLoadTest,AutonomousUiTestEnvironmentTest" test`. The test commits uniquely named synthetic records and removes them afterward; an interruption or cleanup failure can leave records and sequences advance. Never use a production or shared database.
 
 ## Contents
 
@@ -843,7 +843,8 @@ The current implementation, represented by `PostponementController.displayModule
 3. Resolve the student's registered programme and the programme coordinator.
 4. Insert the postponement record and retrieve its generated `Pos_ID`.
 5. Write the uploaded PDF using that ID within the service transaction.
-6. After the service transaction commits, initiate an admissions email notification.
+6. Create the payment obligation in the same submission transaction.
+7. After the transaction commits, initiate an admissions email notification. The review dialog lets the student pay EUR 50 immediately or save the application unpaid and use **Pay Now** later.
 
 The service rolls back the database insert if storing the document fails and registers rollback cleanup for files created by the submission. Local files are not overwritten. Database transactions do not make filesystem or Drive writes atomic: process crashes, unknown outcomes, or cleanup failures can still require manual reconciliation.
 
@@ -858,7 +859,10 @@ The current implementation, represented by `PostponementController.displayProgra
 3. Create one postponement record for each registered module.
 4. Retrieve generated postponement IDs.
 5. Save a copy of the supporting PDF for each generated ID.
-6. Initiate an admissions email notification.
+6. Create one payment obligation for the programme group.
+7. After the transaction commits, initiate an admissions email notification. The student can pay EUR 100 immediately or save the application unpaid and use **Pay Now** later.
+
+The application and PDF remain saved if Checkout is cancelled or cannot be started. The existing POST checkout path is called after submission commits; no new payment page or webhook is required. Lecturer review and lecturer emails follow verified payment, not submission.
 
 The module form and programme summary show only active module offerings registered to the authenticated student by CRN, not every offering in their programme. The controller calls `submitProgrammePostponement(...)`. Its DAO retrieves all registered modules and inserts each row with a generated ID in one transaction. An empty registration set is rejected. If a file write fails, the transaction rolls back and the service attempts to delete files created by that submission. The separate `createProgrammePostponement(...)` DAO method uses a batch insert and does not return IDs.
 
@@ -1005,6 +1009,16 @@ The transactional service registers cleanup for files created by a submission if
 The controller calls `Mail.sendModulePostponementMail(...)` or `Mail.sendProgrammePostponementMail(...)` after submission. Email delivery is an external SMTP side effect.
 
 The controller sends email only after the transactional submission service returns successfully. SMTP remains outside the transaction: delivery failure is logged and shown as a warning without reversing the committed submission. There is no durable outbox or retry mechanism.
+
+After a browser return verifies and commits payment, the payment controller claims the lecturer notification once in the database, then emails the existing lecturer-specific module summaries. Repeated or concurrent returns do not repeat the attempt. Administrators can see **Lecturer notification** on payment details:
+
+- `PENDING`: no attempt has been claimed. For a paid payment this needs checking, especially after an interrupted return.
+- `CLAIMED`: an attempt started but its outcome was not recorded; delivery may have occurred.
+- `SENT`: the configured SMTP sender accepted all messages; this is not proof of delivery.
+- `FAILED`: at least one recipient failed or the recipients could not be determined. Some messages may already have been sent.
+- `LEGACY`: the payment existed before the migration and is excluded from automatic notifications.
+
+There are no automatic retries: administrators must reconcile `PENDING`, `CLAIMED`, `FAILED`, and relevant `LEGACY` records using the application logs and mail system before contacting lecturers manually. Do not blindly retry, since an uncertain or partial send could duplicate mail. A missing lecturer email is reported as a failure. SMTP test mode redirects messages to the configured test recipient and does not establish real lecturer delivery.
 
 ### Outstanding improvements
 
@@ -1174,6 +1188,10 @@ MySQL concurrency and locking behaviour therefore should not be assumed to have 
 
 This area covers creating and configuring either MySQL or PostgreSQL. Install the appropriate database server and command-line client first. Run the commands from the repository root, and use a disposable database for initial testing. These instructions do not migrate existing data.
 
+**Fresh development setup:** use exactly one script: [MySQL](./DatabaseSetup-postponement_system_v2.sql) or [PostgreSQL](./DatabaseSetup-postgresql.sql). Each contains its complete schema and development data; the PostgreSQL script also includes its duplicate-submission guard. Both create publicly documented development accounts, including an administrator: **never run either seeded script against production or Heroku**. Provision production accounts and data securely.
+
+**Maintenance rule:** whenever a change adds or changes database tables, columns, indexes, constraints, triggers, or required development data, update and verify both fresh-setup scripts as part of the same change, as applicable to each database. Update `test-schema.sql`, test fixtures, and the relevant existing-database migrations as necessary. Do not rely on fresh-setup scripts to upgrade existing databases.
+
 <a id="upgrade-database-postponement_system_v2"></a>
 <a id="mysql-setup"></a>
 
@@ -1204,7 +1222,7 @@ The script:
 - Inserts the default data with `INSERT IGNORE`: 2 students, 3 lecturers, 2 programmes (with coordinators), 4 semesters, 4 module offerings (with lecturer assignments), 3 registrations, 6 users, 6 role assignments and 1 sample pending postponement. The data is the same as in [Default academic data](#default-academic-data).
 - Contains unconditional foreign-key additions for the payment tables: **do not rerun it** against an existing schema or treat it as an upgrade script.
 
-The payment additions to the fresh setup script have not been verified against a live MySQL server. Fresh schema creation has also failed under MySQL 8.4's default foreign-key restriction. Test on a disposable database and check for partially created objects after errors; the payment integration is not ready for real payments.
+MySQL 5.7 parses but does not enforce the payment `CHECK` constraints; newer versions may enforce them. Fresh schema creation has also failed under MySQL 8.4's default foreign-key restriction. Test on a disposable database and check for partially created objects after errors; the payment integration is not ready for real payments.
 
 MySQL Workbench is a client, not the database server. The previously documented local port `3307` belonged to MySQL 5.7; check your own server and version. Oracle's [Connector/J 9.7 release notes](https://dev.mysql.com/doc/relnotes/connector-j/en/news-9-7-0.html) specify MySQL 8.0 and later, while its [download page](https://dev.mysql.com/downloads/connector/j/) describes broader compatibility. Resolve that discrepancy before relying on 5.7 in production.
 
@@ -1269,7 +1287,7 @@ CREATE DATABASE postponement_system;
 \q
 ```
 
-Provision an application database account and grant it the permissions required to connect and use the schema. The account running the setup and guard scripts must also be allowed to create the required schema objects and triggers. For Heroku, the provisioned database already exists; use the assigned connection details instead of creating another database.
+Provision an application database account and grant it the permissions required to connect and use the schema. The account running the setup script must also be allowed to create the required schema objects and triggers.
 
 **Create the schema once.** Confirm the destination is the new, empty database before running [`DatabaseSetup-postgresql.sql`](./DatabaseSetup-postgresql.sql). The following example prompts for the database user's password; adjust the host, port, user and database:
 
@@ -1277,24 +1295,25 @@ Provision an application database account and grant it the permissions required 
 psql --host=127.0.0.1 --port=5432 --username=YOUR_DATABASE_USER --dbname=postponement_system --password -v ON_ERROR_STOP=1 -f .\DatabaseSetup-postgresql.sql
 ```
 
-PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. The script creates the application, authentication and payment tables in a transaction; it is not an upgrade script and must not be rerun against an existing schema. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship. It does not copy or seed records: provision initial accounts and roles securely. The MySQL development accounts are not included. Payment additions and live payment workflows have not been verified against PostgreSQL.
+PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. The script creates the application, authentication and payment tables, the duplicate-submission guard and the same development data as the MySQL setup, in one transaction. It is not an upgrade script and must not be rerun against an existing schema. **Do not run it on Heroku or any production database:** it creates known development accounts. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship.
 
-**Add the duplicate-submission guard.** For a fresh schema, run once against the same target:
-
-```powershell
-psql --host=127.0.0.1 --port=5432 --username=YOUR_DATABASE_USER --dbname=postponement_system --password -v ON_ERROR_STOP=1 -f .\add-postponement-duplicate-guard-postgresql.sql
-```
-
-For an existing database, back it up and stop all writers during a maintenance window first. The guard locks the postponements table and refuses to proceed if conflicting pending records exist; resolve conflicts deliberately. It adds a table and trigger, and PostgreSQL application roles that write postponements need permission to lock the relevant student row and read, insert and update the guard table.
+For an existing PostgreSQL database that still needs the duplicate guard, use [the separate guard migration](./add-postponement-duplicate-guard-postgresql.sql) after backing up and stopping all writers. It refuses to proceed if conflicting pending records exist. Application roles that write postponements need permission to lock the relevant student row and read, insert and update the guard table.
 
 **Verification and limitations.** Before the payment additions, schema and representative data operations were checked against an isolated PostgreSQL 18 instance. Those checks do not verify the current payment-enabled schema or every PostgreSQL workflow. The schema uses a case- and accent-insensitive ICU collation for identifiers; it is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison.
 
 ### Payment schema for existing databases
 
-Fresh setup scripts already contain payment tables; do not apply these payment migrations on top of a freshly created schema. For an existing MySQL or PostgreSQL database, back it up first and rehearse the appropriate migration on a disposable copy:
+Fresh setup scripts already contain payment tables and the lecturer-notification column; do not apply these migrations on top of a freshly created schema. For an existing MySQL or PostgreSQL database, back it up, stop all application writers, and rehearse the appropriate migrations on a disposable copy:
 
 - [MySQL payment migration](./database/migrations/mysql/V20261226__add_payment_processing.sql)
 - [PostgreSQL payment migration](./database/migrations/postgresql/V20261226__add_payment_processing.sql)
+
+If the payment tables already exist, do not repeat the payment-table migration. Apply the corresponding new notification-status migration exactly once before deploying this version:
+
+- [MySQL lecturer-notification migration](./database/migrations/mysql/V20261227__add_lecturer_notification_status.sql)
+- [PostgreSQL lecturer-notification migration](./database/migrations/postgresql/V20261227__add_lecturer_notification_status.sql)
+
+All existing payment rows, including unpaid ones, are marked `LEGACY` because earlier versions could already have emailed lecturers before payment. They will not be emailed automatically; reconcile them manually. New payment rows default to `PENDING`. Keep all application instances stopped until the migration and deployment are complete. MySQL DDL is not transactional, so check the schema before recovering from an interrupted migration.
 
 The migrations and payment workflows have not been verified against live MySQL or PostgreSQL. Do not use the payment implementation for real payments. Stripe settings are documented under [Stripe configuration](#stripe-configuration).
 
@@ -1507,7 +1526,7 @@ For an explicitly opted-in local run, place `KEY=value` entries in the ignored `
 
 Set `STRIPE_SECRET_KEY` to a Stripe **test-mode** secret and `APP_BASE_URL` to the local application URL including its context path, for example `http://localhost:8080/PostponementSystem`. Use environment variables or the ignored local `.env` file; never commit secrets. To opt in to `.env`, start the JVM with `-Dpostponement.loadDotEnv=true` and optionally `-Dpostponement.dotEnvPath=<path>`. Values already supplied as environment variables or JVM properties take precedence. If `.env` sets a PostgreSQL `DATABASE_URL` but local MySQL is intended, explicitly clear it with the JVM property `-DDATABASE_URL=` and verify the actual target before applying any schema changes. The test database needs the [payment schema](#payment-schema-for-existing-databases); back up existing data and do not run migrations blindly.
 
-Start the application, sign in as a student, submit a module or programme application, and select **Pay Now** on My Applications. Stripe Checkout should show EUR 50 or EUR 100 respectively. Complete the Sandbox payment using a test card from [Stripe's testing documentation](https://docs.stripe.com/testing); for example, `4242 4242 4242 4242` with a future expiry and any three-digit CVC. Return to the application and check the payment and application status. No local `STRIPE_WEBHOOK_SECRET`, Stripe CLI, or webhook forwarding is required for the browser-return flow.
+Start the application, sign in as a student, and submit a module or programme application. Choose **Pay now** in the review dialog, or choose **Skip payment and pay later** and then **Pay Now** on My Applications. Stripe Checkout should show EUR 50 or EUR 100 respectively. Complete the Sandbox payment using a test card from [Stripe's testing documentation](https://docs.stripe.com/testing); for example, `4242 4242 4242 4242` with a future expiry and any three-digit CVC. Return to the application and check the payment and application status. No local `STRIPE_WEBHOOK_SECRET`, Stripe CLI, or webhook forwarding is required for the browser-return flow.
 
 The browser supplies only the Checkout Session ID; the server retrieves the session directly from Stripe and verifies that it is complete and paid against the stored attempt and application before recording success. Refreshing the return page is idempotent. Leaving or cancelling Checkout does not prove payment failed: the existing open session is reused, and an expired unpaid session can be replaced. If a browser never returns after payment, selecting **Pay Now** again retrieves and confirms an already-paid, complete session rather than creating another. An incomplete session or failed verification remains unconfirmed; check Stripe and contact an administrator before retrying.
 
@@ -1544,7 +1563,7 @@ ALTER TABLE postponements ADD COLUMN Drive_File_ID varchar(255);
 
 Google Drive upload and download have not been verified against the real folder. Configure SMTP using the settings below and verify delivery; notification failures are not retried durably.
 
-The optional `PostgresqlCompatibilityTest` and `PostgresqlConcurrencyTest` are intended only for a disposable database initialized with the schema and guard above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn "-Dtest=PostgresqlCompatibilityTest,PostgresqlConcurrencyTest" test`. The compatibility test rolls back its synthetic records. The concurrency test commits uniquely named fixtures to run independent transactions, then attempts to remove those fixtures; a crash or cleanup failure can leave records behind. PostgreSQL identity sequences can advance. Never point either test at a production or shared database.
+The optional `PostgresqlCompatibilityTest` and `PostgresqlConcurrencyTest` are intended only for a disposable database initialized with the PostgreSQL setup script above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn "-Dtest=PostgresqlCompatibilityTest,PostgresqlConcurrencyTest" test`. The compatibility test rolls back its synthetic records. The concurrency test commits uniquely named fixtures to run independent transactions, then attempts to remove those fixtures; a crash or cleanup failure can leave records behind. PostgreSQL identity sequences can advance. Never point either test at a production or shared database.
 
 On an isolated local PostgreSQL 18.1 cluster, `PostgresqlCompatibilityTest` passed, and `PostgresqlConcurrencyTest` passed for competing submissions with differently cased module IDs and for competing decisions. The concurrency test also checked duplicate submissions identified by CRN and by a differently cased programme ID, direct duplicate inserts at `READ COMMITTED` and `REPEATABLE READ`, and restoring a conflicting pending record. These tests do not establish full PostgreSQL compatibility; see the local 100-user HTTP baseline above for separate performance evidence.
 

@@ -53,7 +53,7 @@ public class Mail implements MailService {
 		Lecturer lecturer = notification.getLecturer();
 		String email = lecturer.getEmail();
 		if (email == null || email.trim().isEmpty()) {
-			return;
+			throw new MailPreparationException("Lecturer email address is not configured for " + lecturer.getLectId());
 		}
 		boolean programme = "PROGRAMME".equals(notification.getApplicationType());
 		String submitted = notification.getSubmittedAt() == null ? "today"

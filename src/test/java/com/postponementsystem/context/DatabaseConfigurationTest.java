@@ -114,7 +114,7 @@ public class DatabaseConfigurationTest {
             statement.execute("insert into student (Student_ID, Firstname, Surname) values ('student', 'Test', 'User')");
             statement.execute("create table payments (Payment_ID bigint primary key, Application_ID bigint, "
                     + "Application_Type varchar(20), Student_ID varchar(10), Amount_Minor bigint, Currency varchar(3), "
-                    + "Payment_Status varchar(30), Stripe_Payment_Intent_ID varchar(255), "
+                    + "Payment_Status varchar(30), Lecturer_Notification_Status varchar(20), Stripe_Payment_Intent_ID varchar(255), "
                     + "Created_At timestamp, Paid_At timestamp, Updated_At timestamp)");
             statement.execute("insert into payments (Payment_ID, Application_ID, Application_Type, Student_ID, "
                     + "Amount_Minor, Currency, Payment_Status) values (1, 1, 'MODULE', 'student', 5000, 'EUR', 'PENDING')");

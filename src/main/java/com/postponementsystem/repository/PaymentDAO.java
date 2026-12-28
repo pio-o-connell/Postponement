@@ -18,6 +18,8 @@ public interface PaymentDAO {
 	PaymentAttempt findAttemptBySessionId(String sessionId);
 	PaymentAttempt findLatestPendingAttempt(long paymentId);
 	void markAttemptPaid(PaymentAttempt attempt, Payment payment, String paymentIntentId);
+	boolean claimLecturerNotification(long paymentId);
+	void finishLecturerNotification(long paymentId, String status);
 	void markAttemptFailed(PaymentAttempt attempt, Payment payment, String status);
 	void markPaymentSucceeded(Payment payment, String paymentIntentId);
 	List<PaymentAttempt> listAttempts(long paymentId);

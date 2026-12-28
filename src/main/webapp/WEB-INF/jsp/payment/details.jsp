@@ -10,6 +10,9 @@
 		<dt>Original amount</dt><dd>&euro;<fmt:formatNumber value="${payment.amountMinor / 100}" minFractionDigits="2" maxFractionDigits="2"/></dd>
 		<dt>Currency</dt><dd><c:out value="${payment.currency}"/></dd>
 		<dt>Payment status</dt><dd><c:out value="${payment.paymentStatus}"/></dd>
+		<sec:authorize access="hasRole('ROLE_ADMIN')">
+			<dt>Lecturer notification</dt><dd><c:out value="${payment.lecturerNotificationStatus}"/></dd>
+		</sec:authorize>
 		<dt>Stripe payment intent</dt><dd><c:out value="${empty payment.stripePaymentIntentId ? 'Not recorded' : payment.stripePaymentIntentId}"/></dd>
 		<dt>Successful payment date</dt><dd><c:choose><c:when test="${not empty payment.paidAt}"><fmt:formatDate value="${payment.paidAt}" pattern="dd MMM yyyy HH:mm"/></c:when><c:otherwise>Not confirmed</c:otherwise></c:choose></dd>
 	</dl>

@@ -10,8 +10,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.Principal;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -43,7 +41,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.LecturerNotification;
 import com.postponementsystem.domain.Mail;
 import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Programme;
@@ -83,6 +80,8 @@ public class PostponementController {
 	private Mail mail;
 	@Autowired
 	private GoogleDriveDocumentStorage driveStorage;
+	@Autowired
+	private PaymentController paymentController;
 
 	/*
 	 * Only these fields may be bound from a submitted form. Identity, lecturer assignment, decision and
@@ -247,11 +246,17 @@ public class PostponementController {
 	@RequestMapping(value = "/addModulePostponementPage2", method = RequestMethod.POST)
 	public String displayModulePostponementPage2(
 			@ModelAttribute("postponement") Postponement postponement,@RequestParam("file") MultipartFile file,
-			BindingResult result, Principal principal, ModelMap model, RedirectAttributes redirectAttributes) {
+			BindingResult result, Principal principal, ModelMap model, RedirectAttributes redirectAttributes,
+			@RequestParam(value = "paymentChoice", required = false) String paymentChoice) {
 		requireStudent(principal, postponement.getStudentId());
 		if (result.hasErrors()) {
 			model.addAttribute("message", "Creation of postponement failed. Check the submitted information.");
 			return "displayError";
+		}
+		if (!validPaymentChoice(paymentChoice)) {
+			model.addAttribute("message", "Choose whether to pay now or pay later. Please select your PDF again.");
+			populateModuleForm(postponement.getStudentId(), model);
+			return "newModulePostponementPage2";
 		}
 
 		Module module;
@@ -279,38 +284,23 @@ public class PostponementController {
 			return "displayError";
 		}
 
-		String notice = "Your module postponement application has been submitted and assigned to the module lecturer.";
+		String notice = "Your module postponement application has been saved and is awaiting payment.";
 		try {
 			mail.sendModulePostponementMail(student.getFirstName() + " " + student.getLastName(),
 					student.getStudentId(), module.getModuleId(), crnNumber);
 		} catch (MailException e) {
 			logger.error("Module postponement committed, but the admissions email failed", e);
-			notice = "Postponement saved, but the admissions notification could not be sent.";
-		}
-		if (!notifyLecturers(Collections.singletonList(postponementId))) {
-			notice += " The lecturer notification could not be sent.";
+			notice = "Postponement saved, but the admissions notification could not be sent. Payment is still required.";
 		}
 		redirectAttributes.addFlashAttribute("message", notice);
+		if ("PAY_NOW".equals(paymentChoice)) {
+			return paymentController.pay("MODULE", postponementId, principal, redirectAttributes);
+		}
 		return "redirect:/student/applications";
 	}
 
-	/** Emails the lecturers of the submitted modules. Failures are logged; the submission is already saved. */
-	private boolean notifyLecturers(Collection<Integer> postponementIds) {
-		try {
-			boolean allSent = true;
-			for (LecturerNotification notification : postponementService.listLecturerNotifications(postponementIds)) {
-				try {
-					mail.sendLecturerNotificationMail(notification);
-				} catch (MailException e) {
-					logger.error("Could not notify lecturer " + notification.getLecturer().getLectId(), e);
-					allSent = false;
-				}
-			}
-			return allSent;
-		} catch (RuntimeException e) {
-			logger.error("Could not work out which lecturers to notify", e);
-			return false;
-		}
+	private boolean validPaymentChoice(String paymentChoice) {
+		return "PAY_NOW".equals(paymentChoice) || "PAY_LATER".equals(paymentChoice);
 	}
 
 	private byte[] validateImage(MultipartFile image) throws IOException {
@@ -408,12 +398,18 @@ public class PostponementController {
 	@RequestMapping(value = "/addProgrammePostponementPage2", method = RequestMethod.POST)
 	public String displayProgrammePostponementPage2(
 			@ModelAttribute("postponement") Postponement postponement,@RequestParam("file") MultipartFile file,
-			BindingResult result, Principal principal, ModelMap model, RedirectAttributes redirectAttributes) {
+			BindingResult result, Principal principal, ModelMap model, RedirectAttributes redirectAttributes,
+			@RequestParam(value = "paymentChoice", required = false) String paymentChoice) {
 		requireStudent(principal, postponement.getStudentId());
 
 		if (result.hasErrors()) {
 			model.addAttribute("message", "Creation of postponement failed. Check the submitted information.");
 			return "displayError";
+		}
+		if (!validPaymentChoice(paymentChoice)) {
+			model.addAttribute("message", "Choose whether to pay now or pay later. Please select your PDF again.");
+			populateProgrammeForm(postponement.getStudentId(), model);
+			return "newProgrammePostponementPage2";
 		}
 		Student student;
 		String programmeId;
@@ -440,19 +436,28 @@ public class PostponementController {
 			logger.error("Programme postponement submission failed", e);
 			return "displayError";
 		}
-		String notice = "Your programme postponement application has been submitted. "
-				+ "Each module has been assigned to its module lecturer.";
+		String notice = "Your programme postponement application has been saved and is awaiting payment.";
 		try {
 			mail.sendProgrammePostponementMail(student.getFirstName() + " " + student.getLastName(),
 					student.getStudentId(), programmeId);
 		} catch (MailException e) {
 			logger.error("Programme postponement committed, but the admissions email failed", e);
-			notice = "Postponement saved, but the admissions notification could not be sent.";
-		}
-		if (!notifyLecturers(postponementIds)) {
-			notice += " The lecturer notification could not be sent.";
+			notice = "Postponement saved, but the admissions notification could not be sent. Payment is still required.";
 		}
 		redirectAttributes.addFlashAttribute("message", notice);
+		if ("PAY_NOW".equals(paymentChoice)) {
+			try {
+				Postponement first = postponementService.getPostponement(postponementIds.get(0));
+				if (first == null) throw new IllegalStateException("Saved programme application could not be found.");
+				Integer groupId = first.getGroupId();
+				if (groupId == null) throw new IllegalStateException("Programme application has no group ID.");
+				return paymentController.pay("PROGRAMME", groupId, principal, redirectAttributes);
+			} catch (IndexOutOfBoundsException | IllegalStateException | DataAccessException e) {
+				logger.error("Programme application saved, but its payment could not be started", e);
+				redirectAttributes.addFlashAttribute("message",
+						"Your application was saved, but payment could not be started. Please use Pay Now in My Applications.");
+			}
+		}
 		return "redirect:/student/applications";
 	}
 	

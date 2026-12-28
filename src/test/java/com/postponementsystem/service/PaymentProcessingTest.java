@@ -11,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.Date;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,6 +39,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.postponementsystem.controllers.PaymentController;
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
+import com.postponementsystem.domain.Lecturer;
+import com.postponementsystem.domain.LecturerNotification;
+import com.postponementsystem.domain.Mail;
 import com.postponementsystem.domain.Refund;
 import com.postponementsystem.repository.PaymentDAO;
 import com.postponementsystem.repository.PostponementDAO;
@@ -52,6 +58,7 @@ public class PaymentProcessingTest {
 	@Autowired private PaymentService service;
 	@Autowired private StripeGateway gateway;
 	@Autowired private PostponementDAO postponements;
+	@Autowired private PostponementService postponementService;
 	@Autowired private DataSource dataSource;
 
 	@Before
@@ -125,13 +132,38 @@ public class PaymentProcessingTest {
 		return payments.createObligation("PROGRAMME", id, "student", 10000);
 	}
 
+	private PaymentController notificationController(Mail mail) {
+		PaymentController controller = new PaymentController();
+		ReflectionTestUtils.setField(controller, "paymentService", service);
+		ReflectionTestUtils.setField(controller, "paymentDAO", payments);
+		ReflectionTestUtils.setField(controller, "postponementDAO", postponements);
+		ReflectionTestUtils.setField(controller, "environment",
+				new MockEnvironment().withProperty("APP_BASE_URL", "https://example.test"));
+		ReflectionTestUtils.setField(controller, "mail", mail);
+		PostponementService notificationService = (PostponementService) java.lang.reflect.Proxy.newProxyInstance(
+				PostponementService.class.getClassLoader(), new Class<?>[] { PostponementService.class },
+				(proxy, method, args) -> {
+					if ("listLecturerNotifications".equals(method.getName())) {
+						if (((java.util.Collection<?>) args[0]).isEmpty()) return Collections.emptyList();
+						return Arrays.asList(
+								new LecturerNotification(new Lecturer("L001", "A", "B", "a@example.test"),
+										"student", "Test Student", "MODULE", "PAYTEST", new Date()),
+								new LecturerNotification(new Lecturer("L002", "C", "D", "b@example.test"),
+										"student", "Test Student", "MODULE", "PAYTEST", new Date()));
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		ReflectionTestUtils.setField(controller, "postponementService", notificationService);
+		return controller;
+	}
+
 	@Test
 	public void checkoutReturnAndRefreshPersistOnePaymentWithoutWebhooks() throws Exception {
 		Payment payment = payment();
-		PaymentController controller = new PaymentController();
-		ReflectionTestUtils.setField(controller, "paymentService", service);
-		ReflectionTestUtils.setField(controller, "environment",
-				new MockEnvironment().withProperty("APP_BASE_URL", "https://example.test"));
+		AtomicInteger sends = new AtomicInteger();
+		PaymentController controller = notificationController(new Mail() {
+			@Override public void sendLecturerNotificationMail(LecturerNotification notification) { sends.incrementAndGet(); }
+		});
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
 		PaymentServiceImpl target = AopTestUtils.getTargetObject(service);
 		ReflectionTestUtils.setField(target, "stripeGateway", new SessionGateway(null));
@@ -147,6 +179,7 @@ public class PaymentProcessingTest {
 					.param("applicationId", applicationId).principal(() -> "student"))
 					.andExpect(status().is3xxRedirection());
 			assertFalse(payments.findById(payment.getPaymentId()).isSucceeded());
+			assertEquals(0, sends.get());
 			assertTrue(postponements.applicationBelongsToStudent("MODULE", payment.getApplicationId(), "student"));
 
 			SessionGateway stripe = new SessionGateway(stripeSession(payment, id, "paid", 5000));
@@ -163,9 +196,93 @@ public class PaymentProcessingTest {
 			assertEquals(PaymentAttempt.PAID, payments.findAttemptBySessionId(id).getAttemptStatus());
 			assertEquals("pi_" + id, payments.findById(payment.getPaymentId()).getStripePaymentIntentId());
 			assertTrue(payments.findById(payment.getPaymentId()).isSucceeded());
+			assertEquals(2, sends.get());
+			assertEquals(Payment.NOTIFICATION_SENT, payments.findById(payment.getPaymentId()).getLecturerNotificationStatus());
 		} finally {
 			ReflectionTestUtils.setField(target, "stripeGateway", gateway);
 		}
+	}
+
+	@Test
+	public void failedNotificationDoesNotUndoPaymentOrRetryOnRefresh() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		AtomicInteger sends = new AtomicInteger();
+		PaymentController controller = notificationController(new Mail() {
+			@Override public void sendLecturerNotificationMail(LecturerNotification notification) {
+				if (sends.incrementAndGet() == 1) throw new org.springframework.mail.MailSendException("SMTP unavailable");
+			}
+		});
+		withGateway(new SessionGateway(stripeSession(payment, attempt.getStripeSessionId(), "paid", 5000)), () -> {
+			for (int i = 0; i < 2; i++) {
+				org.springframework.ui.ModelMap model = new org.springframework.ui.ModelMap();
+				controller.success("MODULE", payment.getApplicationId(), attempt.getStripeSessionId(), () -> "student", model);
+				assertEquals(Boolean.TRUE, model.get("verified"));
+			}
+		});
+		assertEquals("Both lecturers are attempted only once", 2, sends.get());
+		Payment saved = payments.findById(payment.getPaymentId());
+		assertTrue(saved.isSucceeded());
+		assertEquals(Payment.NOTIFICATION_FAILED, saved.getLecturerNotificationStatus());
+	}
+
+	@Test
+	public void notificationClaimIsAtomicAndRequiresSuccessfulPayment() throws Exception {
+		Payment payment = payment();
+		assertFalse(payments.claimLecturerNotification(payment.getPaymentId()));
+		payments.markPaymentSucceeded(payment, "pi_claim_" + payment.getPaymentId());
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			Future<Boolean> first = pool.submit(() -> { start.await(); return payments.claimLecturerNotification(payment.getPaymentId()); });
+			Future<Boolean> second = pool.submit(() -> { start.await(); return payments.claimLecturerNotification(payment.getPaymentId()); });
+			start.countDown();
+			assertNotEquals(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+			assertEquals(Payment.NOTIFICATION_CLAIMED,
+					payments.findById(payment.getPaymentId()).getLecturerNotificationStatus());
+		} finally {
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
+	public void programmePaymentNotifiesUsingTheSavedGroup() {
+		Payment payment = programmePayment();
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		if (jdbc.queryForObject("select count(*) from lecturer where Lect_ID = 'L999'", Integer.class) == 0) {
+			jdbc.update("insert into lecturer (Lect_ID, Firstname, Surname, Lecturer_Email) values ('L999', 'Test', 'Lecturer', 'lecturer@example.test')");
+		}
+		int child = postponements.createPostponementGetId("student", "L999", "PAYTEST", "TEST");
+		jdbc.update("update postponements set Group_ID = ?, Application_Type = 'PROGRAMME' where Pos_ID = ?",
+				payment.getApplicationId(), child);
+		assertTrue(postponements.listPendingPostponementDetailsByLecturer("L999").isEmpty());
+		PaymentAttempt attempt = attempt(payment);
+		AtomicInteger sends = new AtomicInteger();
+		PaymentController controller = notificationController(new Mail() {
+			@Override public void sendLecturerNotificationMail(LecturerNotification notification) {
+				assertEquals("L999", notification.getLecturer().getLectId());
+				assertEquals("PROGRAMME", notification.getApplicationType());
+				sends.incrementAndGet();
+			}
+		});
+		ReflectionTestUtils.setField(controller, "postponementService", postponementService);
+		withGateway(new SessionGateway(stripeSession(payment, attempt.getStripeSessionId(), "paid", 10000)), () -> {
+			org.springframework.ui.ModelMap model = new org.springframework.ui.ModelMap();
+			controller.success("PROGRAMME", payment.getApplicationId(), attempt.getStripeSessionId(), () -> "student", model);
+			assertEquals(Boolean.TRUE, model.get("verified"));
+		});
+		assertEquals(1, sends.get());
+		assertEquals(child, postponements.listPendingPostponementDetailsByLecturer("L999").get(0).getPosId());
+		assertEquals(Payment.NOTIFICATION_SENT, payments.findById(payment.getPaymentId()).getLecturerNotificationStatus());
+	}
+
+	@Test
+	public void legacyNotificationsAreNeverAutomaticallyClaimed() {
+		Payment payment = payment();
+		payments.markPaymentSucceeded(payment, "pi_legacy_" + payment.getPaymentId());
+		new JdbcTemplate(dataSource).update("update payments set Lecturer_Notification_Status = 'LEGACY' where Payment_ID = ?",
+				payment.getPaymentId());
+		assertFalse(payments.claimLecturerNotification(payment.getPaymentId()));
 	}
 
 	@Test

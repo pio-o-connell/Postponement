@@ -69,8 +69,12 @@ public class MailTest {
 		sender = new RecordingJavaMailSender();
 		notification = new LecturerNotification(new Lecturer("L002", "Bo", "Kay", " "), "TEST-001", "Test Student",
 				"MODULE", "PROG1000_Y1", null);
-		configuredMail(sender, false).sendLecturerNotificationMail(notification);
-		org.junit.Assert.assertNull("A lecturer without an email address is skipped", sender.message);
+		try {
+			configuredMail(sender, false).sendLecturerNotificationMail(notification);
+			org.junit.Assert.fail("Missing lecturer email must be reported");
+		} catch (MailPreparationException expected) {
+			org.junit.Assert.assertNull(sender.message);
+		}
 	}
 
 	@Test(expected = MailPreparationException.class)

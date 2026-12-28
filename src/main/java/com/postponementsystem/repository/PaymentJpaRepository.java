@@ -9,6 +9,7 @@ import jakarta.persistence.TypedQuery;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
@@ -151,6 +152,31 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 		lockedPayment.setStripePaymentIntentId(paymentIntentId);
 		lockedPayment.setPaidAt(new Date());
 		lockedPayment.setUpdatedAt(new Date());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public boolean claimLecturerNotification(long paymentId) {
+		return em.createQuery("update Payment p set p.lecturerNotificationStatus = :claimed "
+				+ "where p.paymentId = :id and p.paymentStatus = :paid and p.lecturerNotificationStatus = :pending")
+				.setParameter("claimed", Payment.NOTIFICATION_CLAIMED)
+				.setParameter("id", paymentId)
+				.setParameter("paid", Payment.SUCCEEDED)
+				.setParameter("pending", Payment.NOTIFICATION_PENDING)
+				.executeUpdate() == 1;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void finishLecturerNotification(long paymentId, String status) {
+		if (!Payment.NOTIFICATION_SENT.equals(status) && !Payment.NOTIFICATION_FAILED.equals(status)) {
+			throw new IllegalArgumentException("Invalid lecturer notification status.");
+		}
+		int updated = em.createQuery("update Payment p set p.lecturerNotificationStatus = :status "
+				+ "where p.paymentId = :id and p.lecturerNotificationStatus = :claimed")
+				.setParameter("status", status).setParameter("id", paymentId)
+				.setParameter("claimed", Payment.NOTIFICATION_CLAIMED).executeUpdate();
+		if (updated != 1) throw new IllegalStateException("Lecturer notification claim no longer exists.");
 	}
 
 	@Override

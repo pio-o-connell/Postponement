@@ -5,6 +5,8 @@ import java.net.URI;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
@@ -20,7 +22,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.postponementsystem.domain.Payment;
+import com.postponementsystem.domain.Postponement;
+import com.postponementsystem.domain.LecturerNotification;
+import com.postponementsystem.domain.Mail;
+import com.postponementsystem.repository.PaymentDAO;
+import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.service.PaymentService;
+import com.postponementsystem.service.PostponementService;
 
 @Controller
 public class PaymentController {
@@ -29,6 +37,14 @@ public class PaymentController {
 	private PaymentService paymentService;
 	@Autowired
 	private Environment environment;
+	@Autowired
+	private PaymentDAO paymentDAO;
+	@Autowired
+	private PostponementDAO postponementDAO;
+	@Autowired
+	private PostponementService postponementService;
+	@Autowired
+	private Mail mail;
 
 	@RequestMapping(value = { "/student/payments/pay/{applicationType}/{applicationId}",
 			"/student/payments/checkout/{applicationType}/{applicationId}" }, method = RequestMethod.POST)
@@ -88,12 +104,53 @@ public class PaymentController {
 			verified = false;
 			verificationFailed = true;
 		}
+		if (verified) {
+			try {
+				notifyLecturersAfterPayment(payment);
+			} catch (RuntimeException e) {
+				logger.error("Payment {} succeeded, but lecturer notifications require reconciliation",
+						payment.getPaymentId(), e);
+			}
+		}
 		model.addAttribute("payment", payment);
 		model.addAttribute("verified", verified);
 		model.addAttribute("verificationFailed", verificationFailed);
 		model.addAttribute("applicationType", applicationType);
 		model.addAttribute("applicationId", applicationId);
 		return "paymentConfirmation";
+	}
+
+	private void notifyLecturersAfterPayment(Payment payment) {
+		if (!paymentDAO.claimLecturerNotification(payment.getPaymentId())) return;
+		String outcome = Payment.NOTIFICATION_FAILED;
+		try {
+			List<Integer> ids = new ArrayList<Integer>();
+			if ("MODULE".equals(payment.getApplicationType())) {
+				ids.add(Math.toIntExact(payment.getApplicationId()));
+			} else if ("PROGRAMME".equals(payment.getApplicationType())) {
+				for (Postponement postponement : postponementDAO.listPostponementDetailsByGroup(
+						Math.toIntExact(payment.getApplicationId()))) {
+					ids.add(postponement.getPosId());
+				}
+			} else {
+				throw new IllegalStateException("Unknown application type for lecturer notification.");
+			}
+			List<LecturerNotification> notifications = postponementService.listLecturerNotifications(ids);
+			if (notifications.isEmpty()) throw new IllegalStateException("No lecturers found for paid application.");
+			boolean allSent = true;
+			for (LecturerNotification notification : notifications) {
+				try {
+					mail.sendLecturerNotificationMail(notification);
+				} catch (org.springframework.mail.MailException e) {
+					logger.error("Could not notify lecturer {} for payment {}",
+							notification.getLecturer().getLectId(), payment.getPaymentId(), e);
+					allSent = false;
+				}
+			}
+			if (allSent) outcome = Payment.NOTIFICATION_SENT;
+		} finally {
+			paymentDAO.finishLecturerNotification(payment.getPaymentId(), outcome);
+		}
 	}
 
 	@RequestMapping(value = "/student/payments/cancel", method = RequestMethod.GET)

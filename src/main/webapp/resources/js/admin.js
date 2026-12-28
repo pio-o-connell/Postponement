@@ -135,8 +135,19 @@
 		}
 	});
 
-	// Review step: forms marked data-review-dialog show a summary the student must confirm before the
-	// application is sent. Without JavaScript or <dialog> support the form simply submits as normal.
+	document.addEventListener('DOMContentLoaded', function () {
+		document.querySelectorAll('form[data-review-dialog]').forEach(function (form) {
+			var dialog = document.getElementById(form.getAttribute('data-review-dialog'));
+			if (!dialog || typeof dialog.showModal !== 'function') {
+				var fallback = form.querySelector('[data-payment-fallback]');
+				var continueButton = form.querySelector('[data-review-continue]');
+				if (fallback) fallback.hidden = false;
+				if (continueButton) continueButton.hidden = true;
+			}
+		});
+	});
+
+	// Review step: the chosen payment action submits the original form and PDF.
 	document.addEventListener('submit', function (event) {
 		var form = event.target;
 		var editDialog = form.closest && form.closest('#editStudent');
@@ -196,7 +207,12 @@
 		event.preventDefault();
 		var dialog = confirm.closest('dialog');
 		if (dialog && dialog.reviewForm) {
-			confirm.disabled = true;
+			var choice = dialog.reviewForm.querySelector('[data-payment-choice]');
+			if (!choice || dialog.reviewForm.dataset.submitting === 'true') return;
+			choice.value = confirm.getAttribute('data-confirm-submit');
+			choice.disabled = false;
+			dialog.reviewForm.dataset.submitting = 'true';
+			dialog.querySelectorAll('[data-confirm-submit]').forEach(function (button) { button.disabled = true; });
 			dialog.reviewForm.submit();
 		}
 	});

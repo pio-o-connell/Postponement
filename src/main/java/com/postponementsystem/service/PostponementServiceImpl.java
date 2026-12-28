@@ -364,12 +364,12 @@ public class PostponementServiceImpl implements PostponementService {
 	public List<LecturerNotification> listLecturerNotifications(java.util.Collection<Integer> postponementIds) {
 		java.util.Map<String, LecturerNotification> byLecturer = new java.util.LinkedHashMap<String, LecturerNotification>();
 		if (lecturerDAO == null) {
-			return new ArrayList<LecturerNotification>();
+			throw new IllegalStateException("Lecturer repository is unavailable.");
 		}
 		for (Integer id : postponementIds) {
 			Postponement postponement = postponementDAO.getPostponementDetail(id);
 			if (postponement.getLectId() == null) {
-				continue;
+				throw new IllegalStateException("No lecturer is assigned to postponement " + id);
 			}
 			LecturerNotification notification = byLecturer.get(postponement.getLectId());
 			if (notification == null) {
@@ -377,7 +377,7 @@ public class PostponementServiceImpl implements PostponementService {
 				try {
 					lecturer = lecturerDAO.getLecturer(postponement.getLectId());
 				} catch (EmptyResultDataAccessException e) {
-					continue; // an unknown lecturer simply cannot be notified
+					throw new IllegalStateException("Assigned lecturer not found: " + postponement.getLectId(), e);
 				}
 				notification = new LecturerNotification(lecturer, postponement.getStudentId(),
 						postponement.getStudentName() == null ? postponement.getStudentId() : postponement.getStudentName(),

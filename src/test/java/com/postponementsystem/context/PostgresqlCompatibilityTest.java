@@ -83,6 +83,11 @@ public class PostgresqlCompatibilityTest {
                 assertEquals("Test reason", stored.getReason());
                 assertNotNull(stored.getSubmittedAt());
                 assertEquals(1, postponements.listPostponementDetailsByStudent("tests").size());
+                assertEquals(0, postponements.listPendingPostponementDetailsByLecturer("testl").size());
+                jdbc.update("insert into payments (Application_ID, Application_Type, Student_ID, Amount_Minor, "
+                                + "Payment_Status, Created_At, Paid_At, Updated_At) "
+                                + "values (?, 'MODULE', 'TESTS', 5000, 'SUCCEEDED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                        id);
                 assertEquals(1, postponements.listPendingPostponementDetailsByLecturer("testl").size());
                 assertEquals("TESTPROG", programmes.getProgramme("testprog").getProgrammeId());
 
@@ -93,7 +98,8 @@ public class PostgresqlCompatibilityTest {
 
                 jdbc.execute("SAVEPOINT programme_delete");
                 programmes.deleteProgramme("testprog");
-                assertEquals(0, jdbc.queryForObject("select count(*) from programme", Integer.class).intValue());
+                assertEquals(0, jdbc.queryForObject("select count(*) from programme where Programme_ID = ?",
+                        Integer.class, "TESTPROG").intValue());
                 jdbc.execute("ROLLBACK TO SAVEPOINT programme_delete");
                 jdbc.execute("RELEASE SAVEPOINT programme_delete");
 

@@ -165,7 +165,7 @@ public class PostponementControllerTest {
 		ModelMap moduleModel = new ModelMap();
 		assertEquals("displayError", controller.displayModulePostponementPage2(module, document,
 				new BeanPropertyBindingResult(module, "postponement"), principal("R0004444"), moduleModel,
-				new RedirectAttributesModelMap()));
+				new RedirectAttributesModelMap(), "PAY_LATER"));
 		assertTrue(moduleModel.containsKey("message"));
 
 		Postponement programme = new Postponement();
@@ -174,7 +174,7 @@ public class PostponementControllerTest {
 		ModelMap programmeModel = new ModelMap();
 		assertEquals("displayError", controller.displayProgrammePostponementPage2(programme, document,
 				new BeanPropertyBindingResult(programme, "postponement"), principal("R0004444"), programmeModel,
-				new RedirectAttributesModelMap()));
+				new RedirectAttributesModelMap(), "PAY_LATER"));
 		assertTrue(programmeModel.containsKey("message"));
 		assertEquals(2, calls[0]);
 		assertFalse(mail.sent);
@@ -270,14 +270,14 @@ public class PostponementControllerTest {
 		RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 		MockMultipartFile document = pdfDocument();
 		assertEquals("redirect:/student/applications", controller.displayProgrammePostponementPage2(postponement, document,
-				new BeanPropertyBindingResult(postponement, "postponement"), principal("R0004444"), model, redirect));
+				new BeanPropertyBindingResult(postponement, "postponement"), principal("R0004444"), model, redirect, "PAY_LATER"));
 		assertEquals(1, submissions[0]);
 		assertTrue(redirect.getFlashAttributes().get("message").toString().contains("saved"));
 		assertTrue(redirect.getFlashAttributes().get("message").toString().contains("notification"));
 	}
 
 	@Test
-	public void routedLecturersAreNotifiedAndAFailedLecturerEmailDoesNotUndoTheSubmission() throws IOException {
+	public void unpaidSubmissionDoesNotNotifyLecturers() throws IOException {
 		final java.util.List<String> notified = new java.util.ArrayList<String>();
 		PostponementService postponements = proxy(PostponementService.class, new InvocationHandler() {
 			public Object invoke(Object proxy, Method method, Object[] args) {
@@ -332,10 +332,8 @@ public class PostponementControllerTest {
 		RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 		assertEquals("redirect:/student/applications", controller.displayProgrammePostponementPage2(postponement,
 				pdfDocument(), new BeanPropertyBindingResult(postponement, "postponement"), principal("R0004444"),
-				new ModelMap(), redirect));
-		assertEquals("Every routed lecturer is attempted even after one failure",
-				java.util.Arrays.asList("ann@example.test", "bo@example.test"), notified);
-		assertTrue(redirect.getFlashAttributes().get("message").toString().contains("lecturer notification"));
+				new ModelMap(), redirect, "PAY_LATER"));
+		assertTrue("Unpaid applications must not notify lecturers", notified.isEmpty());
 	}
 
 	@Test
@@ -375,7 +373,7 @@ public class PostponementControllerTest {
 
 		assertEquals("newProgrammePostponementPage2", controller.displayProgrammePostponementPage2(postponement, spoofedPdf,
 				new BeanPropertyBindingResult(postponement, "postponement"), principal("R0004444"), model,
-				new RedirectAttributesModelMap()));
+				new RedirectAttributesModelMap(), "PAY_LATER"));
 		assertEquals(0, submissions[0]);
 	}
 
@@ -383,6 +381,7 @@ public class PostponementControllerTest {
 	public void mvcAcceptsMultipartSubmissionAndPostDecisionButNotLegacyGetDecisions() throws Exception {
 		final int[] submissions = new int[1];
 		final int[] decisions = new int[1];
+		final java.util.List<String> checkouts = new java.util.ArrayList<String>();
 		PostponementService postponements = proxy(PostponementService.class, new InvocationHandler() {
 			public Object invoke(Object proxy, Method method, Object[] args) {
 				if ("submitModulePostponement".equals(method.getName())) {
@@ -398,7 +397,9 @@ public class PostponementControllerTest {
 					return null;
 				}
 				if ("getPostponement".equals(method.getName())) {
-					return new Postponement(1, "R0004444", "L001", "KCMSD_Y5", "COMP8040");
+					Postponement postponement = new Postponement(1, "R0004444", "L001", "KCMSD_Y5", "COMP8040");
+					postponement.setGroupId(99);
+					return postponement;
 				}
 				if ("listPostponements".equals(method.getName()) || "listPostponementsByStudent".equals(method.getName())
 						|| "listLecturerNotifications".equals(method.getName())) {
@@ -420,6 +421,13 @@ public class PostponementControllerTest {
 		ReflectionTestUtils.setField(controller, "moduleService", modules);
 		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
 		ReflectionTestUtils.setField(controller, "mail", new RecordingMail());
+		ReflectionTestUtils.setField(controller, "paymentController", new PaymentController() {
+			@Override public String pay(String type, long id, Principal principal,
+					org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+				checkouts.add(type + "-" + id);
+				return "redirect:https://checkout.stripe.test/session";
+			}
+		});
 		ReflectionTestUtils.setField(controller, "servletContext", new MockServletContext() {
 			@Override
 			public String getRealPath(String path) {
@@ -430,24 +438,51 @@ public class PostponementControllerTest {
 		resolver.setPrefix("/WEB-INF/jsp/");
 		resolver.setSuffix(".jsp");
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).setViewResolvers(resolver).build();
+		for (String choice : new String[] { "", "invalid" }) {
+			assertEquals("newModulePostponementPage2", mvc.perform(multipart("/admin/postponement/addModulePostponementPage2")
+					.file(pdfDocument()).param("studentId", "R0004444").param("crn", "24248")
+					.param("reason", "Illness").param("paymentChoice", choice).principal(principal("R0004444")))
+					.andReturn().getModelAndView().getViewName());
+			assertEquals("newProgrammePostponementPage2", mvc.perform(multipart("/admin/postponement/addProgrammePostponementPage2")
+					.file(pdfDocument()).param("studentId", "R0004444").param("reason", "Illness")
+					.param("paymentChoice", choice).principal(principal("R0004444")))
+					.andReturn().getModelAndView().getViewName());
+		}
+		assertEquals(0, submissions[0]);
 		assertEquals(302, mvc.perform(multipart("/admin/postponement/addModulePostponementPage2")
 				.file(pdfDocument())
 				.param("studentId", "R0004444").param("crn", "24248").param("reason", "Illness")
+				.param("paymentChoice", "PAY_LATER")
 				.principal(principal("R0004444")))
 				.andReturn().getResponse().getStatus());
 		assertEquals(1, submissions[0]);
 		assertEquals("redirect:/student/applications", mvc.perform(multipart("/admin/postponement/addProgrammePostponementPage2")
 				.file(pdfDocument(5242880))
 				.param("studentId", "R0004444").param("reason", "Illness")
+				.param("paymentChoice", "PAY_LATER")
 				.principal(principal("R0004444")))
 				.andReturn().getModelAndView().getViewName());
 		assertEquals(2, submissions[0]);
+		assertTrue(checkouts.isEmpty());
 		assertEquals("newModulePostponementPage2", mvc.perform(multipart("/admin/postponement/addModulePostponementPage2")
 				.file(pdfDocument(5242881))
 				.param("studentId", "R0004444").param("crn", "24248").param("reason", "Illness")
+				.param("paymentChoice", "PAY_LATER")
 				.principal(principal("R0004444")))
 				.andReturn().getModelAndView().getViewName());
 		assertEquals(2, submissions[0]);
+		assertEquals("redirect:https://checkout.stripe.test/session", mvc.perform(
+				multipart("/admin/postponement/addModulePostponementPage2").file(pdfDocument())
+					.param("studentId", "R0004444").param("crn", "24248").param("reason", "Illness")
+					.param("paymentChoice", "PAY_NOW").principal(principal("R0004444")))
+				.andReturn().getModelAndView().getViewName());
+		assertEquals("redirect:https://checkout.stripe.test/session", mvc.perform(
+				multipart("/admin/postponement/addProgrammePostponementPage2").file(pdfDocument())
+					.param("studentId", "R0004444").param("reason", "Illness")
+					.param("paymentChoice", "PAY_NOW").principal(principal("R0004444")))
+				.andReturn().getModelAndView().getViewName());
+		assertEquals(java.util.Arrays.asList("MODULE-1", "PROGRAMME-99"), checkouts);
+		assertEquals(4, submissions[0]);
 		assertEquals(302, mvc.perform(post("/admin/postponement/modify/id/1/decision")
 				.principal(principal("L001")).param("approval", "Rejected").param("rejectionReason", "reason"))
 				.andReturn().getResponse().getStatus());
@@ -494,6 +529,7 @@ public class PostponementControllerTest {
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
 		mvc.perform(multipart("/admin/postponement/addModulePostponementPage2").file(pdfDocument())
 				.param("studentId", "R0004444").param("crn", "24248").param("reason", "Illness")
+				.param("paymentChoice", "PAY_LATER")
 				.param("lectId", "L003").param("approval", "True").param("decisionLecturerId", "L003")
 				.principal(principal("R0004444")));
 		assertEquals("R0004444", submitted[0][0]);

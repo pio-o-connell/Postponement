@@ -111,6 +111,7 @@ CREATE TABLE payments (
     Amount_Minor BIGINT NOT NULL,
     Currency VARCHAR(3) DEFAULT 'EUR' NOT NULL,
     Payment_Status VARCHAR(30) DEFAULT 'PENDING' NOT NULL,
+    Lecturer_Notification_Status VARCHAR(20) DEFAULT 'PENDING' NOT NULL,
     Stripe_Payment_Intent_ID VARCHAR(255),
     Created_At TIMESTAMP NOT NULL,
     Paid_At TIMESTAMP,

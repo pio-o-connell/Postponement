@@ -87,9 +87,11 @@ public class SubmissionPaymentUiTest {
 		new Select(driver.findElement(By.id("crn"))).selectByVisibleText("Cloud Application Frameworks");
 		driver.findElement(By.id("reason")).sendKeys("Medical appointment");
 		driver.findElement(By.xpath("//button[normalize-space()='Continue']")).click();
+		assertTrue(driver.findElement(By.cssSelector("#reviewSubmission[open] [data-confirm-submit='PAY_NOW']"))
+				.getText().contains("50"));
 		new WebDriverWait(driver, Duration.ofSeconds(10))
 				.until(ExpectedConditions.elementToBeClickable(
-						By.cssSelector("#reviewSubmission[open] [data-confirm-submit]"))).click();
+						By.cssSelector("#reviewSubmission[open] [data-confirm-submit='PAY_LATER']"))).click();
 
 		new WebDriverWait(driver, Duration.ofSeconds(15))
 				.until(ExpectedConditions.urlContains("/student/applications"));
@@ -117,6 +119,41 @@ public class SubmissionPaymentUiTest {
 	}
 
 	@Test
+	public void programmeCanBeSavedUnpaidFromReview() throws Exception {
+		try (java.sql.Connection connection = dataSource.getConnection()) {
+			assertTrue("Browser test cleanup requires the isolated in-memory database",
+					connection.getMetaData().getURL().startsWith("jdbc:hsqldb:mem:postponement-ui-tests"));
+		}
+		String baseUrl = System.getProperty("postponement.ui.baseUrl", "http://localhost:8080/PostponementSystem")
+				.replaceAll("/+$", "");
+		UiLogin.loginAs(driver, baseUrl, "R0004444");
+		driver.get(baseUrl + "/admin/postponement/addProgrammePostponementPage1");
+		driver.findElement(By.id("reason")).sendKeys("Medical appointment");
+		driver.findElement(By.id("file")).sendKeys(
+				new File("src/main/webapp/resources/form/Withdrawal_Form.pdf").getAbsolutePath());
+		driver.findElement(By.xpath("//button[normalize-space()='Continue']")).click();
+		assertTrue(driver.findElement(By.cssSelector("#reviewSubmission[open] [data-confirm-submit='PAY_NOW']"))
+				.getText().contains("100"));
+		driver.findElement(By.cssSelector("#reviewSubmission[open] [data-confirm-submit='PAY_LATER']")).click();
+		new WebDriverWait(driver, Duration.ofSeconds(15)).until(ExpectedConditions.urlContains("/student/applications"));
+		Postponement application = postponementDAO.listPostponementsByStudent("R0004444").stream()
+				.filter(row -> row.getGroupId() != null).findFirst().orElseThrow();
+		try {
+			Payment payment = paymentDAO.findByApplication("PROGRAMME", application.getGroupId());
+			assertNotNull(payment);
+			assertEquals("PENDING", payment.getPaymentStatus());
+			assertTrue(driver.findElement(By.tagName("body")).getText().contains("Pay Now"));
+		} finally {
+			JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+			jdbc.update("delete from postponement_history where Pos_ID in (select Pos_ID from postponements where Group_ID = ?)",
+					application.getGroupId());
+			jdbc.update("delete from payments where Application_Type = 'PROGRAMME' and Application_ID = ?", application.getGroupId());
+			jdbc.update("delete from postponements where Group_ID = ?", application.getGroupId());
+			jdbc.update("delete from programme_application where Group_ID = ?", application.getGroupId());
+		}
+	}
+
+	@Test
 	public void unregisteredModuleErrorIsShownOnceAndCanBeDismissed() {
 		String baseUrl = System.getProperty("postponement.ui.baseUrl", "http://localhost:8080/PostponementSystem")
 				.replaceAll("/+$", "");
@@ -131,7 +168,7 @@ public class SubmissionPaymentUiTest {
 		driver.findElement(By.xpath("//button[normalize-space()='Continue']")).click();
 		new WebDriverWait(driver, Duration.ofSeconds(10))
 				.until(ExpectedConditions.elementToBeClickable(
-						By.cssSelector("#reviewSubmission[open] [data-confirm-submit]"))).click();
+						By.cssSelector("#reviewSubmission[open] [data-confirm-submit='PAY_LATER']"))).click();
 
 		assertDismissibleOnce("Creation of postponement failed. The selected module is not registered to this student.");
 	}

@@ -13,6 +13,7 @@
 			action="${ctx}/admin/postponement/addModulePostponementPage2" modelAttribute="postponement" cssClass="stacked-form">
 			<form:errors path="*" cssClass="errorblock" element="div" />
 			<form:hidden path="studentId" value="${studentId}" />
+			<input type="hidden" name="paymentChoice" value="" disabled data-payment-choice>
 
 			<div class="form-field">
 				<label for="crn">Module to postpone</label>
@@ -36,18 +37,26 @@
 
 			<p class="hint">Your programme and the lecturer who will review the application are assigned automatically.</p>
 			<div>
-				<button type="submit" class="button">Continue</button>
+				<button type="submit" class="button" data-review-continue>Continue</button>
 				<a class="button button-secondary" href="${ctx}/student/submit">Cancel</a>
 			</div>
+			<div data-payment-fallback hidden>
+				<p>Choose how to pay. Lecturer review begins after payment is confirmed.</p>
+				<button type="submit" name="paymentChoice" value="PAY_NOW" class="button">Pay &euro;50 now</button>
+				<button type="submit" name="paymentChoice" value="PAY_LATER" class="button button-secondary">Skip payment and pay later</button>
+			</div>
+			<noscript><style>[data-payment-fallback] { display: block !important; } [data-review-continue] { display: none; }</style></noscript>
 		</form:form>
 
 		<dialog id="reviewSubmission" class="modal" aria-labelledby="reviewSubmissionTitle">
 			<div class="modal-head"><h2 id="reviewSubmissionTitle">Review your application</h2></div>
 			<div class="modal-body">
-				<p>Please check the details below. Once submitted, the application is sent to the module lecturer.</p>
+				<p>Please check the details below. The lecturer can review your application after payment is confirmed.</p>
+				<p>If you pay later, use Pay Now in My Applications.</p>
 				<dl class="detail-list">
 					<dt>Student</dt><dd><c:out value="${studentFirstName} ${studentLastName}"/> (<c:out value="${studentId}"/>)</dd>
 					<dt>Postponement type</dt><dd>Module postponement</dd>
+					<dt>Fee</dt><dd>&euro;50.00</dd>
 					<dt>Module</dt><dd data-review-from="crn"></dd>
 					<dt>Reason</dt><dd data-review-from="reason" class="preserve-lines"></dd>
 					<dt>Document</dt><dd data-review-from="file"></dd>
@@ -55,7 +64,8 @@
 			</div>
 			<div class="modal-actions">
 				<button type="button" class="button button-secondary" data-close-dialog>Go back and edit</button>
-				<button type="button" class="button" data-confirm-submit>Confirm and submit</button>
+				<button type="button" class="button" data-confirm-submit="PAY_NOW">Pay &euro;50 now</button>
+				<button type="button" class="button button-secondary" data-confirm-submit="PAY_LATER">Skip payment and pay later</button>
 			</div>
 		</dialog>
 	</c:otherwise>

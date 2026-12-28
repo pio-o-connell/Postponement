@@ -23,6 +23,10 @@ public class Payment {
 	public static final String EXPIRED = "EXPIRED";
 	public static final String CANCELLED = "CANCELLED";
 	public static final String EUR = "EUR";
+	public static final String NOTIFICATION_PENDING = "PENDING";
+	public static final String NOTIFICATION_CLAIMED = "CLAIMED";
+	public static final String NOTIFICATION_SENT = "SENT";
+	public static final String NOTIFICATION_FAILED = "FAILED";
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -46,6 +50,9 @@ public class Payment {
 
 	@Column(name = "Payment_Status", nullable = false, length = 30)
 	private String paymentStatus = PENDING;
+
+	@Column(name = "Lecturer_Notification_Status", nullable = false, length = 20)
+	private String lecturerNotificationStatus = NOTIFICATION_PENDING;
 
 	@Column(name = "Stripe_Payment_Intent_ID", length = 255)
 	private String stripePaymentIntentId;
@@ -76,6 +83,8 @@ public class Payment {
 	public void setCurrency(String currency) { this.currency = currency; }
 	public String getPaymentStatus() { return paymentStatus; }
 	public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+	public String getLecturerNotificationStatus() { return lecturerNotificationStatus; }
+	public void setLecturerNotificationStatus(String status) { this.lecturerNotificationStatus = status; }
 	public String getStripePaymentIntentId() { return stripePaymentIntentId; }
 	public void setStripePaymentIntentId(String stripePaymentIntentId) { this.stripePaymentIntentId = stripePaymentIntentId; }
 	public Date getCreatedAt() { return createdAt; }

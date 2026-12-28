@@ -1,0 +1,130 @@
+package com.postponementsystem.context;
+
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
+
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Table;
+
+import org.junit.Test;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+
+public class DatabaseSetupScriptsTest {
+	@Test
+	public void freshSchemasContainMappedEntityColumns() throws Exception {
+		String mysql = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
+		String postgres = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
+		ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+		scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
+		var entities = scanner.findCandidateComponents("com.postponementsystem.domain");
+		assertTrue("No persistence entities found", !entities.isEmpty());
+		for (var bean : entities) {
+			Class<?> entity = Class.forName(bean.getBeanClassName());
+			Table table = entity.getAnnotation(Table.class);
+			assertNotNull(entity.getName() + " needs a table mapping", table);
+			String mysqlTable = tableDefinition(mysql, table.name());
+			String postgresTable = tableDefinition(postgres, table.name());
+			Map<String, String> overrides = new HashMap<>();
+			AttributeOverride one = entity.getAnnotation(AttributeOverride.class);
+			if (one != null) overrides.put(one.name(), one.column().name());
+			AttributeOverrides many = entity.getAnnotation(AttributeOverrides.class);
+			if (many != null) {
+				for (AttributeOverride override : many.value()) overrides.put(override.name(), override.column().name());
+			}
+			for (Class<?> type = entity; type != null && type != Object.class; type = type.getSuperclass()) {
+				for (Field field : type.getDeclaredFields()) {
+					Column column = field.getAnnotation(Column.class);
+					JoinColumn join = field.getAnnotation(JoinColumn.class);
+					String name = column != null ? overrides.getOrDefault(field.getName(), column.name())
+							: join != null ? join.name() : "";
+					if (name.isBlank()) continue;
+					if (!(entity.getSimpleName().equals("PostponementDocument") && name.equals("Drive_File_ID"))) {
+						assertColumn(mysqlTable, table.name(), name, "MySQL");
+					}
+					assertColumn(postgresTable, table.name(), name, "PostgreSQL");
+				}
+			}
+		}
+	}
+
+	@Test
+	public void postgresFreshSetupAndMigrationUseTheSameDuplicateGuard() throws Exception {
+		String setup = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
+		String migration = Files.readString(Path.of("add-postponement-duplicate-guard-postgresql.sql"));
+		Pattern function = Pattern.compile("(?s)CREATE FUNCTION guard_pending_postponement\\(\\).*?\\$\\$;");
+		Matcher fresh = function.matcher(setup);
+		Matcher existing = function.matcher(migration);
+		assertTrue("Missing duplicate guard in PostgreSQL setup", fresh.find());
+		assertTrue("Missing duplicate guard in PostgreSQL migration", existing.find());
+		assertEquals(existing.group(), fresh.group());
+		assertTrue(setup.contains("CREATE TRIGGER postponement_pending_guard"));
+	}
+
+	@Test
+	public void developmentFixturesMatchAcrossDatabases() throws Exception {
+		String mysql = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
+		String postgres = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
+		for (String table : new String[] { "lecturer", "student", "programme", "semester", "modules",
+				"registration", "users", "user_roles", "postponements" }) {
+			Pattern insert = Pattern.compile("(?is)INSERT\\s+(?:IGNORE\\s+)?INTO\\s+`?"
+					+ Pattern.quote(table) + "`?\\s*\\((.*?)\\)\\s*VALUES\\s*(.*?);");
+			Matcher mysqlInsert = insert.matcher(mysql);
+			Matcher postgresInsert = insert.matcher(postgres);
+			assertTrue("Missing MySQL fixture for " + table, mysqlInsert.find());
+			assertTrue("Missing PostgreSQL fixture for " + table, postgresInsert.find());
+			assertEquals(table + " fixture columns differ",
+					normalizeSql(mysqlInsert.group(1)), normalizeSql(postgresInsert.group(1)));
+			String mysqlValues = normalizeSql(mysqlInsert.group(2));
+			String postgresValues = normalizeSql(postgresInsert.group(2));
+			if (table.equals("users")) postgresValues = postgresValues.replace(",true)", ",1)");
+			assertEquals(table + " fixture values differ", mysqlValues, postgresValues);
+		}
+	}
+
+	private String normalizeSql(String sql) {
+		StringBuilder normalized = new StringBuilder();
+		boolean quoted = false;
+		for (int i = 0; i < sql.length(); i++) {
+			char character = sql.charAt(i);
+			if (character == '\'') {
+				if (quoted && i + 1 < sql.length() && sql.charAt(i + 1) == '\'') {
+					normalized.append("''");
+					i++;
+					continue;
+				}
+				quoted = !quoted;
+			}
+			if (quoted || (!Character.isWhitespace(character) && character != '`')) {
+				normalized.append(quoted ? character : Character.toLowerCase(character));
+			}
+		}
+		return normalized.toString();
+	}
+
+	private String tableDefinition(String sql, String name) {
+		Pattern pattern = Pattern.compile("(?ims)^\\s*CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?"
+				+ Pattern.quote(name) + "`?\\s*\\((.*?)^\\s*\\)\\s*(?:ENGINE\\s*=[^;]*)?;");
+		Matcher matcher = pattern.matcher(sql);
+		assertTrue("Missing setup table " + name, matcher.find());
+		return matcher.group(1);
+	}
+
+	private void assertColumn(String definition, String table, String column, String database) {
+		Pattern pattern = Pattern.compile("(?im)^\\s*`?" + Pattern.quote(column) + "`?\\s+");
+		assertTrue(database + " setup is missing " + table + "." + column, pattern.matcher(definition).find());
+	}
+}
