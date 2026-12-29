@@ -21,6 +21,9 @@ public class ModuleServiceImpl implements ModuleService {
 	private ModuleDAO moduleDAO;
 	@Autowired(required = false)
 	private PostponementDAO postponementDAO;
+	@Autowired(required = false)
+	private AcademicStructureService academicService;
+	private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(ModuleServiceImpl.class);
 	
 	@Override
 	public void setModuleDAO(ModuleDAO moduleDAO) {
@@ -126,6 +129,21 @@ public class ModuleServiceImpl implements ModuleService {
 	public void replaceStudentRegistrations(String studId, String programmeId, List<Integer> crns,
 			boolean confirmed) {
 		moduleDAO.replaceStudentRegistrations(studId, programmeId, crns, confirmed);
+		mirrorRegistrations(studId);
+	}
+
+	/** Keeps module_registration in step with the legacy registration table. */
+	private void mirrorRegistrations(String studId) {
+		if (academicService == null) {
+			return;
+		}
+		List<Integer> crns = moduleDAO.listStudentRegistrations(studId).stream()
+				.map(Registration::getCrnNumber).toList();
+		List<Integer> missing = academicService.mirrorLegacyRegistrations(studId, crns);
+		if (!missing.isEmpty()) {
+			logger.warn("Student {} is registered for CRNs {} that have no module offering yet; "
+					+ "create them on /admin/academic so they appear in the new model.", studId, missing);
+		}
 	}
 
 	@Override
@@ -153,7 +171,7 @@ public class ModuleServiceImpl implements ModuleService {
 	@Transactional(rollbackFor = Exception.class)
 	public void registerStudentForModule(String studId, int crnNumber) {
 		moduleDAO.registerStudentForModule(studId, crnNumber);
-
+		mirrorRegistrations(studId);
 	}
 
 	@Override

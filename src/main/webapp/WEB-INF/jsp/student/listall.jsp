@@ -39,7 +39,7 @@
 							<td><h3><c:out value="${student.firstName}"/></h3></td>
 							<td><h3><c:out value="${student.lastName}"/></h3></td>
 							<td><c:choose>
-								<c:when test="${not empty studentProgrammes[student.studentId]}"><c:forEach var="programme" items="${studentProgrammes[student.studentId]}" varStatus="status"><c:if test="${not status.first}">, </c:if><c:out value="${programme}"/></c:forEach></c:when>
+								<c:when test="${not empty studentEnrolments[student.studentId]}"><c:forEach var="enrolment" items="${studentEnrolments[student.studentId]}" varStatus="status"><c:if test="${not status.first}"><br></c:if><c:out value="${enrolment.programmeName}"/> (<c:out value="${enrolment.programmeCode}"/>), Year <c:out value="${enrolment.yearNumber}"/></c:forEach></c:when>
 								<c:otherwise>No programme</c:otherwise>
 							</c:choose></td>
 							<td><h3><c:out value="${student.email}"/></h3></td>

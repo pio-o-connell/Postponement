@@ -24,51 +24,50 @@
 			<table id="myTable">
 				<thead>
 					<tr>
-						<th>Programme ID</th>
-						<th>Number of years</th>
-						<th>Programme year</th>
+						<th>Programme</th>
+						<th>Code</th>
+						<th>Years</th>
+						<th>Modules</th>
 						<th>Coordinator</th>
 						<th>Actions</th>
 					</tr>
 				</thead>
 				<tbody>
 					<c:forEach var="programme" items="${programmes}">
-						<c:set var="coordinatorName" value=""/>
-						<c:forEach var="lecturer" items="${lecturers}">
-							<c:if test="${lecturer.lectId eq programme.coordinatorId}">
-								<c:set var="coordinatorName" value="${lecturer.firstName} ${lecturer.lastName}"/>
-							</c:if>
-						</c:forEach>
+						<c:set var="coordinatorLabel" value="${empty programme.coordinatorId ? 'Unassigned' : programme.coordinatorName}"/>
 						<tr>
-							<td><a href="${ctx}/admin/programme/display/id/<c:out value='${programme.programmeId}'/>" class="ui-btn ui-corner-all"><c:out value="${programme.programmeId}"/></a></td>
+							<td><h3><c:out value="${programme.name}"/></h3></td>
+							<td><a href="${ctx}/admin/programme/display/id/<c:out value='${programme.code}'/>" class="ui-btn ui-corner-all"><c:out value="${programme.code}"/></a></td>
 							<td><h3><c:out value="${programme.numYears}"/></h3></td>
-							<td><h3><c:out value="${programme.progYear}"/></h3></td>
+							<td><c:out value="${programme.moduleCount}"/></td>
 							<td><c:choose>
-								<c:when test="${not empty coordinatorName}"><c:out value="${coordinatorName}"/></c:when>
+								<c:when test="${not empty programme.coordinatorId}"><c:out value="${programme.coordinatorName}"/></c:when>
 								<c:otherwise><span class="status status-pending">Unassigned</span></c:otherwise>
 							</c:choose></td>
 							<td>
 								<div class="action-pills">
 									<button type="button" class="pill pill-view" data-dialog="viewProgramme"
-										data-programme-id="<c:out value='${programme.programmeId}'/>"
+										data-programme-id="<c:out value='${programme.code}'/>"
+										data-programme-name="<c:out value='${programme.name}'/>"
 										data-num-years="<c:out value='${programme.numYears}'/>"
-										data-prog-year="<c:out value='${programme.progYear}'/>"
-										data-coordinator-name="<c:out value='${empty coordinatorName ? "Unassigned" : coordinatorName}'/>">View</button>
+										data-module-count="<c:out value='${programme.moduleCount}'/>"
+										data-coordinator-name="<c:out value='${coordinatorLabel}'/>">View</button>
 									<c:choose>
 										<c:when test="${showArchived}">
-											<form class="inline" method="post" action="${ctx}/admin/programme/restore/<c:out value='${programme.programmeId}'/>">
+											<form class="inline" method="post" action="${ctx}/admin/programme/restore/<c:out value='${programme.code}'/>">
 												<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 												<button type="submit" class="pill pill-neutral">Restore</button>
 											</form>
 										</c:when>
 										<c:otherwise>
 									<button type="button" class="pill pill-edit" data-dialog="editProgramme"
-										data-programme-id="<c:out value='${programme.programmeId}'/>"
+										data-programme-id="<c:out value='${programme.code}'/>"
+										data-programme-name="<c:out value='${programme.name}'/>"
 										data-num-years="<c:out value='${programme.numYears}'/>"
-										data-prog-year="<c:out value='${programme.progYear}'/>"
 										data-coordinator-id="<c:out value='${programme.coordinatorId}'/>">Edit</button>
 									<button type="button" class="pill pill-delete" data-dialog="deleteProgramme"
-										data-programme-id="<c:out value='${programme.programmeId}'/>">Delete</button>
+										data-programme-id="<c:out value='${programme.code}'/>"
+										data-programme-name="<c:out value='${programme.name}'/>">Delete</button>
 										</c:otherwise>
 									</c:choose>
 								</div>
@@ -94,11 +93,13 @@
 	<div class="modal-head"><h2 id="viewProgrammeTitle">Programme details</h2></div>
 	<div class="modal-body">
 		<dl>
-			<dt>Programme ID</dt><dd data-text="programmeId"></dd>
+			<dt>Programme</dt><dd data-text="programmeName"></dd>
+			<dt>Programme code</dt><dd data-text="programmeId"></dd>
 			<dt>Number of years</dt><dd data-text="numYears"></dd>
-			<dt>Programme year</dt><dd data-text="progYear"></dd>
+			<dt>Modules</dt><dd data-text="moduleCount"></dd>
 			<dt>Coordinator</dt><dd data-text="coordinatorName"></dd>
 		</dl>
+		<p class="hint">Open the programme code to see its modules and module offerings with their CRNs.</p>
 	</div>
 	<div class="modal-actions">
 		<button type="button" class="button button-secondary" data-close-dialog>Close</button>
@@ -108,19 +109,21 @@
 <dialog id="addProgramme" class="modal" aria-labelledby="addProgrammeTitle">
 	<form method="post" action="${ctx}/admin/programme/addProg">
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
-		<input type="hidden" name="progYear" value="1">
 		<div class="modal-head"><h2 id="addProgrammeTitle">Add new programme</h2></div>
 		<div class="modal-body">
-			<div class="form-field"><label for="addProgrammeId">Programme ID (for example KCLDC)</label>
-				<input id="addProgrammeId" name="programmeId" required minlength="5" maxlength="8"></div>
+			<div class="form-field"><label for="addProgrammeName">Programme name</label>
+				<input id="addProgrammeName" name="programmeName" required maxlength="100"></div>
+			<div class="form-field"><label for="addProgrammeId">Programme code (for example KCLDC)</label>
+				<input id="addProgrammeId" name="programmeId" required minlength="2" maxlength="8"></div>
 			<div class="form-field"><label for="addProgrammeYears">Number of years</label>
-				<input id="addProgrammeYears" name="numYears" type="number" min="1" max="5" value="1" required></div>
+				<input id="addProgrammeYears" name="numYears" type="number" min="1" max="10" value="1" required></div>
 			<div class="form-field"><label for="addProgrammeCoordinator">Programme coordinator</label>
 				<select id="addProgrammeCoordinator" name="coordinatorId" required>
 					<c:forEach var="lecturer" items="${lecturers}">
 						<option value="<c:out value='${lecturer.lectId}'/>"><c:out value="${lecturer.firstName} ${lecturer.lastName}"/></option>
 					</c:forEach>
 				</select></div>
+			<p class="hint">Years 1 to the number of years are created automatically; add the programme's modules on its detail page.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>
@@ -133,12 +136,13 @@
 	<form method="post" action="${ctx}/admin/programme/update">
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 		<input type="hidden" name="programmeId">
-		<div class="modal-head"><h2 id="editProgrammeTitle">Edit programme <span data-text="programmeId"></span></h2></div>
+		<div class="modal-head"><h2 id="editProgrammeTitle">Edit programme <span data-text="programmeName"></span> (<span data-text="programmeId"></span>)</h2></div>
 		<div class="modal-body">
+			<div class="form-field"><label for="editProgrammeName">Programme name</label>
+				<input id="editProgrammeName" name="programmeName" required maxlength="100"></div>
 			<div class="form-field"><label for="editProgrammeYears">Number of years</label>
-				<input id="editProgrammeYears" name="numYears" type="number" min="1" max="5" required></div>
-			<div class="form-field"><label for="editProgrammeYear">Programme year</label>
-				<input id="editProgrammeYear" name="progYear" type="number" min="1" max="10" required></div>
+				<input id="editProgrammeYears" name="numYears" type="number" min="1" max="10" required>
+				<span class="hint">A programme can only be extended, not shortened.</span></div>
 			<div class="form-field"><label for="editProgrammeCoordinator">Programme coordinator</label>
 				<select id="editProgrammeCoordinator" name="coordinatorId">
 					<option value="">Unassigned</option>
@@ -160,8 +164,8 @@
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 		<div class="modal-head"><h2 id="deleteProgrammeTitle">Delete programme</h2></div>
 		<div class="modal-body">
-			<p>Are you sure you want to delete programme <strong><span data-text="programmeId"></span></strong>?</p>
-			<p class="hint">Programmes that have postponement applications are archived instead of deleted so that history is preserved; archived programmes can be restored.</p>
+			<p>Are you sure you want to delete programme <strong><span data-text="programmeName"></span> (<span data-text="programmeId"></span>)</strong>?</p>
+			<p class="hint">Programmes that have module offerings or students are archived instead of deleted so that history is preserved; archived programmes can be restored.</p>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="button button-secondary" data-close-dialog>Cancel</button>

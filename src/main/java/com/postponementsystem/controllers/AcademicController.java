@@ -145,8 +145,9 @@ public class AcademicController {
 	@RequestMapping(value = "/lecturer/offerings", method = RequestMethod.GET)
 	public String lecturerOfferings(Principal principal, ModelMap model) {
 		requirePrincipal(principal);
-		model.addAttribute("offerings", academicService.offeringsForLecturer(principal.getName()));
-		model.addAttribute("heading", "My module offerings");
+		model.addAttribute("offeringGroups", AcademicStructureService
+				.groupBySemester(academicService.offeringsForLecturer(principal.getName())));
+		model.addAttribute("heading", "My modules");
 		return "lecturerOfferings";
 	}
 

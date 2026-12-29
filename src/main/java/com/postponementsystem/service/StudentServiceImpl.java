@@ -23,6 +23,8 @@ public class StudentServiceImpl implements StudentService {
 	private ModuleDAO moduleDAO;
 	@Autowired(required = false)
 	private PostponementDAO postponementDAO;
+	@Autowired(required = false)
+	private AcademicStructureService academicService;
 	
 	public void setStudentDAO(StudentDAO studentDAO){
 		this.studentDAO = studentDAO;
@@ -42,6 +44,9 @@ public class StudentServiceImpl implements StudentService {
 			String email, String programmeId, List<Integer> crns) {
 		studentDAO.createStudent(studId, firstName, lastName, email);
 		moduleDAO.replaceStudentRegistrations(studId, programmeId, crns, false);
+		if (academicService != null) {
+			academicService.mirrorLegacyRegistrations(studId, crns);
+		}
 	}
 
 	@Override

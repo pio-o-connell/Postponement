@@ -20,8 +20,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.Module;
+import com.postponementsystem.dto.OfferingView;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
 import com.postponementsystem.service.ModuleService;
@@ -41,6 +43,8 @@ public class ModuleController {
 	SemesterService semesterService;
 	@Autowired
 	private ServletContext servletContext;
+	@Autowired
+	AcademicStructureService academicService;
 	
 	@RequestMapping(value="/listall",method=RequestMethod.GET)
 	public String listAll(@RequestParam(value = "archived", required = false, defaultValue = "false") boolean archived,
@@ -51,20 +55,19 @@ public class ModuleController {
 	}
 
 	private void addModulePage(ModelMap model, boolean archived, int page) {
-		PagedResult<Module> modulePage = moduleService.listModules(archived, page);
+		PagedResult<OfferingView> modulePage = academicService.offeringPage(archived, page);
 		model.addAttribute("modulePage", modulePage);
-		model.addAttribute("modules", modulePage.getContent());
+		model.addAttribute("offerings", modulePage.getContent());
 		model.addAttribute("showArchived", archived);
-		model.addAttribute("now", new java.util.Date());
-		addSelectionLists(model);
+		model.addAttribute("choices", academicService.choices());
+		model.addAttribute("lecturers", lecturerService.listLecturers());
 	}
 	
 	
 	@RequestMapping(value= "/list/id/{id}", method = RequestMethod.GET)
 	public String displayModuleById(@PathVariable String id, ModelMap model){
-		List<Module> listModules = moduleService.listModulesById(id);
 		model.addAttribute("id", id);
-		model.addAttribute("modules",listModules);
+		model.addAttribute("offerings", academicService.offeringsForModuleCode(id));
 		
 		ArrayList<Postponement> postponementList = new ArrayList<Postponement>();
 		try {
@@ -85,11 +88,8 @@ public class ModuleController {
 	@RequestMapping(value = "/advancedlist/studentId/{studentId}", method = RequestMethod.GET)
 	public String listModulesByStudent(@PathVariable String studentId,
 			ModelMap model) {
-		Date date = new java.util.Date();
-		List<Module> listModules = moduleService.listStudentModules(studentId);
-		model.addAttribute("modules", listModules);
-		model.addAttribute("now", date);
-		addSelectionLists(model);
+		model.addAttribute("studentId", studentId);
+		model.addAttribute("offerings", academicService.registeredOfferings(studentId));
 		return "displayModulesByStudentId";
 
 	}
@@ -108,78 +108,58 @@ public class ModuleController {
 	}
 	
 	
+	/** Every value is chosen explicitly in the Add dialog; nothing is inferred from a code or name. */
 	@RequestMapping(value = "/addModule", method = RequestMethod.POST)
-	public String displayNewModule(@ModelAttribute("newModule") @Valid Module newModule, BindingResult result,ModelMap model) {
-		if (result.hasErrors()) {
-			return "newMAdd1";
-		}
-		
-		model.addAttribute("moduleId",newModule.getModuleId());
-		model.addAttribute("crnNumber",newModule.getCrnNumber());
-		model.addAttribute("name",newModule.getName());
-		model.addAttribute("lectId",newModule.getLectId());
-		model.addAttribute("semesterId",newModule.getSemesterId());
+	public String displayNewModule(@RequestParam("programme") String programme, @RequestParam("year") int year,
+			@RequestParam("module") String module, @RequestParam("semester") String semester,
+			@RequestParam("crnNumber") int crn, @RequestParam("lectId") String lectId, ModelMap model) {
 		try {
-			moduleService.createModule(newModule.getModuleId(), newModule.getCrnNumber(), newModule.getName(),
-					newModule.getLectId() == null || newModule.getLectId().isEmpty() ? null : newModule.getLectId(),
-					newModule.getSemesterId());
-			model.addAttribute("message", "Module "+ newModule.getModuleId() + " with CRN "+ newModule.getCrnNumber()+
-					" has been added");
-			addModulePage(model, false, 0);
-		} catch (Exception e) {
-			model.addAttribute("message", "Creation of new module failed. ");
-			addModulePage(model, false, 0);
-			
+			String[] parts = semester.split("\\|");
+			academicService.createOffering(programme, year, module, parts[0], Integer.parseInt(parts[1]), crn, lectId);
+			model.addAttribute("message", "Module " + module + " with CRN " + crn + " has been added to "
+					+ programme + " year " + year + " (" + parts[0] + ", semester " + parts[1] + ")");
+		} catch (RuntimeException e) {
+			model.addAttribute("message", "Creation of the module offering failed: " + e.getMessage());
 		}
-		return "displayModules";
-	} 
-	
-	
-	
-	
-	@RequestMapping(value= "/delete/id/{moduleId}/crn/{crnNumber}", method = RequestMethod.POST)
-	public String deleteModuleByIdByCRN(@PathVariable String moduleId ,@PathVariable int crnNumber, ModelMap model)
-	{
-		try {
-			boolean archived = moduleService.removeModule(moduleId, crnNumber);
-			model.addAttribute("message", archived
-					? "Module "+ moduleId + " has postponement applications, so it has been archived and its history preserved"
-					: "Module "+ moduleId + " with CRN "+ crnNumber+ " has been deleted");
-		} catch (RecordInUseException e) {
-			model.addAttribute("message", e.getMessage());
-		}
-		addModulePage(model, false, 0);
-		return "displayModules";
-		
-		}
-
-	@RequestMapping(value= "/restore/id/{moduleId}/crn/{crnNumber}", method = RequestMethod.POST)
-	public String restoreModule(@PathVariable String moduleId ,@PathVariable int crnNumber, ModelMap model)
-	{
-		moduleService.restoreModule(moduleId, crnNumber);
-		model.addAttribute("message", "Module "+ moduleId + " has been restored. Check its lecturer on the Assignments screen");
 		addModulePage(model, false, 0);
 		return "displayModules";
 	}
 
-	/** Full update of a module's editable details (name, lecturer, semester), used by the Edit popup. */
+	@RequestMapping(value= "/delete/crn/{crnNumber}", method = RequestMethod.POST)
+	public String deleteModuleByCrn(@PathVariable int crnNumber, ModelMap model)
+	{
+		try {
+			boolean archived = academicService.removeOffering(crnNumber);
+			model.addAttribute("message", archived
+					? "CRN "+ crnNumber + " has registrations or postponement applications, so it has been archived and its history preserved"
+					: "CRN "+ crnNumber + " has been deleted");
+		} catch (RuntimeException e) {
+			model.addAttribute("message", e.getMessage());
+		}
+		addModulePage(model, false, 0);
+		return "displayModules";
+	}
+
+	@RequestMapping(value= "/restore/crn/{crnNumber}", method = RequestMethod.POST)
+	public String restoreModule(@PathVariable int crnNumber, ModelMap model)
+	{
+		academicService.restoreOffering(crnNumber);
+		model.addAttribute("message", "CRN "+ crnNumber + " has been restored. Check its lecturer on the Assignments screen");
+		addModulePage(model, false, 0);
+		return "displayModules";
+	}
+
+	/** Updates the lecturer and the academic year/semester of one offering. */
 	@RequestMapping(value = "/update", method = RequestMethod.POST)
-	public String updateModule(@RequestParam("moduleId") String moduleId, @RequestParam("crnNumber") int crnNumber,
-			@RequestParam("name") String name,
+	public String updateModule(@RequestParam("crnNumber") int crnNumber,
 			@RequestParam(value = "lectId", required = false) String lectId,
-			@RequestParam("semesterId") String semesterId, ModelMap model) {
-		String trimmed = name.trim();
-		if (trimmed.length() < 2 || trimmed.length() > 45) {
-			model.addAttribute("message", "Modification of module " + moduleId
-					+ " failed: the name must be 2 to 45 characters.");
-		} else {
-			try {
-				moduleService.updateModule(moduleId, crnNumber, trimmed,
-						lectId == null || lectId.isEmpty() ? null : lectId, semesterId);
-				model.addAttribute("message", "Module " + moduleId + " has been modified");
-			} catch (Exception e) {
-				model.addAttribute("message", "Modification of module " + moduleId + " has failed");
-			}
+			@RequestParam("semester") String semester, ModelMap model) {
+		try {
+			String[] parts = semester.split("\\|");
+			academicService.updateOffering(crnNumber, lectId, parts[0], Integer.parseInt(parts[1]));
+			model.addAttribute("message", "CRN " + crnNumber + " has been modified");
+		} catch (RuntimeException e) {
+			model.addAttribute("message", "Modification of CRN " + crnNumber + " failed: " + e.getMessage());
 		}
 		addModulePage(model, false, 0);
 		return "displayModules";
@@ -196,8 +176,9 @@ public class ModuleController {
 	
 	@RequestMapping(value= "/advancedlist", method = RequestMethod.GET)
 	public String moduleSearchById(ModelMap model){
-		List<Module> moduleIdList = moduleService.listModules();
-		model.addAttribute("moduleIdList", moduleIdList);
+		model.addAttribute("moduleOptions", academicService.choices().modules().stream()
+				.collect(java.util.stream.Collectors.toMap(m -> m.code(), m -> m.name(), (a, b) -> a,
+						java.util.TreeMap::new)));
 		model.addAttribute("module", new Module());
 		return "moduleSearch";
 	}
@@ -207,9 +188,8 @@ public class ModuleController {
 	public String displayModuleSeachById(@ModelAttribute("module")Module module, ModelMap model){
 		String id = module.getModuleId();
 		model.addAttribute("message", "Module "+ id);
-		List<Module> listModules = moduleService.listModulesById(id);
 		model.addAttribute("id", id);
-		model.addAttribute("modules",listModules);
+		model.addAttribute("offerings", academicService.offeringsForModuleCode(id));
 		
 		ArrayList<Postponement> postponementList = new ArrayList<Postponement>();
 		try {

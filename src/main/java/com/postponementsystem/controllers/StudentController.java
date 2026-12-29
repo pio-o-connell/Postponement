@@ -26,14 +26,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.postponementsystem.domain.Programme;
-import com.postponementsystem.domain.Registration;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.AcademicChoices;
+import com.postponementsystem.dto.EnrolmentView;
+import com.postponementsystem.dto.OfferingView;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
 import com.postponementsystem.service.StudentService;
 
 
@@ -49,7 +50,7 @@ public class StudentController {
 		StudentService studentService;
 		
 		@Autowired
-		ProgrammeService programmeService;
+		AcademicStructureService academicService;
 		
 		@Autowired
 		ModuleService moduleService;
@@ -68,17 +69,63 @@ public class StudentController {
 
 		private void addStudentPage(ModelMap model, boolean archived, int page) {
 			PagedResult<Student> studentPage = studentService.listStudents(archived, page);
-			Map<String, Set<String>> studentProgrammes = new LinkedHashMap<>();
+			Map<String, List<EnrolmentView>> studentEnrolments = new LinkedHashMap<>();
 			List<String> studentIds = studentPage.getContent().stream().map(Student::getStudentId).toList();
-			for (Registration registration : moduleService.listStudentRegistrationsForStudents(studentIds)) {
-				studentProgrammes.computeIfAbsent(registration.getStudentId(), key -> new LinkedHashSet<>())
-						.add(registration.getProgrammeId());
+			for (EnrolmentView enrolment : academicService.enrolmentsFor(studentIds)) {
+				studentEnrolments.computeIfAbsent(enrolment.studentId(), key -> new ArrayList<>()).add(enrolment);
 			}
 			model.addAttribute("studentPage", studentPage);
 			model.addAttribute("students", studentPage.getContent());
-			model.addAttribute("studentProgrammes", studentProgrammes);
+			model.addAttribute("studentEnrolments", studentEnrolments);
 			model.addAttribute("showArchived", archived);
-			model.addAttribute("availableProgrammes", programmeService.listProgrammes());
+			model.addAttribute("programmeYearOptions", programmeYearOptions());
+		}
+
+		/** Every programme and year a student can be placed in, labelled with the visible name and code. */
+		private Map<String, String> programmeYearOptions() {
+			Map<String, String> options = new LinkedHashMap<>();
+			for (AcademicChoices.ProgrammeOption programme : academicService.choices().programmes()) {
+				for (int year = 1; year <= programme.numYears(); year++) {
+					options.put(programme.code() + "|" + year,
+							programme.name() + " (" + programme.code() + ") - Year " + year);
+				}
+			}
+			return options;
+		}
+
+		private static String[] splitProgrammeYear(String value) {
+			String[] parts = value == null ? new String[0] : value.split("\\|");
+			if (parts.length != 2) {
+				throw new IllegalArgumentException("Select a programme and year.");
+			}
+			try {
+				Integer.parseInt(parts[1]);
+			} catch (NumberFormatException e) {
+				throw new IllegalArgumentException("Select a programme and year.", e);
+			}
+			return parts;
+		}
+
+		private StudentView loadStudent(String id) {
+			try {
+				return new StudentView(studentService.getStudent(id), academicService.registeredOfferings(id),
+						academicService.enrolmentsFor(List.of(id)));
+			} catch (EmptyResultDataAccessException e) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
+			}
+		}
+
+		private record StudentView(Student student, List<OfferingView> offerings, List<EnrolmentView> enrolments) {
+			Set<Integer> crns() {
+				Set<Integer> crns = new LinkedHashSet<>();
+				offerings.forEach(offering -> crns.add(offering.crn()));
+				return crns;
+			}
+
+			String currentProgrammeYear() {
+				return enrolments.size() == 1
+						? enrolments.get(0).programmeCode() + "|" + enrolments.get(0).yearNumber() : null;
+			}
 		}
 		
 		
@@ -86,30 +133,19 @@ public class StudentController {
 		public String displayStudentById(@PathVariable String id,
 				@RequestParam(value = "editRegistrations", defaultValue = "false") boolean editing,
 				@RequestParam(value = "programmeId", required = false) String selectedProgramme, ModelMap model){
-			Student student;
-			try {
-				student = studentService.getStudent(id);
-			} catch (EmptyResultDataAccessException e) {
-				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
-			}
+			StudentView view = loadStudent(id);
+			Student student = view.student();
 			model.addAttribute("id", student.getStudentId());
 			model.addAttribute("firstname", student.getFirstName());
 			model.addAttribute("lastname", student.getLastName());
 			model.addAttribute("email", student.getEmail());
-			List<Registration> registrations = moduleService.listStudentRegistrations(id);
-			Set<String> programmes = new LinkedHashSet<>();
-			Set<Integer> registeredCrns = new LinkedHashSet<>();
-			for (Registration registration : registrations) {
-				programmes.add(registration.getProgrammeId());
-				registeredCrns.add(registration.getCrnNumber());
-			}
-			model.addAttribute("programmes", programmes);
-			model.addAttribute("modules", moduleService.listModulesByStudentId(id));
+			model.addAttribute("enrolments", view.enrolments());
+			model.addAttribute("offerings", view.offerings());
 			model.addAttribute("postponements", postponementService.listPostponementsByStudent(id));
 			model.addAttribute("editingRegistrations", editing);
-			model.addAttribute("hasRegistrations", !registrations.isEmpty());
+			model.addAttribute("hasRegistrations", !view.offerings().isEmpty());
 			if (editing) {
-				populateRegistrationEditor(programmes, registeredCrns, selectedProgramme, model);
+				populateRegistrationEditor(view, selectedProgramme, model);
 			}
 			return "displayStudent";
 		}
@@ -117,70 +153,57 @@ public class StudentController {
 		@RequestMapping(value = "/display/id/{id}/registrations/edit", method = RequestMethod.GET)
 		public String editRegistrationFragment(@PathVariable String id,
 				@RequestParam(value = "programmeId", required = false) String selectedProgramme, ModelMap model) {
-			Student student;
-			try {
-				student = studentService.getStudent(id);
-			} catch (EmptyResultDataAccessException e) {
-				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
-			}
-			List<Registration> registrations = moduleService.listStudentRegistrations(id);
-			Set<String> programmes = new LinkedHashSet<>();
-			Set<Integer> registeredCrns = new LinkedHashSet<>();
-			for (Registration registration : registrations) {
-				programmes.add(registration.getProgrammeId());
-				registeredCrns.add(registration.getCrnNumber());
-			}
-			model.addAttribute("id", student.getStudentId());
-			model.addAttribute("hasRegistrations", !registrations.isEmpty());
+			StudentView view = loadStudent(id);
+			model.addAttribute("id", view.student().getStudentId());
+			model.addAttribute("hasRegistrations", !view.offerings().isEmpty());
 			model.addAttribute("registrationDialog", true);
-			populateRegistrationEditor(programmes, registeredCrns, selectedProgramme, model);
+			populateRegistrationEditor(view, selectedProgramme, model);
 			return "studentRegistrationEditor";
 		}
 
 		@RequestMapping(value = "/display/id/{id}/registrations/view", method = RequestMethod.GET)
 		public String viewRegistrations(@PathVariable String id, ModelMap model) {
-			try {
-				studentService.getStudent(id);
-			} catch (EmptyResultDataAccessException e) {
-				throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The selected student does not exist.", e);
-			}
-			Set<String> programmes = new LinkedHashSet<>();
-			for (Registration registration : moduleService.listStudentRegistrations(id)) {
-				programmes.add(registration.getProgrammeId());
-			}
-			model.addAttribute("programmes", programmes);
-			model.addAttribute("modules", moduleService.listModulesByStudentId(id));
+			StudentView view = loadStudent(id);
+			model.addAttribute("enrolments", view.enrolments());
+			model.addAttribute("offerings", view.offerings());
 			return "studentRegistrationView";
 		}
 
 		@RequestMapping(value = "/registration-options", method = RequestMethod.GET)
 		public String registrationOptions(@RequestParam("programmeId") String programmeId, ModelMap model) {
-			if (programmeService.listProgrammes().stream()
-					.noneMatch(programme -> programme.getProgrammeId().equals(programmeId))) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an available programme.");
+			String[] parts;
+			try {
+				parts = splitProgrammeYear(programmeId);
+			} catch (IllegalArgumentException e) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+			}
+			Map<String, String> options = programmeYearOptions();
+			if (!options.containsKey(programmeId)) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an available programme and year.");
 			}
 			model.addAttribute("selectedProgramme", programmeId);
-			model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(programmeId));
+			model.addAttribute("selectedProgrammeLabel", options.get(programmeId));
+			model.addAttribute("availableOfferings",
+					academicService.offeringsForProgrammeYear(parts[0], Integer.parseInt(parts[1])));
 			model.addAttribute("selectedCrns", List.of());
 			return "studentRegistrationOptions";
 		}
 
-		private void populateRegistrationEditor(Set<String> programmes, Set<Integer> registeredCrns,
-				String selectedProgramme, ModelMap model) {
-			List<Programme> available = programmeService.listProgrammes();
-			model.addAttribute("availableProgrammes", available);
-			if (selectedProgramme == null && programmes.size() == 1) {
-				selectedProgramme = programmes.iterator().next();
+		private void populateRegistrationEditor(StudentView view, String selectedProgramme, ModelMap model) {
+			Map<String, String> options = programmeYearOptions();
+			model.addAttribute("programmeYearOptions", options);
+			if (selectedProgramme == null) {
+				selectedProgramme = view.currentProgrammeYear();
 			}
-			String requestedProgramme = selectedProgramme;
-			boolean availableSelection = requestedProgramme != null && available.stream()
-					.anyMatch(programme -> programme.getProgrammeId().equals(requestedProgramme));
-			if (availableSelection) {
+			if (selectedProgramme != null && options.containsKey(selectedProgramme)) {
+				String[] parts = splitProgrammeYear(selectedProgramme);
 				model.addAttribute("selectedProgramme", selectedProgramme);
-				model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(selectedProgramme));
+				model.addAttribute("selectedProgrammeLabel", options.get(selectedProgramme));
+				model.addAttribute("availableOfferings",
+						academicService.offeringsForProgrammeYear(parts[0], Integer.parseInt(parts[1])));
 			}
 			if (!model.containsAttribute("selectedCrns")) {
-				model.addAttribute("selectedCrns", registeredCrns);
+				model.addAttribute("selectedCrns", view.crns());
 			}
 		}
 
@@ -201,7 +224,12 @@ public class StudentController {
 						}
 					}
 				}
-				moduleService.replaceStudentRegistrations(id, programmeId, crns, confirmed);
+				String[] parts = splitProgrammeYear(programmeId);
+				int year = Integer.parseInt(parts[1]);
+				academicService.requireOfferingsIn(parts[0], year, crns);
+				moduleService.replaceStudentRegistrations(id, AcademicStructureService.legacyProgrammeId(parts[0], year),
+						crns, confirmed);
+				academicService.setEnrolmentYear(id, parts[0], year);
 				redirectAttributes.addFlashAttribute("message", "Student programme and module registrations have been updated.");
 			} catch (IllegalArgumentException e) {
 				try {
@@ -307,8 +335,12 @@ public class StudentController {
 							throw new IllegalArgumentException("Select valid module offerings.", e);
 						}
 					}
+					String[] parts = splitProgrammeYear(programmeId);
+					int year = Integer.parseInt(parts[1]);
+					academicService.requireOfferingsIn(parts[0], year, crns);
 					studentService.createStudentWithRegistrations(student.getStudentId(), student.getFirstName(),
-							student.getLastName(), student.getEmail(), programmeId, crns);
+							student.getLastName(), student.getEmail(),
+							AcademicStructureService.legacyProgrammeId(parts[0], year), crns);
 				}
 				model.addAttribute("message", "Student " + student.getStudentId()+ " has been added");
 				addStudentPage(model, false, 0);
@@ -325,13 +357,23 @@ public class StudentController {
 		}
 
 		private void populateNewStudentRegistrations(ModelMap model, String programmeId, List<String> selectedCrns) {
-			List<Programme> programmes = programmeService.listProgrammes();
-			model.addAttribute("availableProgrammes", programmes);
-			model.addAttribute("selectedCrns", selectedCrns);
-			if (programmeId != null && programmes.stream()
-					.anyMatch(programme -> programme.getProgrammeId().equals(programmeId))) {
+			Map<String, String> options = programmeYearOptions();
+			model.addAttribute("programmeYearOptions", options);
+			Set<Integer> crns = new LinkedHashSet<>();
+			for (String crn : selectedCrns) {
+				try {
+					crns.add(Integer.valueOf(crn));
+				} catch (NumberFormatException e) {
+					// an invalid value simply stays unselected; the POST handler reports it
+				}
+			}
+			model.addAttribute("selectedCrns", crns);
+			if (programmeId != null && options.containsKey(programmeId)) {
+				String[] parts = splitProgrammeYear(programmeId);
 				model.addAttribute("selectedProgramme", programmeId);
-				model.addAttribute("availableModules", moduleService.listActiveModulesByProgramme(programmeId));
+				model.addAttribute("selectedProgrammeLabel", options.get(programmeId));
+				model.addAttribute("availableOfferings",
+						academicService.offeringsForProgrammeYear(parts[0], Integer.parseInt(parts[1])));
 			}
 		}
 		

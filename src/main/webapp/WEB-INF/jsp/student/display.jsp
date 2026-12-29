@@ -9,7 +9,7 @@
 			<th data-priority="2">Student Id</th>
 			<th>First name</th>
 			<th>Last name</th>
-			<th data-priority="3">Programme Id</th>
+			<th data-priority="3">Programme</th>
 			<th data-priority="4">Email</th>
 		</tr>
 	</thead>
@@ -20,11 +20,10 @@
 			<td><h3><c:out value="${firstname}"/></h3></td>
 			<td><h3><c:out value="${lastname}"/></h3></td>
 			<c:choose>
-				<c:when test="${not empty programmes}">
-					<td><c:forEach var="programme" items="${programmes}" varStatus="status">
-						<c:if test="${not status.first}">, </c:if>
-						<c:url var="programmeUrl" value="/admin/programme/display/id/${programme}"/>
-						<a href="<c:out value='${programmeUrl}'/>" class="ui-btn ui-corner-all"><c:out value="${programme}"/></a>
+				<c:when test="${not empty enrolments}">
+					<td><c:forEach var="enrolment" items="${enrolments}" varStatus="status">
+						<c:if test="${not status.first}"><br></c:if>
+						<c:out value="${enrolment.programmeName}"/> (<c:out value="${enrolment.programmeCode}"/>), Year <c:out value="${enrolment.yearNumber}"/>
 					</c:forEach></td>
 				</c:when>
 				<c:otherwise>
@@ -36,32 +35,39 @@
 	</tbody>
 </table>
 
-<c:if test="${not empty modules}">
-	<p>Modules:</p>
+<c:if test="${not empty offerings}">
+	<p>Registered module offerings:</p>
 	<table data-role="table" id="moduleTable">
 		<thead>
 			<tr>
-				<th>Module Id</th>
-				<th>Module name</th>
+				<th>Module</th>
 				<th>CRN</th>
+				<th>Programme and year</th>
+				<th>Academic year</th>
+				<th>Semester</th>
+				<th>Lecturer</th>
 			</tr>
 		</thead>
 
 		<tbody>
-			<c:forEach var="module" items="${modules}">
+			<c:forEach var="offering" items="${offerings}">
 				<tr>
-					<c:url var="moduleUrl" value="/admin/module/list/id/${module.moduleId}"/>
-					<td><a href="<c:out value='${moduleUrl}'/>"
-						class="ui-btn ui-btn-inline ui-corner-all"><c:out value="${module.moduleId}"/></a></td>
-					<td><c:out value="${module.name}"/><c:if test="${not empty module.archivedAt}"> (archived)</c:if></td>
-					<td><c:out value="${module.crnNumber}"/></td>
+					<td><c:out value="${offering.moduleName}"/> (<c:out value="${offering.moduleCode}"/>)</td>
+					<td><c:out value="${offering.crn}"/></td>
+					<td><c:out value="${offering.programmeName}"/> (<c:out value="${offering.programmeCode}"/>), Year <c:out value="${offering.yearNumber}"/></td>
+					<td><c:out value="${offering.academicYear}"/></td>
+					<td>Semester <c:out value="${offering.semesterNumber}"/></td>
+					<td><c:choose>
+						<c:when test="${not empty offering.lecturerId}"><c:out value="${offering.lecturerName}"/></c:when>
+						<c:otherwise>No lecturer assigned</c:otherwise>
+					</c:choose></td>
 				</tr>
 			</c:forEach>
 		</tbody>
 	</table>
 
 </c:if>
-<c:if test="${empty modules}">
+<c:if test="${empty offerings}">
 	<div class="notification warning">
 		<p>No modules</p>
 	</div>

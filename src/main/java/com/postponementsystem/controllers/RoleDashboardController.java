@@ -35,13 +35,48 @@ public class RoleDashboardController {
 	@Autowired
 	private ProgrammeService programmeService;
 
+	@Autowired
+	private com.postponementsystem.service.StudentService studentService;
+	@Autowired
+	private com.postponementsystem.service.AcademicStructureService academicService;
+
 	@RequestMapping(value = "/student/dashboard", method = RequestMethod.GET)
-	public String studentDashboard() {
+	public String studentDashboard(Principal principal, ModelMap model) {
+		requirePrincipal(principal);
+		String studentId = principal.getName();
+		com.postponementsystem.domain.Student student = studentService.getStudent(studentId);
+		if (student != null) {
+			model.addAttribute("studentName", student.getFirstName() + " " + student.getLastName());
+		}
+		model.addAttribute("studentId", studentId);
+		model.addAttribute("enrolments", academicService.enrolmentsFor(List.of(studentId)));
+		model.addAttribute("offerings", academicService.registeredOfferings(studentId));
+		List<Postponement> applications = postponementService.listPostponementDetailsByStudent(studentId);
+		long pending = applications.stream().filter(p -> "Pending".equals(p.getStatusLabel())).count();
+		model.addAttribute("pendingApplications", pending);
+		model.addAttribute("recentDecisions", applications.stream()
+				.filter(p -> "Approved".equals(p.getStatusLabel()) || "Rejected".equals(p.getStatusLabel()))
+				.limit(5).toList());
 		return "studentDashboard";
 	}
 
+	@Autowired
+	private com.postponementsystem.service.AcademicStructureService lecturerAcademicService;
+
 	@RequestMapping(value = "/lecturer/dashboard", method = RequestMethod.GET)
-	public String lecturerDashboard() {
+	public String lecturerDashboard(Principal principal, ModelMap model) {
+		requirePrincipal(principal);
+		String lecturerId = principal.getName();
+		Lecturer lecturer = lecturerService.getLecturer(lecturerId);
+		if (lecturer != null) {
+			model.addAttribute("lecturerName", lecturer.getFirstName() + " " + lecturer.getLastName());
+		}
+		model.addAttribute("lecturerId", lecturerId);
+		model.addAttribute("offeringGroups", com.postponementsystem.service.AcademicStructureService
+				.groupBySemester(lecturerAcademicService.offeringsForLecturer(lecturerId)));
+		model.addAttribute("coordinatedProgrammes", lecturerAcademicService.coordinatedProgrammes(lecturerId));
+		model.addAttribute("pendingCount",
+				postponementService.listPendingPostponementDetailsByLecturer(lecturerId, 0).getTotalElements());
 		return "lecturerDashboard";
 	}
 
@@ -55,6 +90,8 @@ public class RoleDashboardController {
 				.listPendingPostponementDetailsByLecturer(principal.getName(), page);
 		model.addAttribute("postponementPage", postponementPage);
 		model.addAttribute("postponements", postponementPage.getContent());
+		model.addAttribute("offeringByCrn", lecturerAcademicService.offeringsByCrn(
+				postponementPage.getContent().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("processedView", Boolean.FALSE);
 		PagedResult<ProgrammeApplication> oversightApplicationPage = postponementService
 				.listProgrammeApplicationsByCoordinator(principal.getName(), oversightPage);
@@ -72,6 +109,8 @@ public class RoleDashboardController {
 				.listProcessedPostponementDetailsByLecturer(principal.getName(), page);
 		model.addAttribute("postponementPage", postponementPage);
 		model.addAttribute("postponements", postponementPage.getContent());
+		model.addAttribute("offeringByCrn", lecturerAcademicService.offeringsByCrn(
+				postponementPage.getContent().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("processedView", Boolean.TRUE);
 		return "lecturerPostponements";
 	}

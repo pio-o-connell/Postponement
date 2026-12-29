@@ -1,56 +1,47 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 
-<c:if test="${not empty modules}">
-	<table data-role="table" class="ui-responsive" data-mode=""
-		id="myTable">
-		<thead>
-			<tr>
-				<th data-priority="1">Module ID</th>
-				<th data-priority="3">CRN Number</th>
-				<th>Module Name</th>
-				<th data-priority="2">Lecturer ID</th>
-				<th data-priority="4">Semester ID</th>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
-			</tr>
-		</thead>
+<div class="toolbar">
+	<h2>Module <c:out value="${id}"/></h2>
+	<div class="action-pills"><a class="pill pill-neutral" href="${ctx}/admin/module/listall">Back to modules</a></div>
+</div>
 
-		<tbody>
-			<c:forEach var="module" items="${modules}">
-				<tr>
-
-					<td><a
-						href="<%= request.getContextPath() %>/admin/module/list/id/${module.moduleId}"
-						class="ui-btn ui-corner-all">${module.moduleId}</a></td>
-					<td><h3>${module.crnNumber}</h3></td>
-					<td><h3>${module.name}</h3></td>
-					<td><a
-						href="<%= request.getContextPath() %>/admin/lecturer/display/id/${module.lectId}"
-						class="ui-btn ui-corner-all">${module.lectId}</a></td>
-					<td><h3>${module.semesterId}</h3></td>
-
-
-
-
-				</tr>
-			</c:forEach>
-		</tbody>
-
-	</table>
-	<c:if test="${not empty postponements}">
-		<div data-role="main" class="ui-content">
-			<a
-				href="<%= request.getContextPath() %>/postponement/list/moduleId/${id}"
-				class="ui-btn ui-corner-all">View postponements from this module</a>
+<c:choose>
+	<c:when test="${not empty offerings}">
+		<div class="table-wrap">
+			<table id="myTable">
+				<thead>
+					<tr>
+						<th>Programme</th><th>Year</th><th>Module</th><th>CRN</th>
+						<th>Academic year</th><th>Semester</th><th>Lecturer</th>
+					</tr>
+				</thead>
+				<tbody>
+					<c:forEach var="o" items="${offerings}">
+						<tr>
+							<td><c:out value="${o.programmeName}"/> (<c:out value="${o.programmeCode}"/>)</td>
+							<td>Year <c:out value="${o.yearNumber}"/></td>
+							<td><c:out value="${o.moduleName}"/> (<c:out value="${o.moduleCode}"/>)</td>
+							<td><c:out value="${o.crn}"/></td>
+							<td><c:out value="${o.academicYear}"/></td>
+							<td>Semester <c:out value="${o.semesterNumber}"/></td>
+							<td><c:choose>
+								<c:when test="${not empty o.lecturerId}"><c:out value="${o.lecturerName}"/></c:when>
+								<c:otherwise>No lecturer assigned</c:otherwise>
+							</c:choose></td>
+						</tr>
+					</c:forEach>
+				</tbody>
+			</table>
 		</div>
-	</c:if>
-	<c:if test="${empty postponements}">
-		<div class="notification warning">
-			<p>No postponements from this module</p>
-		</div>
-	</c:if>
+	</c:when>
+	<c:otherwise><div class="notification warning">No active offerings of module <c:out value="${id}"/>.</div></c:otherwise>
+</c:choose>
 
+<c:if test="${not empty postponements}">
+	<a href="${ctx}/postponement/list/moduleId/<c:out value='${id}'/>" class="button">View postponements from this module</a>
 </c:if>
-
-
-
-
+<c:if test="${empty postponements}">
+	<div class="notification warning"><p>No postponements from this module</p></div>
+</c:if>

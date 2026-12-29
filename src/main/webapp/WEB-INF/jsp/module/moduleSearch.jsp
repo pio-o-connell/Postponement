@@ -9,9 +9,9 @@
 
 	<div class="moduleDropdown">
 		<form:select path="moduleId" id="moduleId">
-			<form:option value="moduleId">Choose Module's ID</form:option>
-			<c:forEach var="module" items="${moduleIdList}">
-				<form:option value="${module.moduleId}"></form:option>
+			<form:option value="">Choose module</form:option>
+			<c:forEach var="option" items="${moduleOptions}">
+				<form:option value="${option.key}" label="${option.value} (${option.key})"/>
 			</c:forEach>
 			<form:errors path="moduleId" cssClass="error"
 				class="notification error" style="display:block"></form:errors>

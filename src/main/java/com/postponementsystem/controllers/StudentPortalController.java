@@ -68,6 +68,8 @@ public class StudentPortalController {
 				.listProgrammeApplicationsByStudent(studentId, programmePage);
 		model.addAttribute("moduleApplicationPage", moduleApplicationPage);
 		model.addAttribute("moduleApplications", moduleApplicationPage.getContent());
+		model.addAttribute("offeringByCrn", academicService.offeringsByCrn(
+				moduleApplicationPage.getContent().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("programmeApplicationPage", programmeApplicationPage);
 		model.addAttribute("programmeApplications", programmeApplicationPage.getContent());
 		return "studentApplications";

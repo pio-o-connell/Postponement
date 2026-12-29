@@ -10,25 +10,23 @@ import java.util.Collections;
 import org.junit.Test;
 import org.springframework.ui.ModelMap;
 
-import com.postponementsystem.domain.Programme;
 import com.postponementsystem.dto.PagedResult;
+import com.postponementsystem.dto.ProgrammeRow;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ProgrammeService;
 
 public class ProgrammeControllerTest {
 
 	@Test
 	public void listingProgrammesDoesNotShowAnActionMessage() {
-		PagedResult<Programme> page = new PagedResult<>(Collections.emptyList(), 0, 10, 0);
+		PagedResult<ProgrammeRow> page = new PagedResult<>(Collections.emptyList(), 0, 10, 0);
 		ProgrammeController controller = new ProgrammeController();
-		controller.programmeService = (ProgrammeService) Proxy.newProxyInstance(
-				ProgrammeService.class.getClassLoader(), new Class<?>[] { ProgrammeService.class },
-				(proxy, method, args) -> {
-					if ("listProgrammes".equals(method.getName()) && args.length == 2) {
-						return page;
-					}
-					throw new AssertionError("Unexpected call: " + method.getName());
-				});
+		controller.academicService = new AcademicStructureService(null) {
+			@Override
+			public PagedResult<ProgrammeRow> programmePage(boolean archived, int pageNumber) {
+				return page;
+			}
+		};
 		controller.lecturerService = (LecturerService) Proxy.newProxyInstance(
 				LecturerService.class.getClassLoader(), new Class<?>[] { LecturerService.class },
 				(proxy, method, args) -> {

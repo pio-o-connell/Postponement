@@ -4,18 +4,24 @@
 	<dt>Programme</dt>
 	<dd>
 		<c:choose>
-			<c:when test="${not empty programmes}">
-				<c:forEach var="programme" items="${programmes}" varStatus="status"><c:if test="${not status.first}">, </c:if><c:out value="${programme}"/></c:forEach>
+			<c:when test="${not empty enrolments}">
+				<c:forEach var="enrolment" items="${enrolments}" varStatus="status"><c:if test="${not status.first}">, </c:if><c:out value="${enrolment.programmeName}"/> (<c:out value="${enrolment.programmeCode}"/>), Year <c:out value="${enrolment.yearNumber}"/></c:forEach>
 			</c:when>
 			<c:otherwise>No programme</c:otherwise>
 		</c:choose>
 	</dd>
-	<dt>Modules</dt>
+	<dt>Module offerings</dt>
 	<dd>
 		<c:choose>
-			<c:when test="${not empty modules}">
-				<ul><c:forEach var="module" items="${modules}">
-					<li><c:out value="${module.moduleId}"/> - <c:out value="${module.name}"/> (CRN <c:out value="${module.crnNumber}"/>)<c:if test="${not empty module.archivedAt}"> (archived)</c:if></li>
+			<c:when test="${not empty offerings}">
+				<ul><c:forEach var="offering" items="${offerings}">
+					<li><c:out value="${offering.moduleName}"/> (<c:out value="${offering.moduleCode}"/>),
+						CRN <c:out value="${offering.crn}"/>, Year <c:out value="${offering.yearNumber}"/>,
+						<c:out value="${offering.academicYear}"/> semester <c:out value="${offering.semesterNumber}"/>,
+						<c:choose>
+							<c:when test="${not empty offering.lecturerId}">lecturer <c:out value="${offering.lecturerName}"/></c:when>
+							<c:otherwise>no lecturer assigned</c:otherwise>
+						</c:choose></li>
 				</c:forEach></ul>
 			</c:when>
 			<c:otherwise>No modules</c:otherwise>

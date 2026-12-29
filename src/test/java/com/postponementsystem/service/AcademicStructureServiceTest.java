@@ -54,6 +54,10 @@ public class AcademicStructureServiceTest {
 		assertEquals(new OfferingView("NPROG", "Computing", 1, "NM101", "Programming", 990001, "2099/00", 1,
 				"NL1", "Ada Lovelace"), views.get(0));
 		assertEquals(views, service.offeringsForLecturer("NL1"));
+		assertEquals(List.of("2099/00 - Semester 1"),
+				List.copyOf(AcademicStructureService.groupBySemester(views).keySet()));
+		assertEquals(List.of("NPROG"), service.coordinatedProgrammes("NL1").stream()
+				.map(p -> p.code()).filter("NPROG"::equals).toList());
 		assertTrue(service.offeringsForProgramme("NPROG").contains(views.get(0)));
 
 		new JdbcTemplate(dataSource).update("DELETE FROM postponement_academic_link WHERE Pos_ID = 98765");
@@ -61,6 +65,88 @@ public class AcademicStructureServiceTest {
 				+ "VALUES (98765, ?)", registration.getRegistrationId());
 		assertEquals(views.get(0), service.offeringForPostponement(98765).orElseThrow());
 		assertTrue(service.offeringForPostponement(98766).isEmpty());
+	}
+
+	@Test
+	public void mirroringLegacyRegistrationsCreatesEnrolmentAndReportsMissingOfferings() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990010, "NL1");
+		assertEquals(List.of(990011), service.mirrorLegacyRegistrations("NS1", List.of(990010, 990011)));
+
+		List<OfferingView> views = service.registeredOfferings("NS1");
+		assertEquals(1, views.size());
+		assertEquals(990010, views.get(0).crn());
+		assertEquals(List.of(), service.mirrorLegacyRegistrations("NS1", List.of(990010)));
+		assertEquals(1, service.registeredOfferings("NS1").size());
+
+		service.mirrorLegacyRegistrations("NS1", List.of());
+		assertTrue(service.registeredOfferings("NS1").isEmpty());
+	}
+
+	@Test
+	public void studentScreenQueriesShowEnrolmentsAndOnlyActiveOfferingsOfTheChosenYear() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990030, "NL1");
+		service.createOffering("NPROG", 2, "NM101", "2099/00", 1, 990031, "NL1");
+		assertEquals(1, service.offeringsForProgrammeYear("NPROG", 1).size());
+		assertEquals(990031, service.offeringsForProgrammeYear("NPROG", 2).get(0).crn());
+		service.requireOfferingsIn("NPROG", 1, List.of(990030));
+		assertThrows(IllegalArgumentException.class, () -> service.requireOfferingsIn("NPROG", 1, List.of(990031)));
+
+		service.mirrorLegacyRegistrations("NS1", List.of(990030));
+		service.setEnrolmentYear("NS1", "NPROG", 2);
+		var enrolments = service.enrolmentsFor(List.of("NS1"));
+		assertEquals(1, enrolments.size());
+		assertEquals("Computing", enrolments.get(0).programmeName());
+		assertEquals(2, enrolments.get(0).yearNumber());
+
+		assertEquals(2, service.offeringsForModuleCode("NM101").size());
+		assertTrue(service.offeringsForModuleCode("NOPE").isEmpty());
+		service.removeOffering(990030);
+		assertTrue(service.offeringsForProgrammeYear("NPROG", 1).isEmpty());
+	}
+
+	@Test
+	public void adminListUpdateArchiveAndDeleteWorkOnOfferings() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990020, "NL1");
+		assertEquals(1, new JdbcTemplate(dataSource).queryForObject(
+				"SELECT COUNT(*) FROM modules WHERE CRN = 990020 AND Semester_ID = 'NPROG_Y1_S1'", Integer.class).intValue());
+		service.createOffering("NPROG", 2, "NM101", "2099/00", 1, 990021, "NL1");
+		var page = service.offeringPage(false, 0);
+		assertTrue(page.getContent().stream().anyMatch(v -> v.crn() == 990020 && v.yearNumber() == 1));
+
+		service.updateOffering(990020, "", "2099/00", 1);
+		assertEquals(null, service.offeringPage(false, 0).getContent().stream()
+				.filter(v -> v.crn() == 990020).findFirst().orElseThrow().lecturerId());
+
+		service.enrol("NS1", "NPROG", 1, null);
+		service.register("NS1", "NPROG", 990021);
+		assertTrue(service.removeOffering(990021));
+		assertTrue(service.offeringPage(true, 0).getContent().stream().anyMatch(v -> v.crn() == 990021));
+		service.restoreOffering(990021);
+		assertTrue(service.offeringPage(true, 0).getContent().stream().noneMatch(v -> v.crn() == 990021));
+
+		assertEquals(false, service.removeOffering(990020));
+		assertTrue(service.offeringPage(false, 0).getContent().stream().noneMatch(v -> v.crn() == 990020));
+	}
+
+	@Test
+	public void programmeScreenUpdatesExtendsArchivesAndRestores() {
+		var row = service.programmePage(false, 0).getContent().stream()
+				.filter(p -> p.code().equals("NPROG")).findFirst().orElseThrow();
+		assertEquals(2, row.numYears());
+		service.updateProgramme("NPROG", "Computing Renamed", 3, null);
+		var updated = service.programme("NPROG").orElseThrow();
+		assertEquals("Computing Renamed", updated.name());
+		assertEquals(3, updated.numYears());
+		assertThrows(IllegalArgumentException.class, () -> service.updateProgramme("NPROG", "X", 2, null));
+
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990040, "NL1");
+		assertTrue(service.removeProgramme("NPROG"));
+		assertTrue(service.programmePage(true, 0).getContent().stream().anyMatch(p -> p.code().equals("NPROG")));
+		service.restoreProgramme("NPROG");
+		assertTrue(service.programmePage(true, 0).getContent().stream().noneMatch(p -> p.code().equals("NPROG")));
+
+		service.createProgramme("NPRG3", "Empty", 1, null);
+		assertEquals(false, service.removeProgramme("NPRG3"));
 	}
 
 	@Test

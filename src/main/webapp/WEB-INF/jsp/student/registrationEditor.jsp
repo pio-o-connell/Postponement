@@ -11,12 +11,12 @@
 	data-registration-picker="${registrationDialog}">
 	<input type="hidden" name="editRegistrations" value="true">
 	<div class="form-field">
-		<label for="registrationProgramme">Programme</label>
+		<label for="registrationProgramme">Programme and year</label>
 		<select id="registrationProgramme" name="programmeId" data-registration-programme required>
-			<option value="">Select a programme</option>
-			<c:forEach var="option" items="${availableProgrammes}">
-				<option value="<c:out value='${option.programmeId}'/>"
-					${selectedProgramme eq option.programmeId ? 'selected' : ''}><c:out value="${option.programmeId}"/></option>
+			<option value="">Select a programme and year</option>
+			<c:forEach var="option" items="${programmeYearOptions}">
+				<option value="<c:out value='${option.key}'/>"
+					${selectedProgramme eq option.key ? 'selected' : ''}><c:out value="${option.value}"/></option>
 			</c:forEach>
 		</select>
 	</div>
@@ -28,20 +28,7 @@
 		data-registration-save="${registrationDialog}">
 		<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 		<input type="hidden" name="programmeId" value="<c:out value='${selectedProgramme}'/>">
-		<fieldset>
-			<legend>Modules for <c:out value="${selectedProgramme}"/></legend>
-			<c:if test="${empty availableModules}"><p>No active modules are available for this programme.</p></c:if>
-			<c:forEach var="module" items="${availableModules}">
-				<div>
-					<label>
-						<input type="checkbox" name="crns" value="${module.crnNumber}"
-							${selectedCrns.contains(module.crnNumber) ? 'checked' : ''}>
-						<c:out value="${module.moduleId}"/> - <c:out value="${module.name}"/> (CRN <c:out value="${module.crnNumber}"/>)
-					</label>
-				</div>
-			</c:forEach>
-		</fieldset>
-		<p class="hint">Select at least one module to establish the student's programme.</p>
+		<jsp:include page="/WEB-INF/jsp/student/registrationOptions.jsp"/>
 		<c:if test="${hasRegistrations}">
 			<label><input type="checkbox" name="confirmed" value="true" required>
 				I confirm that the student's existing registrations will be replaced.</label>

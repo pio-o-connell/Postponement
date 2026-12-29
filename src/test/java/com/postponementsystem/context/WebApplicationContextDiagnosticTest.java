@@ -232,7 +232,7 @@ public class WebApplicationContextDiagnosticTest {
 			assertEquals(body, request.getAttribute("layoutBody"));
 			views++;
 		}
-		assertEquals("All concrete legacy Tiles definitions must be mapped", 55, views);
+		assertEquals("All concrete legacy Tiles definitions must be mapped", 55 + 1, views);
 		assertEquals(null, resolver.resolveViewName("nonexistent-view", Locale.ENGLISH));
 		System.out.println("JSP view mappings and layout forwarding: PASS");
 	}
