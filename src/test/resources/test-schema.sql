@@ -223,8 +223,3 @@ CREATE TABLE user_account_identity (
     FOREIGN KEY (Student_ID) REFERENCES student(Student_ID) ON UPDATE CASCADE,
     FOREIGN KEY (Lect_ID) REFERENCES lecturer(Lect_ID) ON UPDATE CASCADE
 );
-CREATE TABLE migration_programme_map (
-    Legacy_Programme_ID VARCHAR_IGNORECASE(20) PRIMARY KEY,
-    Programme_ID VARCHAR_IGNORECASE(20) NOT NULL,
-    Year_Number INTEGER NOT NULL
-);
