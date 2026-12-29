@@ -16,7 +16,7 @@
 			<p>A programme postponement covers all of the modules you are registered for. They will be submitted together as one application,
 				and each module is reviewed by its own lecturer:</p>
 			<ul>
-				<c:forEach var="module" items="${moduleList}"><li><c:out value="${module.name}"/></li></c:forEach>
+				<c:forEach var="module" items="${moduleList}"><li><c:out value="${module.name}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${module.crnNumber}"/></li></c:forEach>
 			</ul>
 		</div>
 
@@ -58,7 +58,7 @@
 					<dt>Postponement type</dt><dd>Programme postponement</dd>
 					<dt>Fee</dt><dd>&euro;100.00</dd>
 					<dt>Programme</dt><dd><c:out value="${studentProgramme}"/></dd>
-					<dt>Modules</dt><dd><c:forEach var="module" items="${moduleList}" varStatus="loop"><c:out value="${module.name}"/><c:if test="${not loop.last}">, </c:if></c:forEach></dd>
+					<dt>Modules</dt><dd><c:forEach var="module" items="${moduleList}" varStatus="loop"><c:out value="${module.name}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${module.crnNumber}"/><c:if test="${not loop.last}">; </c:if></c:forEach></dd>
 					<dt>Reason</dt><dd data-review-from="reason" class="preserve-lines"></dd>
 					<dt>Document</dt><dd data-review-from="file"></dd>
 				</dl>

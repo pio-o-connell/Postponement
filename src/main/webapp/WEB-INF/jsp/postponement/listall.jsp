@@ -42,7 +42,7 @@
 							<td><c:out value="${postponement.posId}"/></td>
 							<td><c:out value="${studentLabel}"/></td>
 							<td><c:out value="${postponement.programmeId}"/></td>
-							<td><c:out value="${moduleLabel}"/></td>
+							<td><c:out value="${moduleLabel}"/> (<c:out value="${postponement.moduleId}"/>), CRN <c:out value="${empty postponement.crnValue ? 'not recorded' : postponement.crnValue}"/></td>
 							<td><c:choose>
 								<c:when test="${postponement.programmeApplication}">
 									<a href="${ctx}/admin/postponement/group/${postponement.groupId}">Programme</a>

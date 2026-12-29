@@ -94,7 +94,7 @@
 						<tr data-module-id="${postponement.posId}">
 							<td>Module</td>
 							<td><c:out value="${postponement.programmeId}"/></td>
-							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></td>
+							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/> (<c:out value="${postponement.moduleId}"/>), CRN <c:out value="${empty postponement.crnValue ? 'not recorded' : postponement.crnValue}"/></td>
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>

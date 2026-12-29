@@ -72,7 +72,7 @@
 			<tbody>
 				<c:forEach var="module" items="${application.modules}">
 					<tr>
-						<td><c:out value="${empty module.moduleName ? module.moduleId : module.moduleName}"/></td>
+						<td><c:out value="${empty module.moduleName ? module.moduleId : module.moduleName}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${empty module.crnValue ? 'not recorded' : module.crnValue}"/></td>
 						<td><c:out value="${empty module.lecturerName ? module.lectId : module.lecturerName}"/></td>
 						<td><span class="status status-${fn:toLowerCase(module.statusLabel)}"><c:out value="${module.statusLabel}"/></span></td>
 						<td><c:out value="${module.rejectionReason}"/></td>

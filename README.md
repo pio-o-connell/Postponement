@@ -1315,6 +1315,22 @@ If the payment tables already exist, do not repeat the payment-table migration. 
 
 All existing payment rows, including unpaid ones, are marked `LEGACY` because earlier versions could already have emailed lecturers before payment. They will not be emailed automatically; reconcile them manually. New payment rows default to `PENDING`. Keep all application instances stopped until the migration and deployment are complete. MySQL DDL is not transactional, so check the schema before recovering from an interrupted migration.
 
+### Normalised academic model (Phases 1-2, additive)
+
+**Phases 4-6 (first slice, read/create screens):** `AcademicController` adds `/admin/academic` (offerings per programme, plus a two-step review-then-confirm form for new offerings that shows every selected programme, year, module, CRN, semester and lecturer before saving), `/lecturer/offerings` and `/student/registrations`. `/admin/academic/setup` creates programmes (with their years), modules, academic years and semesters, and enrols and registers students by visible programme and CRN. All use one table that shows programme, year, module, CRN, academic year, semester and lecturer and no internal ids. The legacy postponement, registration and assignment screens are unchanged.
+
+**Postponement detail:** the admin detail popup and the student application detail now show the module code and CRN, and, where the postponement is linked to a registration through `postponement_academic_link`, the programme year, academic year and semester.
+
+**Phase 3 (backend, no UI yet):** JPA entities live in `com.postponementsystem.domain.academic`, persistence in `AcademicJpaRepository`, and the business rules (module belongs to programme, year within duration, unique CRN, one active enrolment per programme, registration only for the student's own programme) in `AcademicStructureService`. Read models such as `OfferingView` expose only academic identifiers (programme, year, module, CRN, academic year, semester, lecturer), never internal ids. The existing screens still use the legacy tables; the link tables (`postponement_academic_link`, `programme_application_link`, `user_account_identity`) are not mapped yet.
+
+`V20261228` creates and `V20261229` populates the normalised academic tables (`academic_programme`, `programme_year`, `module_catalogue`, `programme_module`, `academic_year`, `academic_semester`, `module_offering`, `programme_enrollment`, `module_registration`, the postponement and programme-application link tables, `user_account_identity` and `migration_programme_map`). They only add tables and rows; the legacy tables and the running application are unchanged. Fresh setup scripts already include them, so apply the migrations only to existing databases, in order, after a backup and a rehearsal on a copy. Both are safe to re-run.
+
+- [MySQL schema](./database/migrations/mysql/V20261228__create_normalised_academic_schema.sql) and [data migration](./database/migrations/mysql/V20261229__migrate_academic_data.sql)
+- [PostgreSQL schema](./database/migrations/postgresql/V20261228__create_normalised_academic_schema.sql) and [data migration](./database/migrations/postgresql/V20261229__migrate_academic_data.sql)
+- Validation (read-only; section B queries should return no rows): [MySQL](./database/validation/mysql-normalisation-validation.sql), [PostgreSQL](./database/validation/postgresql-normalisation-validation.sql)
+
+Review the assumptions at the top of the data migration (academic year 2026/27, semester mapping, placeholder programme names) and the design in [Normalisation-Phase1-Design.md](./implementations/Normalisation-Phase1-Design.md). Backend and GUI changes (Phases 3-7) are not yet implemented. Keep both setup scripts, the migrations and `src/test/resources/test-schema.sql` in step when changing this model.
+
 The migrations and payment workflows have not been verified against live MySQL or PostgreSQL. Do not use the payment implementation for real payments. Stripe settings are documented under [Stripe configuration](#stripe-configuration).
 
 ### Previous database installation (spring_project, fallback)

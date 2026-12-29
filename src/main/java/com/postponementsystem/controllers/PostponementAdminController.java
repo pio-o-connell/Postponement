@@ -39,12 +39,15 @@ public class PostponementAdminController {
 	ProgrammeService programmeService;
 	@Autowired
 	LecturerService lecturerService;
+	@Autowired
+	com.postponementsystem.service.AcademicStructureService academicService;
 
 	/** Read-only detail (with history) rendered into the View popup. */
 	@RequestMapping(value = "/detail/id/{id}", method = RequestMethod.GET)
 	public String detail(@PathVariable int id, ModelMap model) {
 		Postponement postponement = postponementService.getPostponementForViewer(id);
 		model.addAttribute("postponement", postponement);
+		model.addAttribute("academicContext", academicService.offeringForPostponement(id).orElse(null));
 		model.addAttribute("history", postponementService.listHistory(id));
 		return "postponementDetailFragment";
 	}

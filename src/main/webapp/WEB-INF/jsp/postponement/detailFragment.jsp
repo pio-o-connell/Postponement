@@ -7,6 +7,7 @@
 	<dt>Student</dt><dd><c:out value="${empty postponement.studentName ? postponement.studentId : postponement.studentName}"/></dd>
 	<dt>Programme</dt><dd><c:out value="${postponement.programmeId}"/></dd>
 	<dt>Module</dt><dd><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></dd>
+	<%@ include file="/WEB-INF/jsp/academic/postponementContext.jsp"%>
 	<dt>Assigned lecturer</dt><dd><c:out value="${empty postponement.lecturerName ? postponement.lectId : postponement.lecturerName}"/></dd>
 	<dt>Status</dt><dd><span class="status status-${fn:toLowerCase(postponement.statusLabel)}"><c:out value="${postponement.statusLabel}"/></span></dd>
 	<dt>Student's reason</dt><dd><c:out value="${empty postponement.reason ? 'Not recorded' : postponement.reason}"/></dd>

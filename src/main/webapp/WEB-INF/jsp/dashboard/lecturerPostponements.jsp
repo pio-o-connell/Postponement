@@ -28,7 +28,7 @@
 						<tr data-posting-id="${postponement.posId}">
 							<td><c:out value="${empty postponement.studentName ? postponement.studentId : postponement.studentName}"/></td>
 							<td><c:out value="${postponement.programmeId}"/></td>
-							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/></td>
+							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/> (<c:out value="${postponement.moduleId}"/>), CRN <c:out value="${empty postponement.crnValue ? 'not recorded' : postponement.crnValue}"/></td>
 							<td><c:out value="${postponement.programmeApplication ? 'Programme (module)' : 'Module'}"/></td>
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>

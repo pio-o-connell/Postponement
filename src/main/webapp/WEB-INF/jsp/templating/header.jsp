@@ -24,16 +24,19 @@
 			<a href="<c:url value='/admin/programme/listall'/>" ${activeNav eq 'admin-programmes' ? 'class="active" aria-current="page"' : ''}>Programmes</a>
 			<a href="<c:url value='/admin/users'/>" ${activeNav eq 'admin-users' ? 'class="active" aria-current="page"' : ''}>Users</a>
 			<a href="<c:url value='/admin/assignments'/>" ${activeNav eq 'admin-assignments' ? 'class="active" aria-current="page"' : ''}>Assignments</a>
+			<a href="<c:url value='/admin/academic'/>" ${activeNav eq 'admin-academic' ? 'class="active" aria-current="page"' : ''}>Offerings</a>
 		</sec:authorize>
 		<sec:authorize access="hasRole('ROLE_LECTURER') and !hasRole('ROLE_ADMIN')">
 			<a href="<c:url value='/lecturer/dashboard'/>" ${activeNav eq 'lecturer-dashboard' ? 'class="active" aria-current="page"' : ''}>Home</a>
 			<a href="<c:url value='/lecturer/pending'/>" ${activeNav eq 'lecturer-pending' ? 'class="active" aria-current="page"' : ''}>Pending Applications</a>
+			<a href="<c:url value='/lecturer/offerings'/>" ${activeNav eq 'lecturer-offerings' ? 'class="active" aria-current="page"' : ''}>My Offerings</a>
 			<a href="<c:url value='/lecturer/processed'/>" ${activeNav eq 'lecturer-processed' ? 'class="active" aria-current="page"' : ''}>Processed Applications</a>
 			<a href="<c:url value='/lecturer/profile'/>" ${activeNav eq 'lecturer-profile' ? 'class="active" aria-current="page"' : ''}>My Profile</a>
 		</sec:authorize>
 		<sec:authorize access="hasRole('ROLE_USER') and !hasRole('ROLE_ADMIN') and !hasRole('ROLE_LECTURER')">
 			<a href="<c:url value='/student/dashboard'/>" ${activeNav eq 'student-dashboard' ? 'class="active" aria-current="page"' : ''}>Home</a>
 			<a href="<c:url value='/student/submit'/>" ${activeNav eq 'student-submit' ? 'class="active" aria-current="page"' : ''}>Submit Postponement</a>
+			<a href="<c:url value='/student/registrations'/>" ${activeNav eq 'student-registrations' ? 'class="active" aria-current="page"' : ''}>My Registered Modules</a>
 			<a href="<c:url value='/student/applications'/>" ${activeNav eq 'student-applications' ? 'class="active" aria-current="page"' : ''}>My Postponement Applications</a>
 			<a href="<c:url value='/student/profile'/>" ${activeNav eq 'student-profile' ? 'class="active" aria-current="page"' : ''}>My Profile</a>
 		</sec:authorize>

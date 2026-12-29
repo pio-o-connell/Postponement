@@ -62,6 +62,25 @@ public class DatabaseSetupScriptsTest {
 	}
 
 	@Test
+	public void normalisedAcademicModelExistsInSetupScriptsAndMigrations() throws Exception {
+		String[] tables = { "academic_programme", "programme_year", "module_catalogue", "programme_module",
+				"academic_year", "academic_semester", "module_offering", "programme_enrollment",
+				"module_registration", "postponement_academic_link", "programme_application_link",
+				"user_account_identity", "migration_programme_map" };
+		String[] scripts = { "DatabaseSetup-postponement_system_v2.sql", "DatabaseSetup-postgresql.sql",
+				"database/migrations/mysql/V20261228__create_normalised_academic_schema.sql",
+				"database/migrations/postgresql/V20261228__create_normalised_academic_schema.sql" };
+		for (String script : scripts) {
+			String sql = Files.readString(Path.of(script)).toLowerCase();
+			for (String table : tables) {
+				assertTrue(script + " is missing table " + table,
+						sql.contains("create table if not exists " + table + " ")
+								|| sql.contains("create table if not exists `" + table + "`"));
+			}
+		}
+	}
+
+	@Test
 	public void postgresFreshSetupAndMigrationUseTheSameDuplicateGuard() throws Exception {
 		String setup = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
 		String migration = Files.readString(Path.of("add-postponement-duplicate-guard-postgresql.sql"));

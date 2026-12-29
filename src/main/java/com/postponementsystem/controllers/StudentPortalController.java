@@ -48,6 +48,8 @@ public class StudentPortalController {
 	ProgrammeService programmeService;
 	@Autowired
 	ModuleService moduleService;
+	@Autowired
+	com.postponementsystem.service.AcademicStructureService academicService;
 
 	@RequestMapping(value = "/submit", method = RequestMethod.GET)
 	public String submit() {
@@ -79,6 +81,7 @@ public class StudentPortalController {
 			throw new AccessDeniedException("You may only view your own applications.");
 		}
 		model.addAttribute("postponement", postponement);
+		model.addAttribute("academicContext", academicService.offeringForPostponement(id).orElse(null));
 		return "studentApplicationDetail";
 	}
 

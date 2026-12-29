@@ -2,8 +2,8 @@
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <h2>Submit a postponement</h2>
-<p>Choose the type of application. You do not need to enter any identifiers: your programme, modules and the
-	responsible lecturers are looked up automatically. A completed official postponement form (PDF) must be uploaded.</p>
+<p>Choose the type of application. You do not need to type any identifiers: your programme, modules and the
+	responsible lecturers are looked up automatically and shown to you (module codes and CRNs) before you submit. A completed official postponement form (PDF) must be uploaded.</p>
 
 <div class="choice-grid">
 	<a class="choice-card" href="${ctx}/admin/postponement/addModulePostponementPage1">

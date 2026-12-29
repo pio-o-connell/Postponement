@@ -58,7 +58,7 @@ public class WebApplicationContextDiagnosticTest {
 			"/WEB-INF/spring-security.xml" };
 
 	private static final String[] CONTROLLER_BEANS = {
-			"assignmentController", "postponementAdminController", "postponementController", "homeController",
+			"assignmentController", "academicController", "postponementAdminController", "postponementController", "homeController",
 			"lecturerController", "loginController", "moduleController", "programmeController",
 			"roleDashboardController", "studentController", "studentPortalController",
 			"userAccountController", "postponementRestController", "programmeApplicationRestController",
@@ -74,13 +74,15 @@ public class WebApplicationContextDiagnosticTest {
 			"lecturerServiceImpl", "moduleServiceImpl",
 			"programmeServiceImpl", "registrationServiceImpl",
 			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl",
-			"notificationService", "paymentServiceImpl", "stripeGatewayImpl" };
+			"notificationService", "paymentServiceImpl", "stripeGatewayImpl",
+			"academicStructureService" };
 
 	private static final String[] REPOSITORY_BEANS = {
 			"assignmentJpaRepository", "postponementJpaRepository", "lecturerJpaRepository",
 			"moduleJpaRepository", "programmeJpaRepository",
 			"registrationJpaRepository", "semesterJpaRepository",
-			"studentJpaRepository", "userAccountJpaRepository", "paymentJpaRepository" };
+			"studentJpaRepository", "userAccountJpaRepository", "paymentJpaRepository",
+			"academicJpaRepository" };
 
 	private static final String[] ROOT_INFRASTRUCTURE_BEANS = {
 			"dataSource", "entityManagerFactory", "transactionManager", "txTemplate", "mailSender", "mail" };
@@ -230,7 +232,7 @@ public class WebApplicationContextDiagnosticTest {
 			assertEquals(body, request.getAttribute("layoutBody"));
 			views++;
 		}
-		assertEquals("All concrete legacy Tiles definitions must be mapped", 51, views);
+		assertEquals("All concrete legacy Tiles definitions must be mapped", 55, views);
 		assertEquals(null, resolver.resolveViewName("nonexistent-view", Locale.ENGLISH));
 		System.out.println("JSP view mappings and layout forwarding: PASS");
 	}

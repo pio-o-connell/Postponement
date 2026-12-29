@@ -84,6 +84,15 @@ public class ActiveNavigationInterceptor implements HandlerInterceptor {
 		if (inSection(p, "/admin/assignments")) {
 			return "admin-assignments";
 		}
+		if (inSection(p, "/admin/academic")) {
+			return "admin-academic";
+		}
+		if (inSection(p, "/lecturer/offerings")) {
+			return "lecturer-offerings";
+		}
+		if (inSection(p, "/student/registrations")) {
+			return "student-registrations";
+		}
 		if (inSection(p, "/admin/student")) {
 			return "admin-students";
 		}
