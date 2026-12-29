@@ -121,7 +121,7 @@ CREATE INDEX IF NOT EXISTS module_registration_offering_idx ON module_registrati
 CREATE TABLE IF NOT EXISTS postponement_academic_link (
     Pos_ID integer PRIMARY KEY,
     Registration_ID integer NOT NULL
-        REFERENCES module_registration(Registration_ID) ON DELETE RESTRICT ON UPDATE CASCADE
+        REFERENCES module_registration(Registration_ID) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX IF NOT EXISTS postponement_academic_link_registration_idx ON postponement_academic_link(Registration_ID);
 

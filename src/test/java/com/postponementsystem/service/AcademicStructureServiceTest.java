@@ -64,6 +64,26 @@ public class AcademicStructureServiceTest {
 	}
 
 	@Test
+	public void removingARegistrationKeepsTheSnapshotPostponementAndDropsOnlyItsLink() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990002, "NL1");
+		service.enrol("NS1", "NPROG", 1, null);
+		var registration = service.register("NS1", "NPROG", 990002);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("INSERT INTO postponements (Student_ID, Lect_ID, Programme_ID, Module_ID, CRN) "
+				+ "VALUES ('NS1', 'NL1', 'NPROG_Y1', 'NM101', 990002)");
+		int pos = jdbc.queryForObject("SELECT MAX(Pos_ID) FROM postponements", Integer.class);
+		jdbc.update("INSERT INTO postponement_academic_link (Pos_ID, Registration_ID) VALUES (?, ?)", pos,
+				registration.getRegistrationId());
+
+		service.replaceRegistrations("NS1", List.of());
+
+		assertEquals(0, (int) jdbc.queryForObject("SELECT COUNT(*) FROM postponement_academic_link WHERE Pos_ID = ?",
+				Integer.class, pos));
+		assertEquals(1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM postponements WHERE Pos_ID = ?",
+				Integer.class, pos));
+	}
+
+	@Test
 	public void replacingRegistrationsCreatesEnrolmentAndReportsMissingOfferings() {
 		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990010, "NL1");
 		assertEquals(List.of(990011), service.replaceRegistrations("NS1", List.of(990010, 990011)));

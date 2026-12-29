@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS `postponement_academic_link` (
   PRIMARY KEY (`Pos_ID`),
   KEY `postponement_academic_link_registration` (`Registration_ID`),
   CONSTRAINT `fk_postponement_link_registration`
-    FOREIGN KEY (`Registration_ID`) REFERENCES `module_registration` (`Registration_ID`) ON DELETE RESTRICT ON UPDATE CASCADE
+    FOREIGN KEY (`Registration_ID`) REFERENCES `module_registration` (`Registration_ID`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `programme_application_link` (

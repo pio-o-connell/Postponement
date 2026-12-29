@@ -206,7 +206,7 @@ CREATE TABLE module_registration (
 CREATE TABLE postponement_academic_link (
     Pos_ID INTEGER PRIMARY KEY,
     Registration_ID INTEGER NOT NULL,
-    FOREIGN KEY (Registration_ID) REFERENCES module_registration(Registration_ID) ON UPDATE CASCADE
+    FOREIGN KEY (Registration_ID) REFERENCES module_registration(Registration_ID) ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE TABLE programme_application_link (
     Group_ID INTEGER PRIMARY KEY,
