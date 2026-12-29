@@ -20,7 +20,7 @@
 				<select id="crn" name="crn" required>
 					<option value="">Select a module</option>
 					<c:forEach var="module" items="${moduleList}">
-						<option value="${module.crnNumber}" ${postponement.crn eq module.crnNumber ? 'selected' : ''}><c:out value="${module.name}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${module.crnNumber}"/></option>
+						<option value="${module.crn}" ${postponement.crn eq module.crn ? 'selected' : ''}><c:out value="${module.moduleName}"/> (<c:out value="${module.moduleCode}"/>), CRN <c:out value="${module.crn}"/> &ndash; <c:out value="${module.programmeName}"/> (<c:out value="${module.programmeCode}"/>) Year <c:out value="${module.yearNumber}"/>, <c:out value="${module.academicYear}"/> Semester <c:out value="${module.semesterNumber}"/>, <c:out value="${module.lecturerName}"/></option>
 					</c:forEach>
 				</select>
 			</div>

@@ -3,27 +3,41 @@
     <lecturer Lect_ID="L001" Firstname="Mary" Surname="Griffin" Lecturer_Email="MaryGriff@myCIT.ie"/>
     <lecturer Lect_ID="L002" Firstname="John" Surname="Murphy" Lecturer_Email="JohnM@myCIT.ie"/>
     <lecturer Lect_ID="L003" Firstname="David" Surname="Johnson" Lecturer_Email="DaveJohnson2@myCIT.ie"/>
-    
+
     <student Student_ID="R0004444" Firstname="Bill" Surname="O'donoghue" Student_Email="billodonoghue17@myCIT.ie"/>
     <student Student_ID="R0020934" Firstname="Jean" Surname="Maguire" Student_Email="jeanmaguire6@myCIT.ie"/>
-    
-    <programme Programme_ID="KCMSD_Y5" Num_Years="5" Coord_ID="L001" Prog_Year="5"/>
-    <programme Programme_ID="KCLDC_Y4" Num_Years="4" Coord_ID="L002" Prog_Year="4"/>
-    
-    <semester Semester_ID="KCMSD_Y5_S1" Programme_ID="KCMSD_Y5" StartDate="Jan" FinishDate="May"/>
-    <semester Semester_ID="KCMSD_Y5_S2" Programme_ID="KCMSD_Y5" StartDate="Sept" FinishDate="Dec"/>
-    <semester Semester_ID="KCLDC_Y4_S1" Programme_ID="KCLDC_Y4" StartDate="Sept" FinishDate="Dec"/>
-    <semester Semester_ID="KCLDC_Y4_S2" Programme_ID="KCLDC_Y4" StartDate="Jan" FinishDate="May"/>
-    
-    <modules Module_ID="COMP8040" CRN="24248" Name="Cloud Application Frameworks" Lect_ID="L001" Semester_ID="KCMSD_Y5_S2"/>
-    <modules Module_ID="COMP8016" CRN="24249" Name="Business Intelligence" Lect_ID="L002" Semester_ID="KCMSD_Y5_S2"/>
-    <modules Module_ID="COMP8038" CRN="23317" Name="Cloud Computing with Python" Lect_ID="L001" Semester_ID="KCLDC_Y4_S1"/>
-    <modules Module_ID="COMP8016" CRN="22780" Name="Business Intelligence" Lect_ID="L002" Semester_ID="KCLDC_Y4_S1"/>
-    
-    <registration Student_ID="R0004444" CRN="24248" Programme_ID="KCMSD_Y5"/>
-    <registration Student_ID="R0020934" CRN="22780" Programme_ID="KCLDC_Y4"/>
-    <registration Student_ID="R0020934" CRN="23317" Programme_ID="KCLDC_Y4"/>
-   	
+
+    <academic_programme Programme_ID="KCMSD" Programme_Name="MSc in Software Development" Num_Years="5" Coordinator_ID="L001"/>
+    <academic_programme Programme_ID="KCLDC" Programme_Name="BSc in Computing" Num_Years="4" Coordinator_ID="L002"/>
+
+    <programme_year Programme_Year_ID="1" Programme_ID="KCMSD" Year_Number="5"/>
+    <programme_year Programme_Year_ID="2" Programme_ID="KCLDC" Year_Number="4"/>
+
+    <module_catalogue Module_ID="COMP8040" Module_Name="Cloud Application Frameworks"/>
+    <module_catalogue Module_ID="COMP8016" Module_Name="Business Intelligence"/>
+    <module_catalogue Module_ID="COMP8038" Module_Name="Cloud Computing with Python"/>
+
+    <programme_module Programme_Module_ID="1" Programme_ID="KCMSD" Module_ID="COMP8040"/>
+    <programme_module Programme_Module_ID="2" Programme_ID="KCMSD" Module_ID="COMP8016"/>
+    <programme_module Programme_Module_ID="3" Programme_ID="KCLDC" Module_ID="COMP8038"/>
+    <programme_module Programme_Module_ID="4" Programme_ID="KCLDC" Module_ID="COMP8016"/>
+
+    <academic_year Academic_Year_ID="1" Year_Name="2026/27" Start_Date="2026-09-01" End_Date="2027-08-31"/>
+    <academic_semester Semester_ID="1" Academic_Year_ID="1" Semester_Number="1" Start_Date="2026-09-01" End_Date="2026-12-20"/>
+    <academic_semester Semester_ID="2" Academic_Year_ID="1" Semester_Number="2" Start_Date="2027-01-10" End_Date="2027-05-20"/>
+
+    <module_offering Offering_ID="1" Programme_Module_ID="1" Programme_Year_ID="1" Semester_ID="2" CRN="24248" Lecturer_ID="L001"/>
+    <module_offering Offering_ID="2" Programme_Module_ID="2" Programme_Year_ID="1" Semester_ID="2" CRN="24249" Lecturer_ID="L002"/>
+    <module_offering Offering_ID="3" Programme_Module_ID="3" Programme_Year_ID="2" Semester_ID="1" CRN="23317" Lecturer_ID="L001"/>
+    <module_offering Offering_ID="4" Programme_Module_ID="4" Programme_Year_ID="2" Semester_ID="1" CRN="22780" Lecturer_ID="L002"/>
+
+    <programme_enrollment Enrollment_ID="1" Student_ID="R0004444" Programme_ID="KCMSD" Programme_Year_ID="1" Start_Date="2026-09-01" Enrollment_Status="ACTIVE"/>
+    <programme_enrollment Enrollment_ID="2" Student_ID="R0020934" Programme_ID="KCLDC" Programme_Year_ID="2" Start_Date="2026-09-01" Enrollment_Status="ACTIVE"/>
+
+    <module_registration Registration_ID="1" Enrollment_ID="1" Offering_ID="1" Registered_At="2026-09-01 09:00:00" Registration_Status="ACTIVE"/>
+    <module_registration Registration_ID="2" Enrollment_ID="2" Offering_ID="4" Registered_At="2026-09-01 09:00:00" Registration_Status="ACTIVE"/>
+    <module_registration Registration_ID="3" Enrollment_ID="2" Offering_ID="3" Registered_At="2026-09-01 09:00:00" Registration_Status="ACTIVE"/>
+
 	<users USER_ID="100" USERNAME="L001" PASSWORD="123456" ENABLED="TRUE"/>
 	<users USER_ID="101" USERNAME="R0004444" PASSWORD="123456" ENABLED="TRUE"/>
 	<users USER_ID="102" USERNAME="L002" PASSWORD="123456" ENABLED="TRUE"/>
@@ -35,7 +49,4 @@
 	<user_roles USER_ROLE_ID="2" USER_ID="102" AUTHORITY="ROLE_LECTURER"/>
 	<user_roles USER_ROLE_ID="3" USER_ID="103" AUTHORITY="ROLE_USER"/>
 	<user_roles USER_ROLE_ID="4" USER_ID="104" AUTHORITY="ROLE_ADMIN"/>
-
-   	
-    
 </dataset>

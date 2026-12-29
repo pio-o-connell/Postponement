@@ -23,6 +23,10 @@ public class StudentJpaRepository extends AbstractJpaRepository implements Stude
 	@Override
 	@Transactional
 	public void deleteStudent(String studId) {
+		execute(em.createQuery("delete from AcademicRegistration r where r.enrollmentId in "
+				+ "(select e.enrollmentId from ProgrammeEnrollment e where e.studentId = :id)")
+				.setParameter("id", studId));
+		execute(em.createQuery("delete from ProgrammeEnrollment e where e.studentId = :id").setParameter("id", studId));
 		execute(em.createQuery("delete from Student s where s.studentId = :id").setParameter("id", studId));
 	}
 

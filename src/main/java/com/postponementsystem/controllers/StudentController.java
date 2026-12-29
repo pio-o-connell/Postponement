@@ -34,7 +34,6 @@ import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.PostponementService;
-import com.postponementsystem.service.ModuleService;
 import com.postponementsystem.service.StudentService;
 
 
@@ -51,9 +50,6 @@ public class StudentController {
 		
 		@Autowired
 		AcademicStructureService academicService;
-		
-		@Autowired
-		ModuleService moduleService;
 		
 		@Autowired
 		PostponementService postponementService;
@@ -226,10 +222,7 @@ public class StudentController {
 				}
 				String[] parts = splitProgrammeYear(programmeId);
 				int year = Integer.parseInt(parts[1]);
-				academicService.requireOfferingsIn(parts[0], year, crns);
-				moduleService.replaceStudentRegistrations(id, AcademicStructureService.legacyProgrammeId(parts[0], year),
-						crns, confirmed);
-				academicService.setEnrolmentYear(id, parts[0], year);
+				academicService.replaceStudentRegistrations(id, parts[0], year, crns, confirmed);
 				redirectAttributes.addFlashAttribute("message", "Student programme and module registrations have been updated.");
 			} catch (IllegalArgumentException e) {
 				try {
@@ -337,10 +330,8 @@ public class StudentController {
 					}
 					String[] parts = splitProgrammeYear(programmeId);
 					int year = Integer.parseInt(parts[1]);
-					academicService.requireOfferingsIn(parts[0], year, crns);
 					studentService.createStudentWithRegistrations(student.getStudentId(), student.getFirstName(),
-							student.getLastName(), student.getEmail(),
-							AcademicStructureService.legacyProgrammeId(parts[0], year), crns);
+							student.getLastName(), student.getEmail(), parts[0], year, crns);
 				}
 				model.addAttribute("message", "Student " + student.getStudentId()+ " has been added");
 				addStudentPage(model, false, 0);

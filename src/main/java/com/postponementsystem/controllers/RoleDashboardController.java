@@ -15,13 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
 
 @Controller
 public class RoleDashboardController {
@@ -30,10 +27,6 @@ public class RoleDashboardController {
 	private PostponementService postponementService;
 	@Autowired
 	private LecturerService lecturerService;
-	@Autowired
-	private ModuleService moduleService;
-	@Autowired
-	private ProgrammeService programmeService;
 
 	@Autowired
 	private com.postponementsystem.service.StudentService studentService;
@@ -132,14 +125,8 @@ public class RoleDashboardController {
 		requirePrincipal(principal);
 		Lecturer lecturer = lecturerService.getLecturer(principal.getName());
 		model.addAttribute("lecturer", lecturer);
-		model.addAttribute("assignedModules", moduleService.listModulesByLecturer(principal.getName()));
-		List<Programme> coordinated = new ArrayList<Programme>();
-		for (Programme programme : programmeService.listProgrammes()) {
-			if (principal.getName().equals(programme.getCoordinatorId())) {
-				coordinated.add(programme);
-			}
-		}
-		model.addAttribute("coordinatedProgrammes", coordinated);
+		model.addAttribute("assignedModules", academicService.offeringsForLecturer(principal.getName()));
+		model.addAttribute("coordinatedProgrammes", academicService.coordinatedProgrammes(principal.getName()));
 		return "lecturerProfile";
 	}
 

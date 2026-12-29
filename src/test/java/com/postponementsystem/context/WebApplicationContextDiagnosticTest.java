@@ -70,17 +70,14 @@ public class WebApplicationContextDiagnosticTest {
 	private static final String[] ADVICE_BEANS = { "restExceptionHandler" };
 
 	private static final String[] SERVICE_BEANS = {
-			"assignmentServiceImpl", "postponementServiceImpl", "googleDriveDocumentStorage",
-			"lecturerServiceImpl", "moduleServiceImpl",
-			"programmeServiceImpl", "registrationServiceImpl",
-			"semesterServiceImpl", "studentServiceImpl", "userAccountServiceImpl",
+			"postponementServiceImpl", "googleDriveDocumentStorage",
+			"lecturerServiceImpl",
+			"studentServiceImpl", "userAccountServiceImpl",
 			"notificationService", "paymentServiceImpl", "stripeGatewayImpl",
 			"academicStructureService" };
 
 	private static final String[] REPOSITORY_BEANS = {
-			"assignmentJpaRepository", "postponementJpaRepository", "lecturerJpaRepository",
-			"moduleJpaRepository", "programmeJpaRepository",
-			"registrationJpaRepository", "semesterJpaRepository",
+			"postponementJpaRepository", "lecturerJpaRepository",
 			"studentJpaRepository", "userAccountJpaRepository", "paymentJpaRepository",
 			"academicJpaRepository" };
 
@@ -232,7 +229,7 @@ public class WebApplicationContextDiagnosticTest {
 			assertEquals(body, request.getAttribute("layoutBody"));
 			views++;
 		}
-		assertEquals("All concrete legacy Tiles definitions must be mapped", 55 + 2, views);
+		assertEquals("All concrete legacy Tiles definitions must be mapped", 44, views);
 		assertEquals(null, resolver.resolveViewName("nonexistent-view", Locale.ENGLISH));
 		System.out.println("JSP view mappings and layout forwarding: PASS");
 	}

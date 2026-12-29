@@ -19,28 +19,21 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.dto.OfferingView;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.SemesterService;
 
 
 @Controller
 @RequestMapping("/admin/module")
 public class ModuleController {
 	@Autowired
-	ModuleService moduleService;
-	@Autowired
 	PostponementService postponementService;
 	@Autowired
 	LecturerService lecturerService;
-	@Autowired
-	SemesterService semesterService;
 	@Autowired
 	private ServletContext servletContext;
 	@Autowired
@@ -97,17 +90,6 @@ public class ModuleController {
 	
 	
 
-	@RequestMapping(value= "/addNew", method = RequestMethod.GET)
-	public String addNewModule(ModelMap model){
-		List<Lecturer> listLecturers = lecturerService.listLecturers();
-		model.addAttribute("coordinatorList",listLecturers );
-		
-		model.addAttribute("semesterList", semesterService.listSemesters());
-		model.addAttribute("newModule", new Module());
-		return "newMAdd1";
-	}
-	
-	
 	/** Every value is chosen explicitly in the Add dialog; nothing is inferred from a code or name. */
 	@RequestMapping(value = "/addModule", method = RequestMethod.POST)
 	public String displayNewModule(@RequestParam("programme") String programme, @RequestParam("year") int year,
@@ -165,12 +147,6 @@ public class ModuleController {
 		return "displayModules";
 	}
 
-	private void addSelectionLists(ModelMap model) {
-		model.addAttribute("lecturers", lecturerService.listLecturers());
-		model.addAttribute("semesters", semesterService.listSemesters());
-	}
-	
-	
 
 	
 	
@@ -179,14 +155,12 @@ public class ModuleController {
 		model.addAttribute("moduleOptions", academicService.choices().modules().stream()
 				.collect(java.util.stream.Collectors.toMap(m -> m.code(), m -> m.name(), (a, b) -> a,
 						java.util.TreeMap::new)));
-		model.addAttribute("module", new Module());
 		return "moduleSearch";
 	}
 	
 	
 	@RequestMapping(value="/moduleSearchResult",method=RequestMethod.POST)
-	public String displayModuleSeachById(@ModelAttribute("module")Module module, ModelMap model){
-		String id = module.getModuleId();
+	public String displayModuleSeachById(@RequestParam("moduleId") String id, ModelMap model){
 		model.addAttribute("message", "Module "+ id);
 		model.addAttribute("id", id);
 		model.addAttribute("offerings", academicService.offeringsForModuleCode(id));

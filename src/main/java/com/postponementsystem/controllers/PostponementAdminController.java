@@ -20,7 +20,6 @@ import com.postponementsystem.exceptions.AssignmentMissingException;
 import com.postponementsystem.exceptions.InvalidPostponementStateException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ProgrammeService;
 
 /**
  * Administrator management of postponement records: administrative creation, corrections, reassignment and
@@ -35,8 +34,6 @@ public class PostponementAdminController {
 
 	@Autowired
 	PostponementService postponementService;
-	@Autowired
-	ProgrammeService programmeService;
 	@Autowired
 	LecturerService lecturerService;
 	@Autowired
@@ -83,7 +80,7 @@ public class PostponementAdminController {
 		try {
 			ArrayList<Integer> ids;
 			if ("programme".equals(type)) {
-				String programmeId = programmeService.getStudentProgrammeId(studentId);
+				String programmeId = academicService.studentProgrammeYear(studentId);
 				ids = postponementService.createAdministrativePostponement(studentId, null, 0, true, programmeId, reason);
 			} else {
 				String[] parts = registration == null ? new String[0] : registration.split(":", 2);

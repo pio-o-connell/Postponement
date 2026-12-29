@@ -28,7 +28,7 @@ import com.postponementsystem.dto.PostponementCreateRequest;
 import com.postponementsystem.dto.PostponementDto;
 import com.postponementsystem.dto.ReassignmentRequest;
 import com.postponementsystem.service.PostponementService;
-import com.postponementsystem.service.ProgrammeService;
+import com.postponementsystem.service.AcademicStructureService;
 
 /**
  * REST access to postponement applications. Every operation reuses {@link PostponementService}, which
@@ -41,7 +41,7 @@ public class PostponementRestController {
 	@Autowired
 	private PostponementService postponementService;
 	@Autowired
-	private ProgrammeService programmeService;
+	private AcademicStructureService academicService;
 
 	/** Administrator: every postponement; archived ones only when requested. */
 	@GetMapping
@@ -86,7 +86,7 @@ public class PostponementRestController {
 		List<Integer> ids;
 		if ("PROGRAMME".equals(request.type())) {
 			String programmeId = request.programmeId() != null && !request.programmeId().isBlank()
-					? request.programmeId() : programmeService.getStudentProgrammeId(request.studentId());
+					? request.programmeId() : academicService.studentProgrammeYear(request.studentId());
 			ids = postponementService.createAdministrativePostponement(request.studentId(), null, 0, true,
 					programmeId, request.reason());
 		} else {

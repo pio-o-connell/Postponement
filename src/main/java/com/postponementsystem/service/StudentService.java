@@ -24,7 +24,7 @@ public interface StudentService {
 			String email);
 
 	public void createStudentWithRegistrations(String studId, String firstName, String lastName,
-			String email, String programmeId, List<Integer> crns);
+			String email, String programmeId, int yearNumber, List<Integer> crns);
 
 	/**
 	 * This is the method to be used to update a student record.

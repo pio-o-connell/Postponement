@@ -19,14 +19,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.domain.Student;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.InvalidPostponementStateException;
 import com.postponementsystem.service.PostponementService;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
 import com.postponementsystem.service.StudentService;
 
 /**
@@ -44,10 +41,6 @@ public class StudentPortalController {
 	PostponementService postponementService;
 	@Autowired
 	StudentService studentService;
-	@Autowired
-	ProgrammeService programmeService;
-	@Autowired
-	ModuleService moduleService;
 	@Autowired
 	com.postponementsystem.service.AcademicStructureService academicService;
 
@@ -155,12 +148,11 @@ public class StudentPortalController {
 		Student student = studentService.getStudent(studentId);
 		model.addAttribute("student", student);
 		try {
-			model.addAttribute("programmeId", programmeService.getStudentProgrammeId(studentId));
+			model.addAttribute("programmeId", academicService.studentProgrammeYear(studentId));
 		} catch (DataAccessException e) {
 			model.addAttribute("programmeId", null);
 		}
-		List<Module> modules = moduleService.listStudentModules(studentId);
-		model.addAttribute("registeredModules", modules);
+		model.addAttribute("registeredModules", academicService.activeRegisteredOfferings(studentId));
 	}
 
 	private String requireStudent(Principal principal) {

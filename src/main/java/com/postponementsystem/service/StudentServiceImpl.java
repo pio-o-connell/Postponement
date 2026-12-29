@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.postponementsystem.domain.Student;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
-import com.postponementsystem.repository.ModuleDAO;
 import com.postponementsystem.repository.PostponementDAO;
 import com.postponementsystem.repository.StudentDAO;
 
@@ -19,11 +18,9 @@ public class StudentServiceImpl implements StudentService {
 	
 	@Autowired
 	private StudentDAO studentDAO;
-	@Autowired
-	private ModuleDAO moduleDAO;
 	@Autowired(required = false)
 	private PostponementDAO postponementDAO;
-	@Autowired(required = false)
+	@Autowired
 	private AcademicStructureService academicService;
 	
 	public void setStudentDAO(StudentDAO studentDAO){
@@ -41,12 +38,9 @@ public class StudentServiceImpl implements StudentService {
 	@Override
 	@Transactional(rollbackFor = Exception.class)
 	public void createStudentWithRegistrations(String studId, String firstName, String lastName,
-			String email, String programmeId, List<Integer> crns) {
+			String email, String programmeId, int yearNumber, List<Integer> crns) {
 		studentDAO.createStudent(studId, firstName, lastName, email);
-		moduleDAO.replaceStudentRegistrations(studId, programmeId, crns, false);
-		if (academicService != null) {
-			academicService.mirrorLegacyRegistrations(studId, crns);
-		}
+		academicService.replaceStudentRegistrations(studId, programmeId, yearNumber, crns, false);
 	}
 
 	@Override

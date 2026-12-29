@@ -114,65 +114,13 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 		return execute(em.createQuery("delete from AcademicOffering o where o.crn = :c").setParameter("c", crn));
 	}
 
-	public boolean offeringInUse(int offeringId, String moduleCode, int crn) {
+	/** An offering is in use once a student is registered for it or a postponement application names its CRN. */
+	public boolean offeringInUse(int offeringId, int crn) {
 		long registrations = em.createQuery("select count(r) from AcademicRegistration r where r.offeringId = :o",
 				Long.class).setParameter("o", offeringId).getSingleResult();
-		long postponements = em.createQuery("select count(p) from Postponement p where p.moduleId = :m "
-				+ "and p.crnValue = :c", Long.class).setParameter("m", moduleCode).setParameter("c", crn)
-				.getSingleResult();
+		long postponements = em.createQuery("select count(p) from Postponement p where p.crnValue = :c",
+				Long.class).setParameter("c", crn).getSingleResult();
 		return registrations + postponements > 0;
-	}
-
-	private boolean legacyRowExists(String sql, Object... params) {
-		var query = em.createNativeQuery(sql);
-		for (int i = 0; i < params.length; i++) {
-			query.setParameter(i + 1, params[i]);
-		}
-		return ((Number) query.getSingleResult()).intValue() > 0;
-	}
-
-	private void legacyUpdate(String sql, Object... params) {
-		var query = em.createNativeQuery(sql);
-		for (int i = 0; i < params.length; i++) {
-			query.setParameter(i + 1, params[i]);
-		}
-		query.executeUpdate();
-	}
-
-	/**
-	 * Compatibility bridge: postponements still reference the legacy modules table through a foreign key,
-	 * so each offering keeps a matching legacy row until that key is moved onto module_offering. The legacy
-	 * programme and semester ids follow the existing CODE_Yn and CODE_Yn_Sn convention.
-	 */
-	@Transactional
-	public void syncLegacyModule(OfferingView v, int numYears, String coordinatorId, boolean archived) {
-		String programmeId = v.programmeCode() + "_Y" + v.yearNumber();
-		String semesterId = programmeId + "_S" + v.semesterNumber();
-		if (!legacyRowExists("select count(*) from programme where Programme_ID = ?1", programmeId)) {
-			legacyUpdate("insert into programme (Programme_ID, Num_Years, Coord_ID, Prog_Year) values (?1, ?2, ?3, ?4)",
-					programmeId, numYears, coordinatorId, v.yearNumber());
-		}
-		String start = v.semesterNumber() == 1 ? "Sept" : "Jan";
-		String finish = v.semesterNumber() == 1 ? "Dec" : "May";
-		if (!legacyRowExists("select count(*) from semester where Semester_ID = ?1", semesterId)) {
-			legacyUpdate("insert into semester (Semester_ID, Programme_ID, StartDate, FinishDate) "
-					+ "values (?1, ?2, ?3, ?4)", semesterId, programmeId, start, finish);
-		}
-		java.sql.Timestamp archivedAt = archived ? java.sql.Timestamp.valueOf(timestamp()) : null;
-		if (legacyRowExists("select count(*) from modules where CRN = ?1", v.crn())) {
-			legacyUpdate("update modules set Module_ID = ?1, Name = ?2, Lect_ID = ?3, Semester_ID = ?4, "
-					+ "Archived_At = ?5 where CRN = ?6", v.moduleCode(), v.moduleName(), v.lecturerId(), semesterId,
-					archivedAt, v.crn());
-		} else {
-			legacyUpdate("insert into modules (Module_ID, CRN, Name, Lect_ID, Semester_ID, Archived_At) "
-					+ "values (?1, ?2, ?3, ?4, ?5, ?6)", v.moduleCode(), v.crn(), v.moduleName(), v.lecturerId(),
-					semesterId, archivedAt);
-		}
-	}
-
-	@Transactional
-	public void deleteLegacyModule(int crn) {
-		legacyUpdate("delete from modules where CRN = ?1", crn);
 	}
 
 	public Optional<OfferingView> offeringViewByCrn(int crn) {
@@ -294,8 +242,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 	}
 
 	public Optional<OfferingView> offeringForPostponement(int posId) {
-		return em.createQuery(VIEW_SELECT + "and o.offeringId = (select r.offeringId from AcademicRegistration r, "
-				+ "PostponementAcademicLink k where k.posId = :pos and r.registrationId = k.registrationId)",
+		return em.createQuery(LIST_SELECT + "where o.crn = (select p.crnValue from Postponement p where p.posId = :pos)",
 				OfferingView.class).setParameter("pos", posId).getResultStream().findFirst();
 	}
 
@@ -311,7 +258,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 
 	/** Active offerings of one programme year, including those with no lecturer yet. */
 	public List<OfferingView> activeOfferingsForProgrammeYear(String programmeId, int yearNumber) {
-		return em.createQuery(LIST_SELECT + "where o.archivedAt is null and p.programmeId = :p "
+		return em.createQuery(LIST_SELECT + "where o.archivedAt is null and p.archivedAt is null and p.programmeId = :p "
 				+ "and y.yearNumber = :y order by c.moduleId, o.crn", OfferingView.class)
 				.setParameter("p", programmeId).setParameter("y", yearNumber).getResultList();
 	}
@@ -322,11 +269,40 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 				.setParameter("m", moduleCode).getResultList();
 	}
 
+	/** Registered offerings that are not archived, ordered by module name. */
+	public List<OfferingView> activeRegisteredOfferings(String studentId) {
+		return em.createQuery(LIST_SELECT + "where o.archivedAt is null and o.offeringId in "
+				+ "(select r.offeringId from AcademicRegistration r, ProgrammeEnrollment e "
+				+ "where e.enrollmentId = r.enrollmentId and e.studentId = :s and r.registrationStatus = 'ACTIVE') "
+				+ "order by c.moduleName, o.crn", OfferingView.class).setParameter("s", studentId).getResultList();
+	}
+
 	public List<OfferingView> registeredOfferings(String studentId) {
 		return em.createQuery(LIST_SELECT + "where o.offeringId in (select r.offeringId from AcademicRegistration r, "
 				+ "ProgrammeEnrollment e where e.enrollmentId = r.enrollmentId and e.studentId = :s "
 				+ "and r.registrationStatus = 'ACTIVE') order by p.programmeId, y.yearNumber, o.crn",
 				OfferingView.class).setParameter("s", studentId).getResultList();
+	}
+
+	/** Programme-year code (e.g. KCLDC_Y1) of the student's most recent active enrolment, if any. */
+	public Optional<String> currentYearCode(String studentId) {
+		return em.createQuery("select concat(y.programmeId, '_Y', cast(y.yearNumber as string)) "
+				+ "from ProgrammeEnrollment e, ProgrammeYear y where y.programmeYearId = e.programmeYearId "
+				+ "and e.studentId = :s and e.enrollmentStatus = 'ACTIVE' order by e.enrollmentId desc",
+				String.class).setParameter("s", studentId).setMaxResults(1).getResultStream().findFirst();
+	}
+
+	/** Locks the student row so concurrent registration changes for one student are serialised. */
+	@Transactional
+	public boolean lockStudent(String studentId) {
+		return em.find(com.postponementsystem.domain.Student.class, studentId,
+				jakarta.persistence.LockModeType.PESSIMISTIC_WRITE) != null;
+	}
+
+	public long countRegistrations(String studentId) {
+		return em.createQuery("select count(r) from AcademicRegistration r where r.enrollmentId in "
+				+ "(select e.enrollmentId from ProgrammeEnrollment e where e.studentId = :s)", Long.class)
+				.setParameter("s", studentId).getSingleResult();
 	}
 
 	public List<com.postponementsystem.dto.EnrolmentView> enrolmentsForStudents(List<String> studentIds) {
@@ -405,15 +381,6 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 				.setParameter("p", programmeId));
 		execute(em.createQuery("delete from AcademicProgramme p where p.programmeId = :p")
 				.setParameter("p", programmeId));
-	}
-
-	/** Keeps the legacy programme row of a programme year in step with the coordinator (bridge, Phase 7). */
-	@Transactional
-	public void syncLegacyProgramme(String programmeId, int numYears, String coordinatorId) {
-		for (int year = 1; year <= numYears; year++) {
-			legacyUpdate("update programme set Num_Years = ?1, Coord_ID = ?2 where Programme_ID = ?3", numYears,
-					coordinatorId, programmeId + "_Y" + year);
-		}
 	}
 
 	public static LocalDateTime timestamp() {

@@ -30,11 +30,9 @@ import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
 import com.postponementsystem.domain.Lecturer;
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.Programme;
-import com.postponementsystem.domain.Registration;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.service.AcademicStructureService;
 
 /**
  * Entity mappings, associations, identifier generation, exception translation and transaction behaviour of the
@@ -57,28 +55,23 @@ public class JpaMappingTest {
 	@Autowired
 	private PostponementDAO postponementDAO;
 	@Autowired
-	private ModuleDAO moduleDAO;
-	@Autowired
-	private ProgrammeDAO programmeDAO;
+	private AcademicStructureService academic;
 
 	private <T> T inTransaction(java.util.function.Supplier<T> work) {
 		return new TransactionTemplate(transactionManager).execute(status -> work.get());
 	}
 
 	@Test
-	public void associationsLinkStudentsLecturersModulesSemestersAndProgrammes() {
-		inTransaction(() -> {
-			Module module = em.find(Module.class, new Module.Key("COMP8040", 24248));
-			assertEquals("Mary", module.getLecturer().getFirstName());
-			assertEquals("KCMSD_Y5_S2", module.getSemester().getSemesterId());
-			assertEquals("KCMSD_Y5", module.getSemester().getProgramme().getProgrammeId());
-			assertEquals("L001", module.getSemester().getProgramme().getCoordinator().getLectId());
-
-			Registration registration = em.find(Registration.class, new Registration.Key("R0004444", 24248));
-			assertEquals("Bill", registration.getStudent().getFirstName());
-			assertEquals("KCMSD_Y5", registration.getProgramme().getProgrammeId());
-			return null;
-		});
+	public void academicOfferingsExposeProgrammeModuleSemesterCrnAndLecturer() {
+		com.postponementsystem.dto.OfferingView offering = academic.offeringByCrn(24248);
+		assertEquals("COMP8040", offering.moduleCode());
+		assertEquals("KCMSD", offering.programmeCode());
+		assertEquals(5, offering.yearNumber());
+		assertEquals("2026/27", offering.academicYear());
+		assertEquals(2, offering.semesterNumber());
+		assertEquals("L001", offering.lecturerId());
+		assertEquals("KCMSD_Y5", academic.studentProgrammeYear("R0004444"));
+		assertEquals(1, academic.registeredOfferings("R0004444").size());
 	}
 
 	@Test
@@ -88,7 +81,6 @@ public class JpaMappingTest {
 			Postponement postponement = em.find(Postponement.class, id);
 			assertEquals("Bill", postponement.getStudent().getFirstName());
 			assertEquals("Griffin", postponement.getLecturer().getLastName());
-			assertEquals("KCMSD_Y5", postponement.getProgramme().getProgrammeId());
 			assertNull(postponement.getDecisionLecturer());
 			assertEquals("False", postponement.getApproval());
 			return null;
@@ -112,11 +104,10 @@ public class JpaMappingTest {
 	}
 
 	@Test
-	public void compositeKeyModulesAreFoundByModuleIdAndCrn() {
-		Module offering = moduleDAO.getModule("COMP8016", 22780);
-		assertEquals("L002", offering.getLectId());
-		assertEquals(2, moduleDAO.listModulesById("COMP8016").size());
-		assertThrows(EmptyResultDataAccessException.class, () -> moduleDAO.getModule("COMP8016", 1));
+	public void offeringsAreFoundByCrnAndMissingCrnIsRejected() {
+		assertEquals("L002", academic.offeringByCrn(22780).lecturerId());
+		assertEquals(2, academic.offeringsForModuleCode("COMP8016").size());
+		assertThrows(RuntimeException.class, () -> academic.offeringByCrn(1));
 	}
 
 	@Test
@@ -197,23 +188,13 @@ public class JpaMappingTest {
 	}
 
 	@Test
-	public void programmesCascadeToTheirYearRecordsAndSemesters() {
-		programmeDAO.createProgramme("TESTP", 2, "L003", "Sept");
-		assertEquals(2, countProgrammes("TESTP%"));
-		Programme year2 = programmeDAO.getProgramme("TESTP_Y2");
-		assertEquals(2, year2.getProgYear());
-		assertEquals("L003", year2.getCoordinatorId());
+	public void programmesAreCreatedWithYearsAndArchivedWithoutLosingRows() {
+		academic.createProgramme("TESTP", "Test programme", 2, "L003");
 		assertEquals(2, new JdbcTemplate(dataSource).queryForObject(
-				"select count(*) from semester where Programme_ID = ?", Integer.class, "TESTP_Y1").intValue());
-		programmeDAO.deleteProgramme("TESTP");
-		assertEquals(0, countProgrammes("TESTP%"));
-		assertEquals(0, new JdbcTemplate(dataSource).queryForObject(
-				"select count(*) from semester where Semester_ID like 'TESTP%'", Integer.class).intValue());
-	}
-
-	private int countProgrammes(String pattern) {
-		return new JdbcTemplate(dataSource).queryForObject(
-				"select count(*) from programme where Programme_ID like ?", Integer.class, pattern);
+				"select count(*) from programme_year where Programme_ID = ?", Integer.class, "TESTP").intValue());
+		assertEquals("L003", academic.programme("TESTP").orElseThrow().coordinatorId());
+		academic.removeProgramme("TESTP");
+		assertTrue(academic.allProgrammes(false).stream().noneMatch(p -> "TESTP".equals(p.code())));
 	}
 
 	@Test

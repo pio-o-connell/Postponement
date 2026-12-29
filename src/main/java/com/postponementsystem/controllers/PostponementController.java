@@ -42,15 +42,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Mail;
-import com.postponementsystem.domain.Module;
-import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.Student;
+import com.postponementsystem.dto.OfferingView;
 import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.GoogleDriveDocumentStorage;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
 import com.postponementsystem.service.StudentService;
 import com.postponementsystem.exceptions.AssignmentMissingException;
 import com.postponementsystem.exceptions.FormUploadException;
@@ -67,9 +65,7 @@ public class PostponementController {
 	@Autowired
 	PostponementService postponementService;
 	@Autowired
-	ModuleService moduleService;
-	@Autowired
-	ProgrammeService programmeService;
+	AcademicStructureService academicService;
 	@Autowired
 	StudentService studentService;
 	@Autowired
@@ -184,7 +180,7 @@ public class PostponementController {
 		model.addAttribute("studentFirstName", student.getFirstName());
 		model.addAttribute("studentLastName", student.getLastName());
 		model.addAttribute("studentId", studentId);
-		model.addAttribute("moduleList", moduleService.listStudentModules(studentId));
+		model.addAttribute("moduleList", academicService.activeRegisteredOfferings(studentId));
 	}
 
 	private void populateProgrammeForm(String studentId, ModelMap model) {
@@ -192,9 +188,9 @@ public class PostponementController {
 		model.addAttribute("studentFirstName", student.getFirstName());
 		model.addAttribute("studentLastName", student.getLastName());
 		model.addAttribute("studentId", studentId);
-		String programmeId = programmeService.getStudentProgrammeId(studentId);
+		String programmeId = academicService.studentProgrammeYear(studentId);
 		model.addAttribute("studentProgramme", programmeId);
-		model.addAttribute("moduleList", moduleService.listStudentModules(studentId));
+		model.addAttribute("moduleList", academicService.activeRegisteredOfferings(studentId));
 	}
 
 	private String submissionMessage(RuntimeException e) {
@@ -224,7 +220,7 @@ public class PostponementController {
 		//Get the student's FirstName,LastName and Registered Modules
 		try{
 		String studentId=principal.getName();
-		List<Module> listStudentModules = moduleService.listStudentModules(studentId);
+		List<OfferingView> listStudentModules = academicService.activeRegisteredOfferings(studentId);
 		Student student=studentService.getStudent(studentId);
 		model.addAttribute("studentFirstName",student.getFirstName());
 		model.addAttribute("studentLastName",student.getLastName());
@@ -259,16 +255,16 @@ public class PostponementController {
 			return "newModulePostponementPage2";
 		}
 
-		Module module;
+		OfferingView module;
 		Student student;
 		int crnNumber;
 		int postponementId;
 		try {
 			byte[] document = validateImage(file);
 			crnNumber = postponement.getCrn() > 0 ? postponement.getCrn() : Integer.parseInt(postponement.getProgrammeId());
-			module = moduleService.getModuleByCrn(crnNumber);
+			module = academicService.offeringByCrn(crnNumber);
 			student = studentService.getStudent(postponement.getStudentId());
-			postponementId = postponementService.submitModulePostponement(postponement.getStudentId(), module.getModuleId(),
+			postponementId = postponementService.submitModulePostponement(postponement.getStudentId(), module.moduleCode(),
 					crnNumber, postponement.getReason(), document, uploadDirectory());
 		} catch (FormUploadException | IllegalArgumentException | AssignmentMissingException
 				| org.springframework.dao.EmptyResultDataAccessException e) {
@@ -287,7 +283,7 @@ public class PostponementController {
 		String notice = "Your module postponement application has been saved and is awaiting payment.";
 		try {
 			mail.sendModulePostponementMail(student.getFirstName() + " " + student.getLastName(),
-					student.getStudentId(), module.getModuleId(), crnNumber);
+					student.getStudentId(), module.moduleCode(), crnNumber);
 		} catch (MailException e) {
 			logger.error("Module postponement committed, but the admissions email failed", e);
 			notice = "Postponement saved, but the admissions notification could not be sent. Payment is still required.";
@@ -379,7 +375,7 @@ public class PostponementController {
 		model.addAttribute("studentFirstName",student.getFirstName());
 		model.addAttribute("studentLastName",student.getLastName());
 		model.addAttribute("studentId",studentId);
-		model.addAttribute("studentProgramme",programmeService.getStudentProgrammeId(studentId) );
+		model.addAttribute("studentProgramme", academicService.studentProgrammeYear(studentId));
 		model.addAttribute("postponement", postponement);
 		return "newProgrammePostponementPage2";
 		}
@@ -416,7 +412,7 @@ public class PostponementController {
 		ArrayList<Integer> postponementIds;
 		try {
 			byte[] document = validateImage(file);
-			programmeId = programmeService.getStudentProgrammeId(postponement.getStudentId());
+			programmeId = academicService.studentProgrammeYear(postponement.getStudentId());
 			student = studentService.getStudent(postponement.getStudentId());
 			postponementIds = postponementService.submitProgrammePostponement(postponement.getStudentId(), programmeId,
 					postponement.getReason(), document, uploadDirectory());

@@ -120,16 +120,7 @@ public class AcademicStructureService {
 		}
 		AcademicOffering created = repository.insertOffering(new AcademicOffering(programmeModule.getProgrammeModuleId(),
 				year.getProgrammeYearId(), semester.getSemesterId(), crn, lecturerId));
-		syncLegacy(crn);
 		return created;
-	}
-
-	/** Keeps the legacy modules row, which postponements still reference, in step with the offering. */
-	private void syncLegacy(int crn) {
-		OfferingView view = repository.offeringViewByCrn(crn).orElseThrow();
-		AcademicProgramme programme = repository.findProgramme(view.programmeCode()).orElseThrow();
-		repository.syncLegacyModule(view, programme.getNumYears(), programme.getCoordinatorId(),
-				repository.isArchived(crn));
 	}
 
 	/** One active enrolment per student and programme; the year must exist in that programme. */
@@ -170,11 +161,11 @@ public class AcademicStructureService {
 	}
 
 	/**
-	 * Mirrors a student's legacy registrations (by CRN) into module_registration so both models agree.
+	 * Replaces a student's module registrations with the given CRNs.
 	 * The programme and year come from the offering itself, never from a naming convention. CRNs that
 	 * have no offering yet are returned so the caller can report them instead of hiding the gap.
 	 */
-	public List<Integer> mirrorLegacyRegistrations(String studentId, List<Integer> crns) {
+	public List<Integer> replaceRegistrations(String studentId, List<Integer> crns) {
 		List<Integer> missing = new java.util.ArrayList<>();
 		List<Integer> mirrored = new java.util.ArrayList<>();
 		for (Integer crn : crns) {
@@ -212,26 +203,21 @@ public class AcademicStructureService {
 			throw new IllegalArgumentException("Choose an existing lecturer for the offering");
 		}
 		repository.updateOffering(offering.getCrn(), lecturer, semester.getSemesterId());
-		syncLegacy(crn);
 	}
 
 	public void restoreOffering(int crn) {
 		repository.setOfferingArchived(crn, false);
-		syncLegacy(crn);
 	}
 
 	/** Deletes an unused offering; one with registrations or postponements is archived to keep its history. */
 	public boolean removeOffering(int crn) {
 		AcademicOffering offering = repository.findOfferingByCrn(crn)
 				.orElseThrow(() -> new IllegalArgumentException("No offering has CRN " + crn));
-		String moduleCode = repository.moduleCodeOf(offering.getProgrammeModuleId());
-		if (repository.offeringInUse(offering.getOfferingId(), moduleCode, crn)) {
+		if (repository.offeringInUse(offering.getOfferingId(), crn)) {
 			repository.setOfferingArchived(crn, true);
-			syncLegacy(crn);
-			return true;
+				return true;
 		}
 		repository.deleteOffering(crn);
-		repository.deleteLegacyModule(crn);
 		return false;
 	}
 
@@ -302,6 +288,18 @@ public class AcademicStructureService {
 		return repository.registeredOfferings(studentId);
 	}
 
+	/** Active registered offerings, i.e. what the student can still apply to postpone. */
+	@Transactional(readOnly = true)
+	public List<OfferingView> activeRegisteredOfferings(String studentId) {
+		return repository.activeRegisteredOfferings(studentId);
+	}
+
+	@Transactional(readOnly = true, noRollbackFor = org.springframework.dao.EmptyResultDataAccessException.class)
+	public OfferingView offeringByCrn(int crn) {
+		return repository.offeringViewByCrn(crn)
+				.orElseThrow(() -> new org.springframework.dao.EmptyResultDataAccessException(1));
+	}
+
 	@Transactional(readOnly = true)
 	public List<com.postponementsystem.dto.EnrolmentView> enrolmentsFor(List<String> studentIds) {
 		return repository.enrolmentsForStudents(studentIds);
@@ -342,8 +340,54 @@ public class AcademicStructureService {
 		repository.setEnrolmentYear(studentId, programmeId, year.getProgrammeYearId());
 	}
 
-	/** Legacy programme row that the compatibility bridge keeps for a programme year (retired in Phase 7). */
-	public static String legacyProgrammeId(String programmeId, int yearNumber) {
+	/** The programme year (e.g. KCLDC_Y1) of the student's active enrolment, from explicit enrolment data. */
+	@Transactional(readOnly = true, noRollbackFor = org.springframework.dao.EmptyResultDataAccessException.class)
+	public String studentProgrammeYear(String studentId) {
+		return repository.currentYearCode(studentId)
+				.orElseThrow(() -> new org.springframework.dao.EmptyResultDataAccessException(1));
+	}
+
+	/**
+	 * Replaces every registration of the student with the given offerings of one programme year and moves
+	 * the enrolment to that year. Every rule is checked before anything is changed.
+	 */
+	public void replaceStudentRegistrations(String studentId, String programmeId, int yearNumber,
+			List<Integer> crns, boolean confirmed) {
+		if (studentId == null || studentId.isBlank() || !repository.lockStudent(studentId)) {
+			throw new IllegalArgumentException("The selected student does not exist.");
+		}
+		if (programmeId == null || programmeId.isBlank()) {
+			throw new IllegalArgumentException("Select a programme.");
+		}
+		AcademicProgramme programme = repository.findProgramme(programmeId).orElse(null);
+		if (programme == null || programme.getArchivedAt() != null) {
+			throw new IllegalArgumentException("Select an available programme.");
+		}
+		if (crns == null || crns.isEmpty()) {
+			throw new IllegalArgumentException("Select at least one module to establish the student's programme.");
+		}
+		if (crns.stream().anyMatch(java.util.Objects::isNull) || new java.util.HashSet<>(crns).size() != crns.size()) {
+			throw new IllegalArgumentException("Select each module only once.");
+		}
+		if (repository.countRegistrations(studentId) > 0 && !confirmed) {
+			throw new IllegalArgumentException("Confirm that the existing registrations will be replaced.");
+		}
+		requireOfferingsIn(programmeId, yearNumber, crns);
+		ProgrammeYear year = repository.findYear(programmeId, yearNumber).orElseThrow();
+		ProgrammeEnrollment enrollment = repository.findActiveEnrollment(studentId, programmeId)
+				.orElseGet(() -> repository.insertEnrollment(new ProgrammeEnrollment(studentId, programmeId,
+						year.getProgrammeYearId(), LocalDate.now())));
+		repository.deleteRegistrationsExcept(studentId, List.of());
+		for (Integer crn : crns) {
+			AcademicOffering offering = repository.findOfferingByCrn(crn).orElseThrow();
+			repository.insertRegistration(new AcademicRegistration(enrollment.getEnrollmentId(),
+					offering.getOfferingId(), AcademicJpaRepository.timestamp()));
+		}
+		repository.setEnrolmentYear(studentId, programmeId, year.getProgrammeYearId());
+	}
+
+	/** Display/snapshot code of a programme year, e.g. KCLDC_Y1, derived from explicit structure. */
+	public static String yearCode(String programmeId, int yearNumber) {
 		return programmeId + "_Y" + yearNumber;
 	}
 
@@ -356,6 +400,16 @@ public class AcademicStructureService {
 		int safePage = totalPages == 0 ? 0 : Math.min(Math.max(0, page), totalPages - 1);
 		return new com.postponementsystem.dto.PagedResult<>(
 				repository.listProgrammes(archived, safePage * size, size), safePage, size, total);
+	}
+
+	@Transactional(readOnly = true)
+	public List<OfferingView> allOfferings(boolean archived) {
+		return repository.listOfferings(archived, 0, Integer.MAX_VALUE);
+	}
+
+	@Transactional(readOnly = true)
+	public List<com.postponementsystem.dto.ProgrammeRow> allProgrammes(boolean archived) {
+		return repository.listProgrammes(archived, 0, Integer.MAX_VALUE);
 	}
 
 	@Transactional(readOnly = true)
@@ -379,7 +433,6 @@ public class AcademicStructureService {
 			repository.insertYear(new ProgrammeYear(programmeId, year));
 		}
 		repository.updateProgramme(programmeId, name.trim(), numYears, coordinator);
-		repository.syncLegacyProgramme(programmeId, numYears, coordinator);
 	}
 
 	/** Deletes an unused programme; one with offerings or enrolments is archived to keep its history. */

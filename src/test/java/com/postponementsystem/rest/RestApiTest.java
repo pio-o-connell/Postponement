@@ -421,13 +421,12 @@ public class RestApiTest {
 		mvc.perform(delete("/api/lecturers/L003").with(admin()).with(csrf())).andExpect(status().isNoContent());
 
 		mvc.perform(post("/api/modules").with(admin()).with(csrf()).contentType(JSON)
-				.content("{\"moduleId\":\"COMP9000\",\"crn\":99001,\"name\":\"Distributed Systems\","
-						+ "\"lecturerId\":\"L004\",\"semesterId\":\"KCLDC_Y4_S2\"}"))
+				.content("{\"programmeCode\":\"KCLDC\",\"yearNumber\":4,\"moduleCode\":\"COMP8038\","
+						+ "\"academicYear\":\"2026/27\",\"semesterNumber\":2,\"crn\":99001,\"lecturerId\":\"L004\"}"))
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.lecturerId", is("L004")));
 		mvc.perform(put("/api/modules/99001").with(admin()).with(csrf()).contentType(JSON)
-				.content("{\"moduleId\":\"COMP9000\",\"crn\":99001,\"name\":\"Distributed Computing\","
-						+ "\"lecturerId\":\"\",\"semesterId\":\"KCLDC_Y4_S2\"}"))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.name", is("Distributed Computing")))
+				.content("{\"lecturerId\":\"\",\"academicYear\":\"2026/27\",\"semesterNumber\":1}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.semesterNumber", is(1)))
 				.andExpect(jsonPath("$.lecturerId").doesNotExist());
 		mvc.perform(delete("/api/modules/99001").with(admin()).with(csrf())).andExpect(status().isNoContent());
 		mvc.perform(get("/api/modules/99001").with(admin())).andExpect(status().isNotFound());
@@ -436,16 +435,17 @@ public class RestApiTest {
 	@Test
 	public void programmesAreCreatedWithTheirYearRecords() throws Exception {
 		mvc.perform(post("/api/programmes").with(admin()).with(csrf()).contentType(JSON)
-				.content("{\"programmeId\":\"BSCMX\",\"numYears\":2,\"coordinatorId\":\"L003\",\"startMonth\":\"Jan\"}"))
-				.andExpect(status().isCreated()).andExpect(jsonPath("$", hasSize(2)))
-				.andExpect(jsonPath("$[1].programmeId", is("BSCMX_Y2")));
+				.content("{\"programmeCode\":\"BSCMX\",\"programmeName\":\"Mixed\",\"numYears\":2,"
+						+ "\"coordinatorId\":\"L003\"}"))
+				.andExpect(status().isCreated()).andExpect(jsonPath("$.programmeCode", is("BSCMX")))
+				.andExpect(jsonPath("$.numYears", is(2)));
 		mvc.perform(post("/api/programmes").with(admin()).with(csrf()).contentType(JSON)
-				.content("{\"programmeId\":\"BSCM\",\"numYears\":9,\"coordinatorId\":\"L\"}"))
+				.content("{\"programmeCode\":\"BSCM\",\"programmeName\":\"X\",\"numYears\":9,\"coordinatorId\":\"L\"}"))
 				.andExpect(status().isBadRequest());
-		mvc.perform(put("/api/programmes/BSCMX_Y1").with(admin()).with(csrf()).contentType(JSON)
-				.content("{\"numYears\":2,\"progYear\":1,\"coordinatorId\":\"L001\"}"))
+		mvc.perform(put("/api/programmes/BSCMX").with(admin()).with(csrf()).contentType(JSON)
+				.content("{\"programmeName\":\"Mixed\",\"numYears\":2,\"coordinatorId\":\"L001\"}"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.coordinatorId", is("L001")));
 		mvc.perform(delete("/api/programmes/BSCMX").with(admin()).with(csrf())).andExpect(status().isNoContent());
-		mvc.perform(get("/api/programmes/BSCMX_Y1").with(admin())).andExpect(status().isNotFound());
+		mvc.perform(get("/api/programmes/BSCMX").with(admin())).andExpect(status().isNotFound());
 	}
 }

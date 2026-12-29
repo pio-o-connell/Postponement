@@ -66,7 +66,7 @@ public class DatabaseSetupScriptsTest {
 		String[] tables = { "academic_programme", "programme_year", "module_catalogue", "programme_module",
 				"academic_year", "academic_semester", "module_offering", "programme_enrollment",
 				"module_registration", "postponement_academic_link", "programme_application_link",
-				"user_account_identity", "migration_programme_map" };
+				"user_account_identity" };
 		String[] scripts = { "DatabaseSetup-postponement_system_v2.sql", "DatabaseSetup-postgresql.sql",
 				"database/migrations/mysql/V20261228__create_normalised_academic_schema.sql",
 				"database/migrations/postgresql/V20261228__create_normalised_academic_schema.sql" };
@@ -97,8 +97,9 @@ public class DatabaseSetupScriptsTest {
 	public void developmentFixturesMatchAcrossDatabases() throws Exception {
 		String mysql = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
 		String postgres = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
-		for (String table : new String[] { "lecturer", "student", "programme", "semester", "modules",
-				"registration", "users", "user_roles", "postponements" }) {
+		for (String table : new String[] { "lecturer", "student", "academic_programme", "programme_year",
+				"module_catalogue", "programme_module", "academic_year", "academic_semester", "module_offering",
+				"programme_enrollment", "module_registration", "users", "user_roles", "postponements" }) {
 			Pattern insert = Pattern.compile("(?is)INSERT\\s+(?:IGNORE\\s+)?INTO\\s+`?"
 					+ Pattern.quote(table) + "`?\\s*\\((.*?)\\)\\s*VALUES\\s*(.*?);");
 			Matcher mysqlInsert = insert.matcher(mysql);

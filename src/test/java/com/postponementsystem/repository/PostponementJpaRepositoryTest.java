@@ -19,11 +19,9 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 
 import com.postponementsystem.domain.Postponement;
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.repository.PostponementJpaRepository;
-import com.postponementsystem.repository.ModuleJpaRepository;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
@@ -40,9 +38,9 @@ public class PostponementJpaRepositoryTest {
 	DataSource dataSource;
 	@Autowired
 	PaymentDAO paymentDAO;
+	@Autowired
+	com.postponementsystem.service.AcademicStructureService academic;
 	PostponementJpaRepository postponementJpaRepository;
-	ModuleJpaRepository moduleJpaRepository;
-	RegistrationJpaRepository registrationJpaRepository;
 
 	// Test for Create Module Postponement method
 	@Test
@@ -56,9 +54,8 @@ public class PostponementJpaRepositoryTest {
 		assertEquals(1, rowCount);
 
 		// Confirm correct lecturer Id
-		moduleJpaRepository = (ModuleJpaRepository) autoWireContext.getBean("moduleJpaRepository");
-		Module module = moduleJpaRepository.getModule("COMP8040", 24248);
-		assertEquals("L001", module.getLectId());
+		com.postponementsystem.dto.OfferingView offering = academic.offeringByCrn(24248);
+		assertEquals("L001", offering.lecturerId());
 
 	}
 
@@ -69,8 +66,7 @@ public class PostponementJpaRepositoryTest {
 		
 		//Confirm table row count
 		postponementJpaRepository = (PostponementJpaRepository) autoWireContext.getBean("postponementJpaRepository");
-		moduleJpaRepository = (ModuleJpaRepository) autoWireContext.getBean("moduleJpaRepository");
-		moduleJpaRepository.registerStudentForModule("R0004444", 24249);
+		academic.register("R0004444", "KCMSD", 24249);
 		postponementJpaRepository.createProgrammePostponement("R0004444", "KCMSD_Y5");
 		int rowCount = postponementJpaRepository.countRows();
 		assertEquals(2, rowCount);
@@ -151,12 +147,11 @@ public class PostponementJpaRepositoryTest {
 
 		/*Test that the entires have been deleted from the student's
 		registration*/
-		moduleJpaRepository = (ModuleJpaRepository) autoWireContext.getBean("moduleJpaRepository");
-		registrationJpaRepository = (RegistrationJpaRepository) autoWireContext.getBean("registrationJpaRepository");
-		int rowCount = registrationJpaRepository.countRows();
+		int rowCount = new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+				.queryForObject("select count(*) from module_registration", Integer.class);
 		assertEquals(1, rowCount);
 	}
-	
+
 	@Test
 	@DatabaseSetup(value="classpath:databaseEntries.xml", type=DatabaseOperation.CLEAN_INSERT)
 	public void testListPostponementsByProgramme() {

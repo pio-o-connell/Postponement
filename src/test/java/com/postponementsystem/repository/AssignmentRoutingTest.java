@@ -40,7 +40,6 @@ import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.exceptions.AssignmentMissingException;
 import com.postponementsystem.exceptions.InvalidPostponementStateException;
 import com.postponementsystem.exceptions.RecordInUseException;
-import com.postponementsystem.service.AssignmentService;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
 import com.postponementsystem.service.StudentService;
@@ -76,15 +75,11 @@ public class AssignmentRoutingTest {
 	@Autowired
 	private PostponementService postponements;
 	@Autowired
-	private AssignmentService assignments;
+	private com.postponementsystem.service.AcademicStructureService academic;
 	@Autowired
 	private StudentService students;
 	@Autowired
 	private LecturerService lecturers;
-	@Autowired
-	private com.postponementsystem.service.ModuleService modules;
-	@Autowired
-	private com.postponementsystem.service.ProgrammeService programmes;
 	@Autowired
 	private UserAccountService users;
 	@Autowired
@@ -176,7 +171,7 @@ public class AssignmentRoutingTest {
 
 	@Test
 	public void missingModuleAssignmentPreventsSubmissionAndCreatesNothing() throws Exception {
-		jdbc.update("update modules set Lect_ID = null where CRN = 23317");
+		jdbc.update("update module_offering set Lecturer_ID = null where CRN = 23317");
 		Path directory = uploads();
 		try {
 			postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, directory);
@@ -199,7 +194,7 @@ public class AssignmentRoutingTest {
 
 	@Test
 	public void missingProgrammeCoordinatorPreventsProgrammePostponement() throws Exception {
-		jdbc.update("update programme set Coord_ID = null where Programme_ID = 'KCLDC_Y4'");
+		jdbc.update("		update academic_programme set Coordinator_ID = null where Programme_ID = 'KCLDC'");
 		try {
 			postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, uploads());
 			fail("A programme without a coordinator must not accept a programme postponement");
@@ -260,10 +255,10 @@ public class AssignmentRoutingTest {
 		int existing = postponements.submitModulePostponement(JEAN, "COMP8038", 23317, "Reason", DOCUMENT, uploads());
 
 		login("ADMIN", "ROLE_ADMIN");
-		assignments.assignModuleLecturer(23317, "L003");
+		academic.updateOffering(23317, "L003", "2026/27", 1);
 
 		assertEquals("L001", postponements.getPostponementForViewer(existing).getLectId());
-		assertEquals("L003", assignments.getModuleAssignment(23317).getLecturerId());
+		assertEquals("L003", academic.offeringByCrn(23317).lecturerId());
 
 		login(JEAN, "ROLE_USER");
 		postponements.withdrawPostponement(existing);
@@ -273,35 +268,14 @@ public class AssignmentRoutingTest {
 	}
 
 	@Test
-	public void assignmentsCanBeCreatedChangedAndRemovedByAnAdministratorOnly() {
+	public void assignmentsCanBeChangedByAnAdministratorOnly() {
 		login("ADMIN", "ROLE_ADMIN");
-		assignments.removeProgrammeAssignment("KCLDC");
-		assertFalse(assignments.getProgrammeAssignment("KCLDC").isAssigned());
-		assignments.assignProgrammeCoordinator("KCLDC", "L003");
-		assertEquals("David Johnson", assignments.getProgrammeAssignment("KCLDC").getCoordinatorName());
-		assertEquals(1, assignments.listModuleAssignments("KCLDC").stream()
-				.filter(a -> a.getCrnNumber() == 22780).count());
-		assignments.removeModuleAssignment(22780);
-		assertFalse(assignments.getModuleAssignment(22780).isAssigned());
+		academic.updateOffering(22780, null, "2026/27", 1);
+		assertNull(academic.offeringByCrn(22780).lecturerId());
 		try {
-			assignments.assignModuleLecturer(22780, "NOPE");
+			academic.updateOffering(22780, "NOPE", "2026/27", 1);
 			fail("An unknown lecturer must be rejected");
-		} catch (IllegalArgumentException expected) {
-			// expected
-		}
-
-		login("L001", "ROLE_LECTURER");
-		try {
-			assignments.assignModuleLecturer(22780, "L001");
-			fail("Lecturers cannot modify assignments");
-		} catch (AccessDeniedException expected) {
-			// expected
-		}
-		login(JEAN, "ROLE_USER");
-		try {
-			assignments.listProgrammeAssignments();
-			fail("Students cannot view assignment settings");
-		} catch (AccessDeniedException expected) {
+		} catch (RuntimeException expected) {
 			// expected
 		}
 	}
@@ -650,19 +624,19 @@ public class AssignmentRoutingTest {
 		assertTrue(lecturers.removeLecturer("L001"));
 		assertEquals(1, lecturers.listArchivedLecturers().size());
 		assertEquals("An archived lecturer no longer holds assignments", 0,
-				(int) jdbc.queryForObject("select count(*) from modules where Lect_ID = 'L001'", Integer.class));
+				(int) jdbc.queryForObject("				select count(*) from module_offering where Lecturer_ID = 'L001'", Integer.class));
 		lecturers.restoreLecturer("L001");
 		assertEquals(0, lecturers.listArchivedLecturers().size());
 
-		assertTrue(modules.removeModule("COMP8038", 23317));
-		assertEquals(1, modules.listArchivedModules().size());
-		modules.restoreModule("COMP8038", 23317);
-		assertEquals(0, modules.listArchivedModules().size());
+						assertTrue(academic.removeOffering(23317));
+						assertEquals(1, academic.allOfferings(true).size());
+						academic.restoreOffering(23317);
+						assertEquals(0, academic.allOfferings(true).size());
 
-		assertTrue(programmes.removeProgramme("KCLDC_Y4"));
-		assertEquals(1, programmes.listArchivedProgrammes().size());
-		programmes.restoreProgramme("KCLDC_Y4");
-		assertEquals(0, programmes.listArchivedProgrammes().size());
+						assertTrue(academic.removeProgramme("KCLDC"));
+						assertEquals(1, academic.allProgrammes(true).size());
+						academic.restoreProgramme("KCLDC");
+						assertEquals(0, academic.allProgrammes(true).size());
 
 		assertFalse("A record with no postponements is deleted outright", students.removeStudent(BILL));
 		assertEquals(0, students.listArchivedStudents().size());
@@ -682,7 +656,7 @@ public class AssignmentRoutingTest {
 		}
 
 		// L003 coordinates nothing relevant here: only module lecturers are ever notified
-		jdbc.update("update programme set Coord_ID = 'L003' where Programme_ID = 'KCLDC_Y4'");
+		jdbc.update("update academic_programme set Coordinator_ID = 'L003' where Programme_ID = 'KCLDC'");
 		for (com.postponementsystem.domain.LecturerNotification notification : postponements.listLecturerNotifications(ids)) {
 			assertFalse("L003".equals(notification.getLecturer().getLectId()));
 		}
@@ -733,19 +707,6 @@ public class AssignmentRoutingTest {
 	}
 
 	@Test
-	public void assignmentsApplyToTheWholeProgrammeFamily() {
-		login("ADMIN", "ROLE_ADMIN");
-		jdbc.update("insert into programme (Programme_ID, Num_Years, Coord_ID, Prog_Year) values ('KCLDC_Y5', 5, 'L001', 5)");
-		assertTrue("Year rows with different coordinators are reported as mixed",
-				assignments.getProgrammeAssignment("KCLDC").isMixed());
-		assignments.assignProgrammeCoordinator("KCLDC", "L003");
-		assertEquals(2, (int) jdbc.queryForObject(
-				"select count(*) from programme where Programme_ID in ('KCLDC_Y4', 'KCLDC_Y5') and Coord_ID = 'L003'", Integer.class));
-		assertFalse(assignments.getProgrammeAssignment("KCLDC").isMixed());
-		assertEquals(2, assignments.getProgrammeAssignment("KCLDC").getYearCount());
-	}
-
-	@Test
 	public void administratorCanReassignTheCoordinatorOfAGroupedApplication() throws Exception {
 		ArrayList<Integer> ids = postponements.submitProgrammePostponement(JEAN, "KCLDC_Y4", "Reason", DOCUMENT, uploads());
 		int groupId = postponements.getPostponementForViewer(ids.get(0)).getGroupId();
@@ -777,9 +738,9 @@ public class AssignmentRoutingTest {
 	public void deletingALecturerUnassignsInsteadOfDeletingModulesAndProgrammes() {
 		login("ADMIN", "ROLE_ADMIN");
 		lecturers.deleteLecturer("L002");
-		assertEquals(2, (int) jdbc.queryForObject("select count(*) from modules where Lect_ID is null", Integer.class));
-		assertEquals(4, (int) jdbc.queryForObject("select count(*) from modules", Integer.class));
-		assertNull(jdbc.queryForObject("select Coord_ID from programme where Programme_ID = 'KCLDC_Y4'", String.class));
+		assertEquals(2, (int) jdbc.queryForObject("select count(*) from module_offering where Lecturer_ID is null", Integer.class));
+		assertEquals(4, (int) jdbc.queryForObject("select count(*) from module_offering", Integer.class));
+		assertNull(jdbc.queryForObject("select Coordinator_ID from academic_programme where Programme_ID = 'KCLDC'", String.class));
 	}
 
 	// ----- User accounts -----

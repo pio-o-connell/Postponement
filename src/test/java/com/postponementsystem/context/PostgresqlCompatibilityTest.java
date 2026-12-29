@@ -23,7 +23,7 @@ import org.springframework.web.context.support.XmlWebApplicationContext;
 
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.repository.PostponementDAO;
-import com.postponementsystem.repository.ProgrammeDAO;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.repository.UserAccountDAO;
 
 public class PostgresqlCompatibilityTest {
@@ -43,7 +43,6 @@ public class PostgresqlCompatibilityTest {
             context.refresh();
             JdbcTemplate jdbc = new JdbcTemplate(context.getBean("dataSource", javax.sql.DataSource.class));
             PostponementDAO postponements = context.getBean(PostponementDAO.class);
-            ProgrammeDAO programmes = context.getBean(ProgrammeDAO.class);
             UserAccountDAO accounts = context.getBean(UserAccountDAO.class);
             UserDetailsService users = context.getBean("jdbcUserDetailsService", UserDetailsService.class);
             JpaTransactionManager transactionManager = context.getBean("transactionManager", JpaTransactionManager.class);
@@ -54,16 +53,15 @@ public class PostgresqlCompatibilityTest {
                         "TESTL", "Test", "Lecturer", "lecturer@example.test");
                 jdbc.update("insert into student (Student_ID, Firstname, Surname) values (?, ?, ?)",
                         "TESTS", "Test", "Student");
-                jdbc.update("insert into programme (Programme_ID, Num_Years, Coord_ID, Prog_Year) values (?, ?, ?, ?)",
-                        "TESTPROG", 1, "TESTL", 1);
-                jdbc.update("insert into semester (Semester_ID, Programme_ID, StartDate, FinishDate) values (?, ?, ?, ?)",
-                        "TESTSEM", "TESTPROG", "Sept", "Dec");
-                jdbc.update("insert into modules (Module_ID, CRN, Name, Lect_ID, Semester_ID) values (?, ?, ?, ?, ?)",
-                        "TESTMOD", 90001, "Test module", "TESTL", "TESTSEM");
-                jdbc.update("insert into modules (Module_ID, CRN, Name, Lect_ID, Semester_ID) values (?, ?, ?, ?, ?)",
-                        "TESTMOD", 90002, "Test module", "TESTL", "TESTSEM");
-                jdbc.update("insert into registration (Student_ID, CRN, Programme_ID) values (?, ?, ?)",
-                        "TESTS", 90001, "TESTPROG");
+                AcademicStructureService academic = context.getBean(AcademicStructureService.class);
+                academic.createProgramme("TESTPROG", "Test programme", 1, "TESTL");
+                academic.addModuleToProgramme("TESTPROG", "TESTMOD", "Test module");
+                academic.createAcademicYear("2099/00", java.time.LocalDate.of(2099, 9, 1), java.time.LocalDate.of(2100, 8, 31));
+                academic.createSemester("2099/00", 1, java.time.LocalDate.of(2099, 9, 1), java.time.LocalDate.of(2099, 12, 20));
+                academic.createOffering("TESTPROG", 1, "TESTMOD", "2099/00", 1, 90001, "TESTL");
+                academic.createOffering("TESTPROG", 1, "TESTMOD", "2099/00", 1, 90002, "TESTL");
+                academic.enrol("TESTS", "TESTPROG", 1, java.time.LocalDate.of(2099, 9, 1));
+                academic.register("TESTS", "TESTPROG", 90001);
 
                 int userId = accounts.createUser("TESTS", "{noop}test-only", true);
                 accounts.replaceRoles(userId, Collections.singletonList("ROLE_USER"));
@@ -89,34 +87,12 @@ public class PostgresqlCompatibilityTest {
                                 + "values (?, 'MODULE', 'TESTS', 5000, 'SUCCEEDED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                         id);
                 assertEquals(1, postponements.listPendingPostponementDetailsByLecturer("testl").size());
-                assertEquals("TESTPROG", programmes.getProgramme("testprog").getProgrammeId());
+                assertEquals("TESTPROG", academic.offeringByCrn(90001).programmeCode());
 
                 jdbc.update("update postponements set Approved = 'True' where Pos_ID = ?", id);
-                int programmePostponement = postponements.createProgrammePostponementGetId("TESTS", "TESTPROG", "Test").get(0);
+                int programmePostponement = postponements.createProgrammePostponementGetId("TESTS", "TESTPROG_Y1", "Test").get(0);
                 assertNotNull(postponements.getProgrammeApplication(postponements.getPostponement(programmePostponement).getGroupId()));
                 jdbc.update("update postponements set Approved = 'True' where Student_ID = ?", "TESTS");
-
-                jdbc.execute("SAVEPOINT programme_delete");
-                programmes.deleteProgramme("testprog");
-                assertEquals(0, jdbc.queryForObject("select count(*) from programme where Programme_ID = ?",
-                        Integer.class, "TESTPROG").intValue());
-                jdbc.execute("ROLLBACK TO SAVEPOINT programme_delete");
-                jdbc.execute("RELEASE SAVEPOINT programme_delete");
-
-                jdbc.update("insert into registration (Student_ID, CRN, Programme_ID) values (?, ?, ?)",
-                        "tests", 90002, "testprog");
-                int mixedCaseId = postponements.createModulePostponementGetId("tests", "testmod", 90002, "Mixed case", null);
-                assertEquals("testmod", postponements.getPostponement(mixedCaseId).getModuleId());
-
-                jdbc.execute("SAVEPOINT invalid_module");
-                assertThrows(DataIntegrityViolationException.class,
-                        () -> jdbc.update("update postponements set Module_ID = ? where Pos_ID = ?", "MISSING", id));
-                jdbc.execute("ROLLBACK TO SAVEPOINT invalid_module");
-                jdbc.execute("RELEASE SAVEPOINT invalid_module");
-                jdbc.update("update modules set Module_ID = ? where CRN = ?", "NEWTEST", 90001);
-                assertEquals("NEWTEST", postponements.getPostponement(id).getModuleId());
-                jdbc.update("delete from modules where CRN = ?", 90001);
-                assertEquals(0, jdbc.queryForObject("select count(*) from postponements where Pos_ID = ?", Integer.class, id).intValue());
                 return null;
             });
         } finally {

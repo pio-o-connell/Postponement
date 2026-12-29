@@ -67,9 +67,6 @@ public class PaymentProcessingTest {
 		if (jdbc.queryForObject("select count(*) from student where Student_ID = 'student'", Integer.class) == 0) {
 			jdbc.update("insert into student (Student_ID, Firstname, Surname) values ('student', 'Test', 'Student')");
 		}
-		if (jdbc.queryForObject("select count(*) from programme where Programme_ID = 'PAYTEST'", Integer.class) == 0) {
-			jdbc.update("insert into programme (Programme_ID, Num_Years, Prog_Year) values ('PAYTEST', 1, 1)");
-		}
 	}
 
 	private Payment payment() {

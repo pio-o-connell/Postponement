@@ -2,23 +2,16 @@
 
 
 
-<form:form method="POST" action="moduleSearchResult"
-	modelAttribute="module">
-
-
-
+<form method="POST" action="moduleSearchResult">
+	<input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
 	<div class="moduleDropdown">
-		<form:select path="moduleId" id="moduleId">
-			<form:option value="">Choose module</form:option>
+		<select name="moduleId" id="moduleId">
+			<option value="">Choose module</option>
 			<c:forEach var="option" items="${moduleOptions}">
-				<form:option value="${option.key}" label="${option.value} (${option.key})"/>
+				<option value="${option.key}"><c:out value="${option.value}"/> (<c:out value="${option.key}"/>)</option>
 			</c:forEach>
-			<form:errors path="moduleId" cssClass="error"
-				class="notification error" style="display:block"></form:errors>
-		</form:select>
+		</select>
 	</div>
-
-
 	<input data-theme="b" type="submit" data-icon="search" value="Search" />
-</form:form>
+</form>
 

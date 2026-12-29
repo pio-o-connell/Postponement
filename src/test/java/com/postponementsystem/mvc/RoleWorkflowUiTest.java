@@ -26,7 +26,7 @@ import org.springframework.test.context.support.DependencyInjectionTestExecution
 
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.repository.PostponementDAO;
-import com.postponementsystem.repository.ModuleDAO;
+
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
@@ -45,8 +45,6 @@ public class RoleWorkflowUiTest {
 
 	@Autowired
 	PostponementDAO postponementDAO;
-	@Autowired
-	ModuleDAO moduleDAO;
 
 	private WebDriver driver;
 	private String baseUrl;
@@ -170,41 +168,6 @@ public class RoleWorkflowUiTest {
 		login("L003"); // neither coordinator nor module lecturer
 		driver.get(baseUrl + "/lecturer/applications/group/" + groupId);
 		assertFalse(driver.getPageSource().contains("moduleDecisionsTable"));
-	}
-
-	@Test
-	public void missingAssignmentBlocksSubmissionAndAdministratorCorrectsIt() throws Exception {
-		login("ADMIN");
-		assertSingleBadge("Administrator");
-		driver.get(baseUrl + "/admin/assignments");
-		WebElement moduleRow = driver.findElement(By.xpath(
-				"//table[@id='moduleAssignmentsTable']/tbody/tr[td[2][contains(text(),'Cloud Application Frameworks')]]"));
-		moduleRow.findElement(By.xpath(".//button[normalize-space()='Delete']")).click();
-		driver.findElement(By.cssSelector("#removeModuleAssignment button[type='submit']")).click();
-		waitFor(By.cssSelector(".notice-warning"));
-		assertTrue(driver.findElement(By.cssSelector(".notice-warning")).getText().contains("Assignments are missing"));
-
-		login("R0004444");
-		submitModulePostponement("Cloud Application Frameworks", "Illness");
-		waitFor(By.cssSelector(".notice"));
-		assertTrue(driver.findElement(By.cssSelector(".notice")).getText().contains("administrator must configure"));
-		assertEquals(0, postponementDAO.listPostponementsByStudent("R0004444").size());
-
-		login("ADMIN");
-		driver.get(baseUrl + "/admin/assignments");
-		driver.findElement(By.xpath(
-				"//table[@id='moduleAssignmentsTable']/tbody/tr[td[2][contains(text(),'Cloud Application Frameworks')]]"
-						+ "//button[normalize-space()='Edit']")).click();
-		new Select(driver.findElement(By.cssSelector("#editModuleAssignment select[name='lecturerId']")))
-				.selectByVisibleText("David Johnson");
-		driver.findElement(By.cssSelector("#editModuleAssignment button[type='submit']")).click();
-		waitFor(By.id("moduleAssignmentsTable"));
-		assertEquals("L003", moduleDAO.getModuleByCrn(24248).getLectId());
-
-		login("R0004444");
-		submitModulePostponement("Cloud Application Frameworks", "Illness");
-		waitFor(By.id("moduleApplicationsTable"));
-		assertEquals("L003", postponementDAO.listPostponementsByStudent("R0004444").get(0).getLectId());
 	}
 
 	@Test

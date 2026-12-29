@@ -21,8 +21,6 @@ import com.postponementsystem.dto.PagedResult;
 import com.postponementsystem.exceptions.RecordInUseException;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.LecturerService;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
 
 
 
@@ -34,12 +32,6 @@ public class LecturerController {
 		
 		@Autowired
 		LecturerService lecturerService;
-		
-		@Autowired
-		ProgrammeService programmeService;
-		
-		@Autowired
-		ModuleService moduleService;
 		
 		@Autowired
 		PostponementService postponementService;

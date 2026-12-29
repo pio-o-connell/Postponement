@@ -13,10 +13,8 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.PostponementHistory;
-import com.postponementsystem.domain.Programme;
 import com.postponementsystem.domain.ProgrammeApplication;
 import com.postponementsystem.domain.RegistrationChoice;
 import com.postponementsystem.domain.Student;
@@ -32,8 +30,10 @@ import com.postponementsystem.exceptions.AssignmentMissingException;
 @Transactional(readOnly = true)
 public class PostponementJpaRepository extends AbstractJpaRepository implements PostponementDAO {
 
+	private static final String YEAR_CODE = "concat(y.programmeId, '_Y', cast(y.yearNumber as string))";
+
 	private static final String DETAIL_SELECT = "select d, s.firstName, s.lastName, s.email, l.firstName, l.lastName, "
-			+ "dl.firstName, dl.lastName, (select min(m.name) from ModuleOffering m where m.moduleId = d.moduleId) "
+			+ "dl.firstName, dl.lastName, (select min(c.moduleName) from ModuleCatalogue c where c.moduleId = d.moduleId) "
 			+ "from Postponement d left join d.student s left join d.lecturer l left join d.decisionLecturer dl ";
 
 	private static final String APPLICATION_SELECT = "select pa, s.firstName, s.lastName, c.firstName, c.lastName "
@@ -89,13 +89,16 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	@Override
 	public boolean hasPendingModulePostponement(String studentId, String moduleId, int crnNumber) {
 		String moduleCondition = moduleId == null || moduleId.trim().isEmpty()
-				? "exists (select 1 from ModuleOffering m where m.crnNumber = :crn and m.moduleId = p.moduleId)"
+				? "exists (select 1 from AcademicOffering o, ProgrammeModule pm where o.crn = :crn "
+						+ "and pm.programmeModuleId = o.programmeModuleId and pm.moduleId = p.moduleId)"
 				: "p.moduleId = :module";
 		TypedQuery<Long> query = em.createQuery("select count(p) from Postponement p "
 				+ "where p.studentId = :student and p.archivedAt is null and upper(p.approval) = 'FALSE' and ("
 				+ moduleCondition + " or ((p.groupId is not null or upper(p.applicationType) = 'PROGRAMME') "
-				+ "and exists (select 1 from Registration r where r.studentId = :student "
-				+ "and r.crnNumber = :crn and r.programmeId = p.programmeId)))",
+				+ "and exists (select 1 from AcademicRegistration r, ProgrammeEnrollment e, AcademicOffering o, "
+				+ "ProgrammeYear y where e.enrollmentId = r.enrollmentId and e.studentId = :student "
+				+ "and o.offeringId = r.offeringId and o.crn = :crn and y.programmeYearId = o.programmeYearId "
+				+ "and " + YEAR_CODE + " = p.programmeId)))",
 				Long.class).setParameter("student", studentId).setParameter("crn", crnNumber);
 		if (moduleId != null && !moduleId.trim().isEmpty()) {
 			query.setParameter("module", moduleId);
@@ -152,9 +155,11 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 				.setParameter("student", studId).setParameter("programme", programmeId));
 		// The student's registrations for the programme are removed once it is approved.
 		if (updated > 0) {
-			execute(em.createQuery("delete from Registration r where r.studentId = :student "
-					+ "and r.programmeId = :programme").setParameter("student", studId)
-					.setParameter("programme", programmeId));
+			execute(em.createQuery("delete from AcademicRegistration r where r.enrollmentId in "
+					+ "(select e.enrollmentId from ProgrammeEnrollment e where e.studentId = :student) "
+					+ "and r.offeringId in (select o.offeringId from AcademicOffering o, ProgrammeYear y "
+					+ "where y.programmeYearId = o.programmeYearId and " + YEAR_CODE + " = :programme)")
+					.setParameter("student", studId).setParameter("programme", programmeId));
 		}
 		return updated;
 	}
@@ -270,28 +275,31 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 		/* CRNs are unique, so the module can be identified by CRN alone. */
 		if (moduleId == null || moduleId.trim().isEmpty()) {
-			List<String> moduleIds = em.createQuery("select m.moduleId from ModuleOffering m where m.crnNumber = :crn",
+			List<String> moduleIds = em.createQuery("select pm.moduleId from AcademicOffering o, ProgrammeModule pm "
+					+ "where pm.programmeModuleId = o.programmeModuleId and o.crn = :crn",
 					String.class).setParameter("crn", crnNumber).getResultList();
 			if (moduleIds.isEmpty()) {
 				throw new IllegalArgumentException("The selected module does not exist.");
 			}
 			moduleId = moduleIds.get(0);
 		}
-		/* The module must be registered to the student; this also identifies the student's programme. */
-		List<Programme> programmes = em.createQuery("select p from Programme p, Registration r, ModuleOffering m "
-				+ "where r.programmeId = p.programmeId and m.crnNumber = r.crnNumber and r.studentId = :student "
-				+ "and r.crnNumber = :crn and m.moduleId = :module", Programme.class)
+		/* The module must be registered to the student; this also identifies the student's programme year. */
+		List<String> programmes = em.createQuery("select " + YEAR_CODE + " from AcademicRegistration r, "
+				+ "ProgrammeEnrollment e, AcademicOffering o, ProgrammeModule pm, ProgrammeYear y "
+				+ "where e.enrollmentId = r.enrollmentId and e.studentId = :student and o.offeringId = r.offeringId "
+				+ "and o.crn = :crn and pm.programmeModuleId = o.programmeModuleId and pm.moduleId = :module "
+				+ "and y.programmeYearId = o.programmeYearId", String.class)
 				.setParameter("student", studentId).setParameter("crn", crnNumber).setParameter("module", moduleId)
 				.getResultList();
 		if (programmes.isEmpty()) {
 			throw new IllegalArgumentException("The selected module is not registered to this student.");
 		}
-		String programmeId = programmes.get(0).getProgrammeId();
+		String programmeId = programmes.get(0);
 
 		/* The application is routed to the lecturer currently assigned to the module. */
-		List<String> lecturers = em.createQuery("select m.lectId from ModuleOffering m "
-				+ "where m.moduleId = :module and m.crnNumber = :crn", String.class)
-				.setParameter("module", moduleId).setParameter("crn", crnNumber).getResultList();
+		List<String> lecturers = em.createQuery("select o.lecturerId from AcademicOffering o, ProgrammeModule pm "
+				+ "where pm.programmeModuleId = o.programmeModuleId and pm.moduleId = :module and o.crn = :crn",
+				String.class).setParameter("module", moduleId).setParameter("crn", crnNumber).getResultList();
 		String lecturerId = lecturers.isEmpty() ? null : lecturers.get(0);
 		if (lecturerId == null || lecturerId.trim().isEmpty()) {
 			throw new AssignmentMissingException("No lecturer is assigned to module " + moduleId
@@ -331,28 +339,35 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 	public ArrayList<Integer> createProgrammePostponementGetId(final String studentId, final String programmeId,
 			final String reason) {
 
-		/* All modules registered to the student for this programme. */
-		List<Module> studentModules = em.createQuery("select m from ModuleOffering m, Registration r "
-				+ "where r.crnNumber = m.crnNumber and r.studentId = :student and r.programmeId = :programme "
-				+ "and m.archivedAt is null order by m.crnNumber", Module.class)
+		/* All active modules registered to the student for this programme year. */
+		List<Object[]> studentModules = em.createQuery("select o.crn, pm.moduleId, c.moduleName, o.lecturerId "
+				+ "from AcademicRegistration r, ProgrammeEnrollment e, AcademicOffering o, ProgrammeModule pm, "
+				+ "ModuleCatalogue c, ProgrammeYear y where e.enrollmentId = r.enrollmentId "
+				+ "and e.studentId = :student and o.offeringId = r.offeringId "
+				+ "and pm.programmeModuleId = o.programmeModuleId and c.moduleId = pm.moduleId "
+				+ "and y.programmeYearId = o.programmeYearId and " + YEAR_CODE + " = :programme "
+				+ "and o.archivedAt is null order by o.crn", Object[].class)
 				.setParameter("student", studentId).setParameter("programme", programmeId).getResultList();
 		if (studentModules.isEmpty()) {
 			throw new IllegalArgumentException("No modules are registered for this student and programme.");
 		}
 
 		/* The programme coordinator and every module lecturer must be assigned before anything is created. */
-		Programme programme = em.find(Programme.class, programmeId);
-		if (programme == null) {
+		List<String> coordinators = em.createQuery("select p.coordinatorId from AcademicProgramme p, ProgrammeYear y "
+				+ "where p.programmeId = y.programmeId and " + YEAR_CODE + " = :programme", String.class)
+				.setParameter("programme", programmeId).getResultList();
+		if (coordinators.isEmpty()) {
 			throw new IllegalArgumentException("The programme does not exist.");
 		}
-		String coordinatorId = programme.getCoordinatorId();
+		String coordinatorId = coordinators.get(0);
 		if (coordinatorId == null || coordinatorId.trim().isEmpty()) {
 			throw new AssignmentMissingException("No programme coordinator is assigned to " + programmeId
 					+ ". An administrator must configure the programme assignment before a postponement can be submitted.");
 		}
-		for (Module module : studentModules) {
-			if (module.getLectId() == null || module.getLectId().trim().isEmpty()) {
-				throw new AssignmentMissingException("No lecturer is assigned to module " + module.getName()
+		for (Object[] module : studentModules) {
+			String lecturer = (String) module[3];
+			if (lecturer == null || lecturer.trim().isEmpty()) {
+				throw new AssignmentMissingException("No lecturer is assigned to module " + module[2]
 						+ ". An administrator must configure the module assignment before a postponement can be submitted.");
 			}
 		}
@@ -369,8 +384,8 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 		em.detach(application);
 
 		ArrayList<Integer> idList = new ArrayList<Integer>();
-		for (Module module : studentModules) {
-			idList.add(createModulePostponementGetId(studentId, module.getModuleId(), module.getCrnNumber(), reason,
+		for (Object[] module : studentModules) {
+			idList.add(createModulePostponementGetId(studentId, (String) module[1], (Integer) module[0], reason,
 					groupId));
 		}
 		return idList;
@@ -818,9 +833,13 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 
 	@Override
 	public List<RegistrationChoice> listRegistrationChoices() {
-		List<Object[]> rows = em.createQuery("select r.studentId, s.firstName, s.lastName, r.crnNumber, m.name, "
-				+ "r.programmeId from Registration r join r.student s join ModuleOffering m on m.crnNumber = r.crnNumber "
-				+ "where s.archivedAt is null and m.archivedAt is null order by s.lastName, s.firstName, m.name",
+		List<Object[]> rows = em.createQuery("select e.studentId, s.firstName, s.lastName, o.crn, c.moduleName, "
+				+ YEAR_CODE + " from AcademicRegistration r, ProgrammeEnrollment e, Student s, AcademicOffering o, "
+				+ "ProgrammeModule pm, ModuleCatalogue c, ProgrammeYear y where e.enrollmentId = r.enrollmentId "
+				+ "and s.studentId = e.studentId and o.offeringId = r.offeringId "
+				+ "and pm.programmeModuleId = o.programmeModuleId and c.moduleId = pm.moduleId "
+				+ "and y.programmeYearId = o.programmeYearId "
+				+ "and s.archivedAt is null and o.archivedAt is null order by s.lastName, s.firstName, c.moduleName",
 				Object[].class).getResultList();
 		List<RegistrationChoice> choices = new ArrayList<RegistrationChoice>();
 		for (Object[] row : rows) {

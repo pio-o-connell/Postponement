@@ -44,12 +44,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Lecturer;
 import com.postponementsystem.domain.Mail;
-import com.postponementsystem.domain.Module;
 import com.postponementsystem.domain.Student;
 import com.postponementsystem.service.PostponementService;
 import com.postponementsystem.service.GoogleDriveDocumentStorage;
-import com.postponementsystem.service.ModuleService;
-import com.postponementsystem.service.ProgrammeService;
+import com.postponementsystem.dto.OfferingView;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.StudentService;
 
 public class PostponementControllerTest {
@@ -138,17 +137,11 @@ public class PostponementControllerTest {
 				return student;
 			}
 		});
-		ModuleService modules = proxy(ModuleService.class, new InvocationHandler() {
-			public Object invoke(Object proxy, Method method, Object[] args) {
-				return new Module("COMP8040", 24248, "Module", "L001", "S1");
-			}
-		});
 		RecordingMail mail = new RecordingMail();
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "moduleService", modules);
-		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
+		ReflectionTestUtils.setField(controller, "academicService", academicStub());
 		ReflectionTestUtils.setField(controller, "mail", mail);
 		final String root = temporaryFolder.newFolder().getAbsolutePath();
 		ReflectionTestUtils.setField(controller, "servletContext", new MockServletContext() {
@@ -250,7 +243,7 @@ public class PostponementControllerTest {
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
+		ReflectionTestUtils.setField(controller, "academicService", academicStub());
 		ReflectionTestUtils.setField(controller, "mail", new Mail() {
 			@Override
 			public void sendProgrammePostponementMail(String name, String id, String programme) {
@@ -305,7 +298,7 @@ public class PostponementControllerTest {
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
+		ReflectionTestUtils.setField(controller, "academicService", academicStub());
 		ReflectionTestUtils.setField(controller, "mail", new Mail() {
 			@Override
 			public void sendProgrammePostponementMail(String name, String id, String programme) {
@@ -355,8 +348,7 @@ public class PostponementControllerTest {
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
-		ReflectionTestUtils.setField(controller, "moduleService", moduleServiceStub());
+		ReflectionTestUtils.setField(controller, "academicService", academicStub());
 		ReflectionTestUtils.setField(controller, "mail", new RecordingMail());
 		ReflectionTestUtils.setField(controller, "servletContext", new MockServletContext() {
 			@Override
@@ -413,13 +405,12 @@ public class PostponementControllerTest {
 				return new Student("R0004444", "Test", "Student", "test@example.test");
 			}
 		});
-		ModuleService modules = moduleServiceStub();
+		AcademicStructureService modules = academicStub();
 		final String root = temporaryFolder.newFolder().getAbsolutePath();
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "moduleService", modules);
-		ReflectionTestUtils.setField(controller, "programmeService", programmeServiceReturning("KCMSD_Y5"));
+		ReflectionTestUtils.setField(controller, "academicService", modules);
 		ReflectionTestUtils.setField(controller, "mail", new RecordingMail());
 		ReflectionTestUtils.setField(controller, "paymentController", new PaymentController() {
 			@Override public String pay(String type, long id, Principal principal,
@@ -518,7 +509,7 @@ public class PostponementControllerTest {
 		PostponementController controller = new PostponementController();
 		ReflectionTestUtils.setField(controller, "postponementService", postponements);
 		ReflectionTestUtils.setField(controller, "studentService", students);
-		ReflectionTestUtils.setField(controller, "moduleService", moduleServiceStub());
+		ReflectionTestUtils.setField(controller, "academicService", academicStub());
 		ReflectionTestUtils.setField(controller, "mail", new RecordingMail());
 		ReflectionTestUtils.setField(controller, "servletContext", new MockServletContext() {
 			@Override
@@ -541,26 +532,28 @@ public class PostponementControllerTest {
 		assertFalse(java.util.Arrays.asList(binder.getAllowedFields()).contains("decisionLecturerId"));
 	}
 
-	private ModuleService moduleServiceStub() {
-		return proxy(ModuleService.class, new InvocationHandler() {
-			public Object invoke(Object proxy, Method method, Object[] args) {
-				if (List.class.isAssignableFrom(method.getReturnType())) {
-					return Collections.emptyList();
-				}
-				return new Module("COMP8040", 24248, "Module", "L001", "S1");
+	private AcademicStructureService academicStub() {
+		return new AcademicStructureService(null) {
+			@Override
+			public String studentProgrammeYear(String studentId) {
+				return "KCMSD_Y5";
 			}
-		});
-	}
 
-	private ProgrammeService programmeServiceReturning(final String programmeId) {
-		return proxy(ProgrammeService.class, new InvocationHandler() {
-			public Object invoke(Object proxy, Method method, Object[] args) {
-				if ("getStudentProgrammeId".equals(method.getName())) {
-					return programmeId;
-				}
-				throw new AssertionError("Unexpected call: " + method.getName());
+			@Override
+			public List<OfferingView> activeRegisteredOfferings(String studentId) {
+				return Collections.singletonList(offering());
 			}
-		});
+
+			@Override
+			public OfferingView offeringByCrn(int crn) {
+				return offering();
+			}
+
+			private OfferingView offering() {
+				return new OfferingView("KCMSD", "Programme", 5, "COMP8040", "Module", 24248, "2026/27", 2, "L001",
+						"Lecturer");
+			}
+		};
 	}
 
 	private Principal principal(final String username) {

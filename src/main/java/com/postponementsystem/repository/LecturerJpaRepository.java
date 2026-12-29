@@ -78,9 +78,9 @@ public class LecturerJpaRepository extends AbstractJpaRepository implements Lect
 		execute(em.createQuery("update Lecturer l set l.archivedAt = :stamp where l.lectId = :id")
 				.setParameter("stamp", archived ? new Date() : null).setParameter("id", lectId));
 		if (archived) {
-			execute(em.createQuery("update ModuleOffering m set m.lectId = null where m.lectId = :id")
+			execute(em.createQuery("update AcademicOffering o set o.lecturerId = null where o.lecturerId = :id")
 					.setParameter("id", lectId));
-			execute(em.createQuery("update Programme p set p.coordinatorId = null where p.coordinatorId = :id")
+			execute(em.createQuery("update AcademicProgramme p set p.coordinatorId = null where p.coordinatorId = :id")
 					.setParameter("id", lectId));
 		}
 	}

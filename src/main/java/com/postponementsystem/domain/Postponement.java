@@ -103,9 +103,6 @@ public class Postponement {
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "Decision_Lect_ID", insertable = false, updatable = false)
 	private Lecturer decisionLecturer;
-	@ManyToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "Programme_ID", insertable = false, updatable = false)
-	private Programme programme;
 
 	public static final String PENDING = "False";
 	public static final String APPROVED = "True";
@@ -405,11 +402,6 @@ public class Postponement {
 	/** Read-only association to the lecturer who decided the application (lazy; null while undecided). */
 	public Lecturer getDecisionLecturer() {
 		return decisionLecturer;
-	}
-
-	/** Read-only association to the programme year record (lazy). */
-	public Programme getProgramme() {
-		return programme;
 	}
 
 }

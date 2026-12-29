@@ -28,10 +28,10 @@
 		<c:when test="${not empty registeredModules}">
 			<div class="table-wrap">
 				<table id="registeredModulesTable">
-					<thead><tr><th>Module</th><th>Semester</th></tr></thead>
+					<thead><tr><th>Module</th><th>CRN</th><th>Programme</th><th>Academic year</th><th>Semester</th><th>Lecturer</th></tr></thead>
 					<tbody>
 						<c:forEach var="module" items="${registeredModules}">
-							<tr><td><c:out value="${module.name}"/></td><td><c:out value="${module.semesterId}"/></td></tr>
+							<tr><td><c:out value="${module.moduleName}"/> (<c:out value="${module.moduleCode}"/>)</td><td><c:out value="${module.crn}"/></td><td><c:out value="${module.programmeName}"/> (<c:out value="${module.programmeCode}"/>) Year <c:out value="${module.yearNumber}"/></td><td><c:out value="${module.academicYear}"/></td><td>Semester <c:out value="${module.semesterNumber}"/></td><td><c:out value="${module.lecturerName}"/></td></tr>
 						</c:forEach>
 					</tbody>
 				</table>

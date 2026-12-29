@@ -16,7 +16,7 @@
 	<h3>Programmes you coordinate</h3>
 	<c:choose>
 		<c:when test="${not empty coordinatedProgrammes}">
-			<ul><c:forEach var="programme" items="${coordinatedProgrammes}"><li><c:out value="${programme.programmeId}"/></li></c:forEach></ul>
+			<ul><c:forEach var="programme" items="${coordinatedProgrammes}"><li><c:out value="${programme.name}"/> (<c:out value="${programme.code}"/>)</li></c:forEach></ul>
 		</c:when>
 		<c:otherwise><p class="muted">You are not assigned as a programme coordinator.</p></c:otherwise>
 	</c:choose>
@@ -26,7 +26,7 @@
 	<h3>Modules you are responsible for</h3>
 	<c:choose>
 		<c:when test="${not empty assignedModules}">
-			<ul><c:forEach var="module" items="${assignedModules}"><li><c:out value="${module.name}"/></li></c:forEach></ul>
+			<ul><c:forEach var="module" items="${assignedModules}"><li><c:out value="${module.moduleName}"/> (<c:out value="${module.moduleCode}"/>), CRN <c:out value="${module.crn}"/> &ndash; <c:out value="${module.programmeName}"/> (<c:out value="${module.programmeCode}"/>) Year <c:out value="${module.yearNumber}"/>, <c:out value="${module.academicYear}"/> Semester <c:out value="${module.semesterNumber}"/></li></c:forEach></ul>
 		</c:when>
 		<c:otherwise><p class="muted">No modules are assigned to you.</p></c:otherwise>
 	</c:choose>

@@ -25,9 +25,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.github.springtestdbunit.DbUnitTestExecutionListener;
 import com.github.springtestdbunit.annotation.DatabaseOperation;
 import com.github.springtestdbunit.annotation.DatabaseSetup;
-import com.postponementsystem.domain.Module;
-import com.postponementsystem.domain.Registration;
-import com.postponementsystem.service.ModuleService;
+import com.postponementsystem.dto.OfferingView;
+import com.postponementsystem.service.AcademicStructureService;
 import com.postponementsystem.service.StudentService;
 
 @RunWith(SpringJUnit4ClassRunner.class)
@@ -36,13 +35,9 @@ import com.postponementsystem.service.StudentService;
 @DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
 public class StudentRegistrationManagementTest {
 	@Autowired
-	private ModuleService modules;
+	private AcademicStructureService academic;
 	@Autowired
 	private StudentService studentService;
-	@Autowired
-	private ModuleDAO moduleDAO;
-	@Autowired
-	private ProgrammeDAO programmes;
 	@Autowired
 	private StudentDAO students;
 	@Autowired
@@ -54,39 +49,40 @@ public class StudentRegistrationManagementTest {
 
 	@Test
 	public void listsCurrentRegistrationsAndOnlyActiveOfferingsForSelectedProgramme() {
-		List<Registration> registrations = modules.listStudentRegistrations("R0004444");
+		List<OfferingView> registrations = academic.activeRegisteredOfferings("R0004444");
 		assertEquals(1, registrations.size());
-		assertEquals("KCMSD_Y5", registrations.get(0).getProgrammeId());
-		assertEquals(24248, registrations.get(0).getCrnNumber());
-		assertEquals(Set.of(24248, 24249), crns(modules.listActiveModulesByProgramme("KCMSD_Y5")));
-		assertEquals(Set.of(22780, 23317), crns(modules.listActiveModulesByProgramme("KCLDC_Y4")));
+		assertEquals("KCMSD", registrations.get(0).programmeCode());
+		assertEquals(24248, registrations.get(0).crn());
+		assertEquals("KCMSD_Y5", academic.studentProgrammeYear("R0004444"));
+		assertEquals(Set.of(24248, 24249), crns(academic.offeringsForProgrammeYear("KCMSD", 5)));
+		assertEquals(Set.of(22780, 23317), crns(academic.offeringsForProgrammeYear("KCLDC", 4)));
 
-		moduleDAO.setModuleArchived("COMP8016", 24249, true);
-		assertEquals(Set.of(24248), crns(modules.listActiveModulesByProgramme("KCMSD_Y5")));
-		programmes.setProgrammeArchived("KCLDC_Y4", true);
-		assertTrue(modules.listActiveModulesByProgramme("KCLDC_Y4").isEmpty());
+		academic.removeOffering(24249);
+		assertEquals(Set.of(24248), crns(academic.offeringsForProgrammeYear("KCMSD", 5)));
+		academic.removeProgramme("KCLDC");
+		assertTrue(academic.offeringsForProgrammeYear("KCLDC", 4).isEmpty());
 	}
 
 	@Test
 	public void assignsAndReplacesRegistrationsUsingOfferingProgramme() {
 		students.createStudent("R0009999", "New", "Student", "new@example.test");
-		modules.replaceStudentRegistrations("R0009999", "KCMSD_Y5", List.of(24248, 24249), false);
-		assertRegistrations("R0009999", "KCMSD_Y5", Set.of(24248, 24249));
+		academic.replaceStudentRegistrations("R0009999", "KCMSD", 5, List.of(24248, 24249), false);
+		assertRegistrations("R0009999", "KCMSD", Set.of(24248, 24249));
 
-		modules.replaceStudentRegistrations("R0009999", "KCLDC_Y4", List.of(22780, 23317), true);
-		assertRegistrations("R0009999", "KCLDC_Y4", Set.of(22780, 23317));
-		assertRegistrations("R0004444", "KCMSD_Y5", Set.of(24248));
+		academic.replaceStudentRegistrations("R0009999", "KCLDC", 4, List.of(22780, 23317), true);
+		assertRegistrations("R0009999", "KCLDC", Set.of(22780, 23317));
+		assertRegistrations("R0004444", "KCMSD", Set.of(24248));
 	}
 
 	@Test
 	public void createsStudentAndRegistrationsTogetherOrRollsBackBoth() {
 		studentService.createStudentWithRegistrations("R0009999", "New", "Student", "new@example.test",
-				"KCLDC_Y4", List.of(22780, 23317));
+				"KCLDC", 4, List.of(22780, 23317));
 		assertEquals("New", students.getStudent("R0009999").getFirstName());
-		assertRegistrations("R0009999", "KCLDC_Y4", Set.of(22780, 23317));
+		assertRegistrations("R0009999", "KCLDC", Set.of(22780, 23317));
 
 		assertThrows(IllegalArgumentException.class, () -> studentService.createStudentWithRegistrations(
-				"R0009998", "New", "Student", "new@example.test", "KCMSD_Y5", List.of(22780)));
+				"R0009998", "New", "Student", "new@example.test", "KCMSD", 5, List.of(22780)));
 		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 		assertEquals(Integer.valueOf(0), jdbc.queryForObject("select count(*) from student where Student_ID = ?",
 				Integer.class, "R0009998"));
@@ -95,41 +91,41 @@ public class StudentRegistrationManagementTest {
 	@Test
 	public void rejectsInvalidSelectionsAndRequiresConfirmationWithoutChangingRegistrations() {
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("missing", "KCMSD_Y5", List.of(24248), true));
+				() -> academic.replaceStudentRegistrations("missing", "KCMSD", 5, List.of(24248), true));
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "missing", List.of(24248), true));
+				() -> academic.replaceStudentRegistrations("R0004444", "missing", 5, List.of(24248), true));
 		IllegalArgumentException empty = assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCMSD_Y5", List.of(), true));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCMSD", 5, List.of(), true));
 		assertTrue(empty.getMessage().contains("at least one module"));
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCMSD_Y5", List.of(24248, 24248), true));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCMSD", 5, List.of(24248, 24248), true));
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCMSD_Y5", List.of(24248, 22780), true));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCMSD", 5, List.of(24248, 22780), true));
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCMSD_Y5", List.of(99999), true));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCMSD", 5, List.of(99999), true));
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCLDC_Y4", List.of(22780), false));
-		assertRegistrations("R0004444", "KCMSD_Y5", Set.of(24248));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCLDC", 4, List.of(22780), false));
+		assertRegistrations("R0004444", "KCMSD", Set.of(24248));
 	}
 
 	@Test
 	public void rejectsArchivedProgrammeAndModule() {
-		moduleDAO.setModuleArchived("COMP8016", 24249, true);
+		academic.removeOffering(24249);
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCMSD_Y5", List.of(24248, 24249), true));
-		programmes.setProgrammeArchived("KCLDC_Y4", true);
+				() -> academic.replaceStudentRegistrations("R0004444", "KCMSD", 5, List.of(24248, 24249), true));
+		academic.removeProgramme("KCLDC");
 		assertThrows(IllegalArgumentException.class,
-				() -> modules.replaceStudentRegistrations("R0004444", "KCLDC_Y4", List.of(22780), true));
-		assertRegistrations("R0004444", "KCMSD_Y5", Set.of(24248));
+				() -> academic.replaceStudentRegistrations("R0004444", "KCLDC", 4, List.of(22780), true));
+		assertRegistrations("R0004444", "KCMSD", Set.of(24248));
 	}
 
 	@Test
 	public void rollsBackAReplacementWhenTheTransactionFails() {
 		assertThrows(IllegalStateException.class, () -> txTemplate.executeWithoutResult(status -> {
-			modules.replaceStudentRegistrations("R0004444", "KCLDC_Y4", List.of(22780, 23317), true);
+			academic.replaceStudentRegistrations("R0004444", "KCLDC", 4, List.of(22780, 23317), true);
 			throw new IllegalStateException("Simulated failure after replacement");
 		}));
-		assertRegistrations("R0004444", "KCMSD_Y5", Set.of(24248));
+		assertRegistrations("R0004444", "KCMSD", Set.of(24248));
 	}
 
 	@Test
@@ -143,22 +139,22 @@ public class StudentRegistrationManagementTest {
 				"select * from postponement_history where Pos_ID = ? order by History_ID", id);
 		assertFalse(historyBefore.isEmpty());
 
-		modules.replaceStudentRegistrations("R0004444", "KCLDC_Y4", List.of(22780), true);
+		academic.replaceStudentRegistrations("R0004444", "KCLDC", 4, List.of(22780), true);
 
-		assertRegistrations("R0004444", "KCLDC_Y4", Set.of(22780));
+		assertRegistrations("R0004444", "KCLDC", Set.of(22780));
 		assertEquals(applicationBefore, jdbc.queryForMap("select * from postponements where Pos_ID = ?", id));
 		assertEquals(historyBefore, jdbc.queryForList(
 				"select * from postponement_history where Pos_ID = ? order by History_ID", id));
 	}
 
 	private void assertRegistrations(String student, String programme, Set<Integer> expected) {
-		List<Registration> registrations = modules.listStudentRegistrations(student);
-		assertEquals(expected, registrations.stream().map(Registration::getCrnNumber).collect(Collectors.toSet()));
+		List<OfferingView> registrations = academic.registeredOfferings(student);
+		assertEquals(expected, crns(registrations));
 		assertEquals(expected.size(), registrations.size());
-		assertTrue(registrations.stream().allMatch(registration -> programme.equals(registration.getProgrammeId())));
+		assertTrue(registrations.stream().allMatch(registration -> programme.equals(registration.programmeCode())));
 	}
 
-	private Set<Integer> crns(List<Module> offerings) {
-		return offerings.stream().map(Module::getCrnNumber).collect(Collectors.toSet());
+	private Set<Integer> crns(List<OfferingView> offerings) {
+		return offerings.stream().map(OfferingView::crn).collect(Collectors.toSet());
 	}
 }

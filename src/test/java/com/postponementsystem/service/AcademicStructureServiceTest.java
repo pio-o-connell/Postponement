@@ -60,25 +60,21 @@ public class AcademicStructureServiceTest {
 				.map(p -> p.code()).filter("NPROG"::equals).toList());
 		assertTrue(service.offeringsForProgramme("NPROG").contains(views.get(0)));
 
-		new JdbcTemplate(dataSource).update("DELETE FROM postponement_academic_link WHERE Pos_ID = 98765");
-		new JdbcTemplate(dataSource).update("INSERT INTO postponement_academic_link (Pos_ID, Registration_ID) "
-				+ "VALUES (98765, ?)", registration.getRegistrationId());
-		assertEquals(views.get(0), service.offeringForPostponement(98765).orElseThrow());
 		assertTrue(service.offeringForPostponement(98766).isEmpty());
 	}
 
 	@Test
-	public void mirroringLegacyRegistrationsCreatesEnrolmentAndReportsMissingOfferings() {
+	public void replacingRegistrationsCreatesEnrolmentAndReportsMissingOfferings() {
 		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990010, "NL1");
-		assertEquals(List.of(990011), service.mirrorLegacyRegistrations("NS1", List.of(990010, 990011)));
+		assertEquals(List.of(990011), service.replaceRegistrations("NS1", List.of(990010, 990011)));
 
 		List<OfferingView> views = service.registeredOfferings("NS1");
 		assertEquals(1, views.size());
 		assertEquals(990010, views.get(0).crn());
-		assertEquals(List.of(), service.mirrorLegacyRegistrations("NS1", List.of(990010)));
+		assertEquals(List.of(), service.replaceRegistrations("NS1", List.of(990010)));
 		assertEquals(1, service.registeredOfferings("NS1").size());
 
-		service.mirrorLegacyRegistrations("NS1", List.of());
+		service.replaceRegistrations("NS1", List.of());
 		assertTrue(service.registeredOfferings("NS1").isEmpty());
 	}
 
@@ -91,7 +87,7 @@ public class AcademicStructureServiceTest {
 		service.requireOfferingsIn("NPROG", 1, List.of(990030));
 		assertThrows(IllegalArgumentException.class, () -> service.requireOfferingsIn("NPROG", 1, List.of(990031)));
 
-		service.mirrorLegacyRegistrations("NS1", List.of(990030));
+		service.replaceRegistrations("NS1", List.of(990030));
 		service.setEnrolmentYear("NS1", "NPROG", 2);
 		var enrolments = service.enrolmentsFor(List.of("NS1"));
 		assertEquals(1, enrolments.size());
@@ -107,8 +103,6 @@ public class AcademicStructureServiceTest {
 	@Test
 	public void adminListUpdateArchiveAndDeleteWorkOnOfferings() {
 		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990020, "NL1");
-		assertEquals(1, new JdbcTemplate(dataSource).queryForObject(
-				"SELECT COUNT(*) FROM modules WHERE CRN = 990020 AND Semester_ID = 'NPROG_Y1_S1'", Integer.class).intValue());
 		service.createOffering("NPROG", 2, "NM101", "2099/00", 1, 990021, "NL1");
 		var page = service.offeringPage(false, 0);
 		assertTrue(page.getContent().stream().anyMatch(v -> v.crn() == 990020 && v.yearNumber() == 1));

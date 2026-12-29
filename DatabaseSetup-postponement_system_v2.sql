@@ -39,63 +39,6 @@ CREATE TABLE IF NOT EXISTS `student` (
   PRIMARY KEY (`Student_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
--- Coord_ID is the programme coordinator; it is nullable so that an assignment can be removed.
-CREATE TABLE IF NOT EXISTS `programme` (
-  `Programme_ID` varchar(20) NOT NULL,
-  `Num_Years` int(11) NOT NULL,
-  `Coord_ID` varchar(10) DEFAULT NULL,
-  `Prog_Year` int(11) NOT NULL,
-  `Archived_At` datetime DEFAULT NULL,
-  PRIMARY KEY (`Programme_ID`),
-  KEY `Coord_ID` (`Coord_ID`),
-  CONSTRAINT `programme_ibfk_1`
-    FOREIGN KEY (`Coord_ID`) REFERENCES `lecturer` (`Lect_ID`) ON DELETE SET NULL ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-
-CREATE TABLE IF NOT EXISTS `semester` (
-  `Semester_ID` varchar(20) NOT NULL,
-  `Programme_ID` varchar(20) DEFAULT NULL,
-  `StartDate` enum('Sept','Jan') NOT NULL,
-  `FinishDate` enum('Dec','May') NOT NULL,
-  PRIMARY KEY (`Semester_ID`),
-  KEY `Programme_ID` (`Programme_ID`),
-  CONSTRAINT `semester_ibfk_2`
-    FOREIGN KEY (`Programme_ID`) REFERENCES `programme` (`Programme_ID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-
--- Lect_ID is the lecturer assigned to the module; it is nullable so that an assignment can be removed.
-CREATE TABLE IF NOT EXISTS `modules` (
-  `Module_ID` varchar(10) NOT NULL,
-  `CRN` int(10) NOT NULL,
-  `Name` varchar(45) NOT NULL,
-  `Lect_ID` varchar(20) DEFAULT NULL,
-  `Semester_ID` varchar(20) NOT NULL,
-  `Archived_At` datetime DEFAULT NULL,
-  PRIMARY KEY (`Module_ID`,`CRN`),
-  UNIQUE KEY `CRN` (`CRN`),
-  KEY `Lect_ID` (`Lect_ID`),
-  KEY `Semester_ID` (`Semester_ID`),
-  CONSTRAINT `modules_ibfk_1`
-    FOREIGN KEY (`Lect_ID`) REFERENCES `lecturer` (`Lect_ID`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `modules_ibfk_2`
-    FOREIGN KEY (`Semester_ID`) REFERENCES `semester` (`Semester_ID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-
-CREATE TABLE IF NOT EXISTS `registration` (
-  `Student_ID` varchar(10) NOT NULL,
-  `CRN` int(10) NOT NULL,
-  `Programme_ID` varchar(20) NOT NULL,
-  PRIMARY KEY (`Student_ID`,`CRN`),
-  KEY `CRN` (`CRN`),
-  KEY `Programme_ID` (`Programme_ID`),
-  CONSTRAINT `registration_ibfk_1`
-    FOREIGN KEY (`Student_ID`) REFERENCES `student` (`Student_ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `registration_ibfk_2`
-    FOREIGN KEY (`CRN`) REFERENCES `modules` (`CRN`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `registration_ibfk_3`
-    FOREIGN KEY (`Programme_ID`) REFERENCES `programme` (`Programme_ID`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
-
 -- Postponement applications, grouping, history -----------------------------------------------------------------------
 
 -- Approved: 'False' = pending, 'True' = approved, 'Rejected', 'Withdrawn'.
@@ -127,10 +70,6 @@ CREATE TABLE IF NOT EXISTS `postponements` (
   KEY `Module_ID` (`Module_ID`),
   KEY `Lect_ID` (`Lect_ID`),
   KEY `postponements_group` (`Group_ID`),
-  CONSTRAINT `postponements_ibfk_2`
-    FOREIGN KEY (`Programme_ID`) REFERENCES `programme` (`Programme_ID`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `postponements_ibfk_3`
-    FOREIGN KEY (`Module_ID`) REFERENCES `modules` (`Module_ID`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `postponements_ibfk_4`
     FOREIGN KEY (`Student_ID`) REFERENCES `student` (`Student_ID`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=782 DEFAULT CHARSET=utf8;
@@ -271,33 +210,6 @@ INSERT IGNORE INTO `student`
   ('R0004444', 'Bill', 'O''Donoghue', 'billodonoghue17@myCIT.ie'),
   ('R0020934', 'Jean', 'Maguire', 'jeanmaguire6@myCIT.ie');
 
--- Programme coordinators.
-INSERT IGNORE INTO `programme`
-  (`Programme_ID`, `Num_Years`, `Coord_ID`, `Prog_Year`) VALUES
-  ('KCLDC_Y4', 4, 'L002', 4),
-  ('KCMSD_Y5', 5, 'L001', 5);
-
-INSERT IGNORE INTO `semester`
-  (`Semester_ID`, `Programme_ID`, `StartDate`, `FinishDate`) VALUES
-  ('KCLDC_Y4_S1', 'KCLDC_Y4', 'Sept', 'Dec'),
-  ('KCLDC_Y4_S2', 'KCLDC_Y4', 'Jan', 'May'),
-  ('KCMSD_Y5_S1', 'KCMSD_Y5', 'Jan', 'May'),
-  ('KCMSD_Y5_S2', 'KCMSD_Y5', 'Sept', 'Dec');
-
--- Module lecturer assignments (Lect_ID).
-INSERT IGNORE INTO `modules`
-  (`Module_ID`, `CRN`, `Name`, `Lect_ID`, `Semester_ID`) VALUES
-  ('COMP8016', 22780, 'Business Intelligence', 'L002', 'KCLDC_Y4_S1'),
-  ('COMP8016', 24249, 'Business Intelligence', 'L002', 'KCMSD_Y5_S2'),
-  ('COMP8038', 23317, 'Cloud Computing with Python', 'L001', 'KCLDC_Y4_S1'),
-  ('COMP8040', 24248, 'Cloud Application Frameworks', 'L001', 'KCMSD_Y5_S2');
-
-INSERT IGNORE INTO `registration`
-  (`Student_ID`, `CRN`, `Programme_ID`) VALUES
-  ('R0020934', 22780, 'KCLDC_Y4'),
-  ('R0020934', 23317, 'KCLDC_Y4'),
-  ('R0004444', 24248, 'KCMSD_Y5');
-
 -- Development password for all six accounts: 123456
 -- BCrypt ($2a$10$...) hash, verified for this password with Spring Security's BCryptPasswordEncoder.
 INSERT IGNORE INTO `users`
@@ -318,21 +230,15 @@ INSERT IGNORE INTO `user_roles`
   (4, 104, 'ROLE_LECTURER'),
   (5, 105, 'ROLE_ADMIN');
 
--- One pending sample application (Bill, COMP8040, routed to L001), as in the previous setup script.
+-- One pending sample application (Bill, COMP8040, CRN 24248, routed to L001). Programme_ID is a historical snapshot.
 INSERT IGNORE INTO `postponements`
-  (`Pos_ID`, `Student_ID`, `Lect_ID`, `Programme_ID`, `Module_ID`,
+  (`Pos_ID`, `Student_ID`, `Lect_ID`, `Programme_ID`, `Module_ID`, `CRN`,
    `Approved`, `Decision_Lect_ID`, `Rejection_Reason`) VALUES
-  (1, 'R0004444', 'L001', 'KCMSD_Y5', 'COMP8040', 'False', NULL, NULL);
+  (1, 'R0004444', 'L001', 'KCMSD_Y5', 'COMP8040', 24248, 'False', NULL, NULL);
 
--- ===== Normalised academic model (kept in step with database/migrations/mysql/V20261228 and V20261229) =====
--- Normalised academic model, stage 2 (MySQL): create the new tables only.
--- Back up first. Purely additive: no existing table, column or row is changed, so the running application
--- keeps working on the legacy tables (programme, semester, modules, registration) until the Stage 6 switch.
--- Apply once, then V20261229__migrate_academic_data.sql. Safe to re-run (IF NOT EXISTS).
--- Design and mapping: implementations/Normalisation-Phase1-Design.md
---
--- New tables are deliberately named differently from the legacy ones. Foreign keys use RESTRICT, not CASCADE:
--- academic records are archived (Archived_At), never deleted, so history stays valid.
+-- ===== Normalised academic model: the authoritative academic schema (migrations V20261228-V20261231) =====
+-- Foreign keys use RESTRICT, not CASCADE: academic records are archived (Archived_At), never deleted,
+-- so history stays valid.
 
 -- One row per real programme. The coordinator belongs to the programme, not to each year.
 CREATE TABLE IF NOT EXISTS `academic_programme` (
@@ -465,9 +371,9 @@ CREATE TABLE IF NOT EXISTS `module_registration` (
     FOREIGN KEY (`Offering_ID`) REFERENCES `module_offering` (`Offering_ID`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
--- Stage-bridging links from the unchanged postponement tables to the new model. Pos_ID has no foreign key
+-- Links from the postponement tables to the academic model. Pos_ID has no foreign key
 -- because postponements is keyed (Pos_ID, Student_ID); history tables follow the same rule. The legacy
--- Lect_ID, Decision_Lect_ID and Programme_ID columns remain as historical snapshots.
+-- Lect_ID, Decision_Lect_ID, Programme_ID, Module_ID and CRN columns are historical snapshots.
 CREATE TABLE IF NOT EXISTS `postponement_academic_link` (
   `Pos_ID` int(11) NOT NULL,
   `Registration_ID` int(11) NOT NULL,
@@ -506,181 +412,62 @@ CREATE TABLE IF NOT EXISTS `user_account_identity` (
     FOREIGN KEY (`Lect_ID`) REFERENCES `lecturer` (`Lect_ID`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
--- Kept until the Stage 6 switch is accepted: maps each legacy year-programme code to the real programme and year.
-CREATE TABLE IF NOT EXISTS `migration_programme_map` (
-  `Legacy_Programme_ID` varchar(20) NOT NULL,
-  `Programme_ID` varchar(20) NOT NULL,
-  `Year_Number` int(11) NOT NULL,
-  PRIMARY KEY (`Legacy_Programme_ID`),
-  KEY `migration_programme_map_programme` (`Programme_ID`,`Year_Number`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- Development academic data (same as src/main/resources/databaseEntries.xml) ---------------------------------------
 
--- Normalised academic model, stages 3-4 (MySQL): copy legacy data into the new tables.
--- Back up first, and apply V20261228__create_normalised_academic_schema.sql before this file.
--- Read-only with respect to the legacy tables. Re-runnable: it only adds missing rows and never overwrites rows
--- an administrator has since edited, so it can be repeated to catch up just before the Stage 6 switch.
--- Check the outcome with database/validation/mysql-normalisation-validation.sql.
---
--- Assumptions (all reviewable afterwards in the admin screens):
---  * The legacy data carries no academic-year dates, so everything is placed in academic year 2026/27.
---  * Legacy semesters only record a start month. Sept-Dec becomes Semester 1 and Jan-May Semester 2; the S1/S2
---    suffix of a legacy Semester_ID is NOT used, because KCMSD_Y5_S1 starts in January.
---  * Legacy programme codes carry the year as a _Y<n> suffix (KCLDC_Y4). That suffix is read here, once, to find
---    the real programme code (KCLDC); the year number itself comes from the Prog_Year column.
---  * Programme_Name starts as the programme code because no name exists to copy; edit it after migration.
---  * A student's enrolment year is the highest year among their legacy registrations for that programme.
---  * Registered_At and enrolment Start_Date are unknown for legacy rows: the migration time and the academic-year
---    start are used respectively.
+INSERT INTO `academic_programme` (`Programme_ID`, `Programme_Name`, `Num_Years`, `Coordinator_ID`) VALUES
+  ('KCMSD', 'MSc in Software Development', 5, 'L001'),
+  ('KCLDC', 'BSc in Computing', 4, 'L002');
 
-INSERT INTO `academic_year` (`Year_Name`, `Start_Date`, `End_Date`)
-VALUES ('2026/27', '2026-09-01', '2027-08-31')
-ON DUPLICATE KEY UPDATE `Year_Name` = `Year_Name`;
+INSERT INTO `programme_year` (`Programme_Year_ID`, `Programme_ID`, `Year_Number`) VALUES
+  (1, 'KCMSD', 5),
+  (2, 'KCLDC', 4);
 
-INSERT INTO `academic_semester` (`Academic_Year_ID`, `Semester_Number`, `Start_Date`, `End_Date`)
-SELECT ay.`Academic_Year_ID`, s.`Semester_Number`, s.`Start_Date`, s.`End_Date`
-FROM `academic_year` ay
-JOIN (SELECT 1 AS `Semester_Number`, DATE '2026-09-01' AS `Start_Date`, DATE '2026-12-31' AS `End_Date`
-      UNION ALL
-      SELECT 2, DATE '2027-01-01', DATE '2027-05-31') s
-WHERE ay.`Year_Name` = '2026/27'
-ON DUPLICATE KEY UPDATE `Semester_Number` = `academic_semester`.`Semester_Number`;
+INSERT INTO `module_catalogue` (`Module_ID`, `Module_Name`) VALUES
+  ('COMP8040', 'Cloud Application Frameworks'),
+  ('COMP8016', 'Business Intelligence'),
+  ('COMP8038', 'Cloud Computing with Python');
 
-INSERT INTO `migration_programme_map` (`Legacy_Programme_ID`, `Programme_ID`, `Year_Number`)
-SELECT p.`Programme_ID`,
-       CASE WHEN p.`Programme_ID` REGEXP '_Y[0-9]+$'
-            THEN LEFT(p.`Programme_ID`,
-                      CHAR_LENGTH(p.`Programme_ID`) - CHAR_LENGTH(SUBSTRING_INDEX(p.`Programme_ID`, '_Y', -1)) - 2)
-            ELSE p.`Programme_ID` END,
-       p.`Prog_Year`
-FROM `programme` p
-ON DUPLICATE KEY UPDATE `Legacy_Programme_ID` = `migration_programme_map`.`Legacy_Programme_ID`;
+INSERT INTO `programme_module` (`Programme_Module_ID`, `Programme_ID`, `Module_ID`) VALUES
+  (1, 'KCMSD', 'COMP8040'),
+  (2, 'KCMSD', 'COMP8016'),
+  (3, 'KCLDC', 'COMP8038'),
+  (4, 'KCLDC', 'COMP8016');
 
--- One programme per code. If its legacy year records disagree about the coordinator, none is chosen (see validation).
-INSERT INTO `academic_programme` (`Programme_ID`, `Programme_Name`, `Num_Years`, `Coordinator_ID`, `Archived_At`)
-SELECT m.`Programme_ID`, m.`Programme_ID`,
-       GREATEST(MAX(p.`Num_Years`), MAX(p.`Prog_Year`)),
-       CASE WHEN COUNT(DISTINCT p.`Coord_ID`) = 1 THEN MAX(p.`Coord_ID`) END,
-       CASE WHEN COUNT(p.`Archived_At`) = COUNT(*) THEN MAX(p.`Archived_At`) END
-FROM `programme` p
-JOIN `migration_programme_map` m ON m.`Legacy_Programme_ID` = p.`Programme_ID`
-GROUP BY m.`Programme_ID`
-ON DUPLICATE KEY UPDATE `Programme_ID` = `academic_programme`.`Programme_ID`;
+INSERT INTO `academic_year` (`Academic_Year_ID`, `Year_Name`, `Start_Date`, `End_Date`) VALUES
+  (1, '2026/27', '2026-09-01', '2027-08-31');
 
--- Year 1..Num_Years are generated for every programme.
-INSERT INTO `programme_year` (`Programme_ID`, `Year_Number`)
-SELECT ap.`Programme_ID`, n.`n`
-FROM `academic_programme` ap
-JOIN (SELECT 1 AS `n` UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5
-      UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10) n
-  ON n.`n` <= ap.`Num_Years`
-ON DUPLICATE KEY UPDATE `Programme_ID` = `programme_year`.`Programme_ID`;
+INSERT INTO `academic_semester` (`Semester_ID`, `Academic_Year_ID`, `Semester_Number`, `Start_Date`, `End_Date`) VALUES
+  (1, 1, 1, '2026-09-01', '2026-12-20'),
+  (2, 1, 2, '2027-01-10', '2027-05-20');
 
--- One definition per module code. If the legacy rows disagree on the name, the alphabetically first is used.
-INSERT INTO `module_catalogue` (`Module_ID`, `Module_Name`, `Archived_At`)
-SELECT m.`Module_ID`, MIN(m.`Name`),
-       CASE WHEN COUNT(m.`Archived_At`) = COUNT(*) THEN MAX(m.`Archived_At`) END
-FROM `modules` m
-GROUP BY m.`Module_ID`
-ON DUPLICATE KEY UPDATE `Module_ID` = `module_catalogue`.`Module_ID`;
-
-INSERT INTO `programme_module` (`Programme_ID`, `Module_ID`)
-SELECT DISTINCT map.`Programme_ID`, m.`Module_ID`
-FROM `modules` m
-JOIN `semester` s ON s.`Semester_ID` = m.`Semester_ID`
-JOIN `migration_programme_map` map ON map.`Legacy_Programme_ID` = s.`Programme_ID`
-ON DUPLICATE KEY UPDATE `Programme_ID` = `programme_module`.`Programme_ID`;
-
--- Existing CRNs and lecturer assignments are kept exactly.
 INSERT INTO `module_offering`
-  (`Programme_Module_ID`, `Programme_Year_ID`, `Semester_ID`, `CRN`, `Lecturer_ID`, `Archived_At`)
-SELECT pm.`Programme_Module_ID`, py.`Programme_Year_ID`, sem.`Semester_ID`, m.`CRN`, m.`Lect_ID`, m.`Archived_At`
-FROM `modules` m
-JOIN `semester` s ON s.`Semester_ID` = m.`Semester_ID`
-JOIN `migration_programme_map` map ON map.`Legacy_Programme_ID` = s.`Programme_ID`
-JOIN `programme_module` pm ON pm.`Programme_ID` = map.`Programme_ID` AND pm.`Module_ID` = m.`Module_ID`
-JOIN `programme_year` py ON py.`Programme_ID` = map.`Programme_ID` AND py.`Year_Number` = map.`Year_Number`
-JOIN `academic_year` ay ON ay.`Year_Name` = '2026/27'
-JOIN `academic_semester` sem ON sem.`Academic_Year_ID` = ay.`Academic_Year_ID`
- AND sem.`Semester_Number` = CASE s.`StartDate` WHEN 'Sept' THEN 1 ELSE 2 END
-ON DUPLICATE KEY UPDATE `Offering_ID` = `module_offering`.`Offering_ID`;
+  (`Offering_ID`, `Programme_Module_ID`, `Programme_Year_ID`, `Semester_ID`, `CRN`, `Lecturer_ID`) VALUES
+  (1, 1, 1, 2, 24248, 'L001'),
+  (2, 2, 1, 2, 24249, 'L002'),
+  (3, 3, 2, 1, 23317, 'L001'),
+  (4, 4, 2, 1, 22780, 'L002');
 
 INSERT INTO `programme_enrollment`
-  (`Student_ID`, `Programme_ID`, `Programme_Year_ID`, `Start_Date`, `Enrollment_Status`)
-SELECT r.`Student_ID`, r.`Programme_ID`, py.`Programme_Year_ID`, ay.`Start_Date`, 'ACTIVE'
-FROM (SELECT g.`Student_ID`, map.`Programme_ID`, MAX(map.`Year_Number`) AS `Year_Number`
-      FROM `registration` g
-      JOIN `migration_programme_map` map ON map.`Legacy_Programme_ID` = g.`Programme_ID`
-      GROUP BY g.`Student_ID`, map.`Programme_ID`) r
-JOIN `programme_year` py ON py.`Programme_ID` = r.`Programme_ID` AND py.`Year_Number` = r.`Year_Number`
-JOIN `academic_year` ay ON ay.`Year_Name` = '2026/27'
-WHERE NOT EXISTS (SELECT 1 FROM `programme_enrollment` e
-                  WHERE e.`Student_ID` = r.`Student_ID` AND e.`Programme_ID` = r.`Programme_ID`);
+  (`Enrollment_ID`, `Student_ID`, `Programme_ID`, `Programme_Year_ID`, `Start_Date`, `Enrollment_Status`) VALUES
+  (1, 'R0004444', 'KCMSD', 1, '2026-09-01', 'ACTIVE'),
+  (2, 'R0020934', 'KCLDC', 2, '2026-09-01', 'ACTIVE');
 
--- Legacy registrations whose offering belongs to a different programme than the registration row are not copied;
--- the validation script lists them.
-INSERT INTO `module_registration` (`Enrollment_ID`, `Offering_ID`, `Registered_At`, `Registration_Status`)
-SELECT e.`Enrollment_ID`, o.`Offering_ID`, NOW(), 'ACTIVE'
-FROM `registration` r
-JOIN `migration_programme_map` rm ON rm.`Legacy_Programme_ID` = r.`Programme_ID`
-JOIN `programme_enrollment` e ON e.`Student_ID` = r.`Student_ID` AND e.`Programme_ID` = rm.`Programme_ID`
- AND e.`Enrollment_ID` = (SELECT MAX(e2.`Enrollment_ID`) FROM `programme_enrollment` e2
-                          WHERE e2.`Student_ID` = e.`Student_ID` AND e2.`Programme_ID` = e.`Programme_ID`)
-JOIN `module_offering` o ON o.`CRN` = r.`CRN`
-JOIN `programme_year` oy ON oy.`Programme_Year_ID` = o.`Programme_Year_ID` AND oy.`Programme_ID` = e.`Programme_ID`
-ON DUPLICATE KEY UPDATE `Registration_ID` = `module_registration`.`Registration_ID`;
+INSERT INTO `module_registration`
+  (`Registration_ID`, `Enrollment_ID`, `Offering_ID`, `Registered_At`, `Registration_Status`) VALUES
+  (1, 1, 1, '2026-09-01 09:00:00', 'ACTIVE'),
+  (2, 2, 4, '2026-09-01 09:00:00', 'ACTIVE'),
+  (3, 2, 3, '2026-09-01 09:00:00', 'ACTIVE');
 
--- A postponement is linked when exactly one of the student's registrations matches its module (and CRN if recorded).
-INSERT INTO `postponement_academic_link` (`Pos_ID`, `Registration_ID`)
-SELECT p.`Pos_ID`, MIN(r.`Registration_ID`)
-FROM `postponements` p
-JOIN `programme_enrollment` e ON e.`Student_ID` = p.`Student_ID`
-JOIN `module_registration` r ON r.`Enrollment_ID` = e.`Enrollment_ID`
-JOIN `module_offering` o ON o.`Offering_ID` = r.`Offering_ID`
-JOIN `programme_module` pm ON pm.`Programme_Module_ID` = o.`Programme_Module_ID` AND pm.`Module_ID` = p.`Module_ID`
-WHERE p.`CRN` IS NULL OR p.`CRN` = o.`CRN`
-GROUP BY p.`Pos_ID`
-HAVING COUNT(*) = 1
-ON DUPLICATE KEY UPDATE `Pos_ID` = `postponement_academic_link`.`Pos_ID`;
+INSERT INTO `postponement_academic_link` (`Pos_ID`, `Registration_ID`) VALUES (1, 1);
 
-INSERT INTO `programme_application_link` (`Group_ID`, `Enrollment_ID`)
-SELECT pa.`Group_ID`, MAX(e.`Enrollment_ID`)
-FROM `programme_application` pa
-JOIN `migration_programme_map` pm ON pm.`Legacy_Programme_ID` = pa.`Programme_ID`
-JOIN `programme_enrollment` e ON e.`Student_ID` = pa.`Student_ID` AND e.`Programme_ID` = pm.`Programme_ID`
-GROUP BY pa.`Group_ID`
-ON DUPLICATE KEY UPDATE `Group_ID` = `programme_application_link`.`Group_ID`;
+INSERT INTO `user_account_identity` (`USER_ID`, `Student_ID`, `Lect_ID`) VALUES
+  (100, NULL, 'L001'),
+  (101, 'R0004444', NULL),
+  (102, 'R0020934', NULL),
+  (103, NULL, 'L002'),
+  (104, NULL, 'L003');
 
--- One-off read of the legacy convention USERNAME = Student_ID / Lect_ID, recorded as an explicit link.
-INSERT INTO `user_account_identity` (`USER_ID`, `Student_ID`, `Lect_ID`)
-SELECT u.`USER_ID`, s.`Student_ID`, l.`Lect_ID`
-FROM `users` u
-LEFT JOIN `student` s ON s.`Student_ID` = u.`USERNAME`
-LEFT JOIN `lecturer` l ON l.`Lect_ID` = u.`USERNAME`
-WHERE s.`Student_ID` IS NOT NULL OR l.`Lect_ID` IS NOT NULL
-ON DUPLICATE KEY UPDATE `USER_ID` = `user_account_identity`.`USER_ID`;
-
--- Integrity: a registration or postponement CRN must be a real module offering (migration V20261230). A key is added
--- only when no row would violate it; otherwise it is skipped with a warning.
-SET @orphan_registrations = (SELECT COUNT(*) FROM `registration` r
-  LEFT JOIN `module_offering` o ON o.`CRN` = r.`CRN` WHERE o.`Offering_ID` IS NULL);
-SET @has_registration_fk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
-  WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'registration' AND CONSTRAINT_NAME = 'fk_registration_offering');
-SET @sql = IF(@has_registration_fk > 0, 'SELECT ''fk_registration_offering already exists'' AS info',
-  IF(@orphan_registrations > 0,
-    'SELECT CONCAT(''SKIPPED fk_registration_offering: '', @orphan_registrations, '' registration row(s) have a CRN with no module_offering'') AS warning',
-    'ALTER TABLE `registration` ADD CONSTRAINT `fk_registration_offering` FOREIGN KEY (`CRN`) REFERENCES `module_offering` (`CRN`) ON DELETE RESTRICT ON UPDATE CASCADE'));
-PREPARE stmt FROM @sql;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
-
-SET @orphan_postponements = (SELECT COUNT(*) FROM `postponements` p
-  LEFT JOIN `module_offering` o ON o.`CRN` = p.`CRN` WHERE p.`CRN` IS NOT NULL AND o.`Offering_ID` IS NULL);
-SET @has_postponement_fk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
-  WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'postponements' AND CONSTRAINT_NAME = 'fk_postponements_offering');
-SET @sql = IF(@has_postponement_fk > 0, 'SELECT ''fk_postponements_offering already exists'' AS info',
-  IF(@orphan_postponements > 0,
-    'SELECT CONCAT(''SKIPPED fk_postponements_offering: '', @orphan_postponements, '' postponement row(s) have a CRN with no module_offering'') AS warning',
-    'ALTER TABLE `postponements` ADD CONSTRAINT `fk_postponements_offering` FOREIGN KEY (`CRN`) REFERENCES `module_offering` (`CRN`) ON DELETE RESTRICT ON UPDATE CASCADE'));
-PREPARE stmt FROM @sql;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
+-- A recorded postponement CRN must be a real module offering.
+ALTER TABLE `postponements`
+  ADD CONSTRAINT `fk_postponements_offering` FOREIGN KEY (`CRN`) REFERENCES `module_offering` (`CRN`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
