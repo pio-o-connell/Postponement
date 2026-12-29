@@ -261,6 +261,11 @@ public class AcademicStructureService {
 	}
 
 	@Transactional(readOnly = true)
+	public List<OfferingView> assignmentsForProgramme(String programmeId) {
+		return repository.assignmentsForProgramme(programmeId);
+	}
+
+	@Transactional(readOnly = true)
 	public java.util.Map<Integer, OfferingView> offeringsByCrn(java.util.Collection<Integer> crns) {
 		java.util.Map<Integer, OfferingView> found = new java.util.HashMap<>();
 		for (Integer crn : new java.util.HashSet<>(crns)) {

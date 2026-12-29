@@ -79,6 +79,13 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 				.setFirstResult(offset).setMaxResults(limit).getResultList();
 	}
 
+	/** Active offerings of a programme including those without a lecturer, for the assignments view. */
+	public List<OfferingView> assignmentsForProgramme(String programmeId) {
+		return em.createQuery(LIST_SELECT + "where o.archivedAt is null and p.programmeId = :p "
+				+ "order by y.yearNumber, c.moduleId, o.crn", OfferingView.class)
+				.setParameter("p", programmeId).getResultList();
+	}
+
 	public long countOfferings(boolean archived) {
 		return em.createQuery("select count(o) from AcademicOffering o where o.archivedAt is "
 				+ (archived ? "not null" : "null"), Long.class).getSingleResult();

@@ -142,6 +142,38 @@ public class AcademicController {
 		return "redirect:/admin/academic/setup";
 	}
 
+	@RequestMapping(value = "/admin/academic/assignments", method = RequestMethod.GET)
+	public String assignments(@RequestParam(value = "programme", required = false) String programme,
+			ModelMap model) {
+		model.addAttribute("choices", academicService.choices());
+		model.addAttribute("lecturers", lecturerService.listLecturers());
+		model.addAttribute("selectedProgramme", programme == null ? "" : programme);
+		java.util.List<com.postponementsystem.dto.OfferingView> offerings = programme == null || programme.isBlank()
+				? java.util.List.of() : academicService.assignmentsForProgramme(programme);
+		model.addAttribute("offerings", offerings);
+		model.addAttribute("unassignedCount", offerings.stream().filter(o -> o.lecturerId() == null).count());
+		model.addAttribute("programmeRow", programme == null || programme.isBlank() ? null
+				: academicService.programme(programme).orElse(null));
+		return "academicAssignments";
+	}
+
+	/** Changes only the lecturer; module, CRN, year and semester stay exactly as shown on the row. */
+	@RequestMapping(value = "/admin/academic/assignments/reassign", method = RequestMethod.POST)
+	public String reassign(@RequestParam("programme") String programme, @RequestParam("crn") int crn,
+			@RequestParam("academicYear") String academicYear, @RequestParam("semester") int semester,
+			@RequestParam("lecturer") String lecturer, RedirectAttributes redirectAttributes) {
+		try {
+			academicService.updateOffering(crn, lecturer, academicYear, semester);
+			redirectAttributes.addFlashAttribute("message", "CRN " + crn + " is now assigned to "
+					+ (lecturer.isBlank() ? "no lecturer" : lecturerName(lecturer) + " (" + lecturer + ")") + ".");
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			redirectAttributes.addFlashAttribute("message", e.getMessage());
+			redirectAttributes.addFlashAttribute("flashType", "error");
+		}
+		return "redirect:" + UriComponentsBuilder.fromPath("/admin/academic/assignments")
+				.queryParam("programme", "{p}").buildAndExpand(programme).encode().toUriString();
+	}
+
 	@RequestMapping(value = "/lecturer/offerings", method = RequestMethod.GET)
 	public String lecturerOfferings(Principal principal, ModelMap model) {
 		requirePrincipal(principal);

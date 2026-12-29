@@ -23,6 +23,7 @@
     <bean id="lecturerProfile" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My Profile',layoutBody='/WEB-INF/jsp/lecturer/profile.jsp'"/></bean>
     <bean id="assignments" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Assignments',layoutBody='/WEB-INF/jsp/admin/assignments.jsp'"/></bean>
     <bean id="academicOfferings" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Module offerings',layoutBody='/WEB-INF/jsp/academic/admin.jsp'"/></bean>
+    <bean id="academicAssignments" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Lecturer assignments',layoutBody='/WEB-INF/jsp/academic/assignments.jsp'"/></bean>
     <bean id="academicSetup" parent="layoutView"><property name="attributesCSV" value="layoutTitle='Academic setup',layoutBody='/WEB-INF/jsp/academic/setup.jsp'"/></bean>
     <bean id="lecturerOfferings" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My offerings',layoutBody='/WEB-INF/jsp/academic/lecturerOfferings.jsp'"/></bean>
     <bean id="studentRegistrations" parent="layoutView"><property name="attributesCSV" value="layoutTitle='My registered modules',layoutBody='/WEB-INF/jsp/academic/list.jsp'"/></bean>

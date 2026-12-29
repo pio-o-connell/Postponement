@@ -56,6 +56,8 @@ public class PostponementAdminController {
 	public String group(@PathVariable int groupId, ModelMap model) {
 		ProgrammeApplication application = postponementService.getProgrammeApplicationForViewer(groupId);
 		model.addAttribute("application", application);
+		model.addAttribute("offeringByCrn", academicService.offeringsByCrn(
+				application.getModules().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("lecturers", lecturerService.listLecturers());
 		return "programmeApplicationDetail";
 	}

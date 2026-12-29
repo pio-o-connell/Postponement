@@ -66,13 +66,21 @@
 
 <div class="panel">
 	<h3>Module decisions</h3>
+	<p class="hint">Each module is decided separately by its own lecturer. Approving or rejecting one module does not decide the others.</p>
 	<div class="table-wrap">
 		<table id="moduleDecisionsTable">
-			<thead><tr><th>Module</th><th>Assigned lecturer</th><th>Decision</th><th>Comments</th><th>Decided</th></tr></thead>
+			<thead><tr><th>Programme year</th><th>Module</th><th>Semester</th><th>Assigned lecturer</th><th>Decision</th><th>Comments</th><th>Decided</th></tr></thead>
 			<tbody>
 				<c:forEach var="module" items="${application.modules}">
+					<c:set var="offering" value="${offeringByCrn[module.crn]}"/>
 					<tr>
+						<td><c:choose>
+							<c:when test="${not empty offering}"><c:out value="${offering.programmeName}"/> (<c:out value="${offering.programmeCode}"/>), Year <c:out value="${offering.yearNumber}"/></c:when>
+							<c:otherwise><c:out value="${application.programmeId}"/></c:otherwise></c:choose></td>
 						<td><c:out value="${empty module.moduleName ? module.moduleId : module.moduleName}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${empty module.crnValue ? 'not recorded' : module.crnValue}"/></td>
+						<td><c:choose>
+							<c:when test="${not empty offering}"><c:out value="${offering.academicYear}"/>, Semester <c:out value="${offering.semesterNumber}"/></c:when>
+							<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
 						<td><c:out value="${empty module.lecturerName ? module.lectId : module.lecturerName}"/></td>
 						<td><span class="status status-${fn:toLowerCase(module.statusLabel)}"><c:out value="${module.statusLabel}"/></span></td>
 						<td><c:out value="${module.rejectionReason}"/></td>

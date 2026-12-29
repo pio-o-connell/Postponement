@@ -658,3 +658,29 @@ LEFT JOIN `student` s ON s.`Student_ID` = u.`USERNAME`
 LEFT JOIN `lecturer` l ON l.`Lect_ID` = u.`USERNAME`
 WHERE s.`Student_ID` IS NOT NULL OR l.`Lect_ID` IS NOT NULL
 ON DUPLICATE KEY UPDATE `USER_ID` = `user_account_identity`.`USER_ID`;
+
+-- Integrity: a registration or postponement CRN must be a real module offering (migration V20261230). A key is added
+-- only when no row would violate it; otherwise it is skipped with a warning.
+SET @orphan_registrations = (SELECT COUNT(*) FROM `registration` r
+  LEFT JOIN `module_offering` o ON o.`CRN` = r.`CRN` WHERE o.`Offering_ID` IS NULL);
+SET @has_registration_fk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+  WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'registration' AND CONSTRAINT_NAME = 'fk_registration_offering');
+SET @sql = IF(@has_registration_fk > 0, 'SELECT ''fk_registration_offering already exists'' AS info',
+  IF(@orphan_registrations > 0,
+    'SELECT CONCAT(''SKIPPED fk_registration_offering: '', @orphan_registrations, '' registration row(s) have a CRN with no module_offering'') AS warning',
+    'ALTER TABLE `registration` ADD CONSTRAINT `fk_registration_offering` FOREIGN KEY (`CRN`) REFERENCES `module_offering` (`CRN`) ON DELETE RESTRICT ON UPDATE CASCADE'));
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @orphan_postponements = (SELECT COUNT(*) FROM `postponements` p
+  LEFT JOIN `module_offering` o ON o.`CRN` = p.`CRN` WHERE p.`CRN` IS NOT NULL AND o.`Offering_ID` IS NULL);
+SET @has_postponement_fk = (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+  WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'postponements' AND CONSTRAINT_NAME = 'fk_postponements_offering');
+SET @sql = IF(@has_postponement_fk > 0, 'SELECT ''fk_postponements_offering already exists'' AS info',
+  IF(@orphan_postponements > 0,
+    'SELECT CONCAT(''SKIPPED fk_postponements_offering: '', @orphan_postponements, '' postponement row(s) have a CRN with no module_offering'') AS warning',
+    'ALTER TABLE `postponements` ADD CONSTRAINT `fk_postponements_offering` FOREIGN KEY (`CRN`) REFERENCES `module_offering` (`CRN`) ON DELETE RESTRICT ON UPDATE CASCADE'));
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;

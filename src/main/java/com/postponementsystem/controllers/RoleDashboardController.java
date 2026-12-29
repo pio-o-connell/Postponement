@@ -119,7 +119,10 @@ public class RoleDashboardController {
 	@RequestMapping(value = "/lecturer/applications/group/{groupId}", method = RequestMethod.GET)
 	public String programmeApplicationOversight(@PathVariable int groupId, Principal principal, ModelMap model) {
 		requirePrincipal(principal);
-		model.addAttribute("application", postponementService.getProgrammeApplicationForViewer(groupId));
+		ProgrammeApplication application = postponementService.getProgrammeApplicationForViewer(groupId);
+		model.addAttribute("application", application);
+		model.addAttribute("offeringByCrn", lecturerAcademicService.offeringsByCrn(
+				application.getModules().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("lecturerView", Boolean.TRUE);
 		return "programmeApplicationDetail";
 	}

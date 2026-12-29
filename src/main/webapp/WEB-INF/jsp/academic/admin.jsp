@@ -1,7 +1,7 @@
 <%@ include file="/WEB-INF/jsp/include.jsp"%>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <p class="hint">Every offering is identified by its programme, year, module, CRN, academic year, semester and lecturer.
-	Nothing is inferred from a code or name: 	you choose each value and confirm it before it is saved. <a href="${ctx}/admin/academic/setup">Academic setup</a></p>
+	Nothing is inferred from a code or name: 	you choose each value and confirm it before it is saved. <a href="${ctx}/admin/academic/setup">Academic setup</a> | <a href="${ctx}/admin/academic/assignments">Lecturer assignments</a></p>
 
 <form method="get" action="${ctx}/admin/academic" class="toolbar">
 	<label for="programmeFilter">Show offerings for programme</label>

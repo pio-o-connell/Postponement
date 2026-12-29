@@ -90,7 +90,10 @@ public class StudentPortalController {
 	@RequestMapping(value = "/applications/group/{groupId}", method = RequestMethod.GET)
 	public String programmeApplication(@PathVariable int groupId, Principal principal, ModelMap model) {
 		requireStudent(principal);
-		model.addAttribute("application", postponementService.getProgrammeApplicationForViewer(groupId));
+		ProgrammeApplication application = postponementService.getProgrammeApplicationForViewer(groupId);
+		model.addAttribute("application", application);
+		model.addAttribute("offeringByCrn", academicService.offeringsByCrn(
+				application.getModules().stream().map(Postponement::getCrn).toList()));
 		model.addAttribute("studentView", Boolean.TRUE);
 		return "programmeApplicationDetail";
 	}
