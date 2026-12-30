@@ -98,7 +98,7 @@
 									<c:when test="${not empty offering}"><c:out value="${offering.programmeName}"/> (<c:out value="${offering.programmeCode}"/>), Year <c:out value="${offering.yearNumber}"/><br><span class="muted"><c:out value="${offering.academicYear}"/>, Semester <c:out value="${offering.semesterNumber}"/></span></c:when>
 									<c:otherwise><c:out value="${postponement.programmeId}"/></c:otherwise>
 								</c:choose></td>
-							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/> (<c:out value="${postponement.moduleId}"/>), CRN <c:out value="${empty postponement.crnValue ? 'not recorded' : postponement.crnValue}"/></td>
+							<td><c:out value="${empty postponement.moduleName ? postponement.moduleId : postponement.moduleName}"/> (<c:out value="${postponement.moduleId}"/>), CRN <c:out value="${postponement.crn eq 0 ? 'not recorded' : postponement.crn}"/></td>
 							<td><c:choose>
 								<c:when test="${not empty postponement.submittedAt}"><fmt:formatDate value="${postponement.submittedAt}" pattern="dd MMM yyyy"/></c:when>
 								<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>

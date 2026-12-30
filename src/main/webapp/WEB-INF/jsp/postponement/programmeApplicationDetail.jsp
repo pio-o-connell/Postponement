@@ -77,7 +77,7 @@
 						<td><c:choose>
 							<c:when test="${not empty offering}"><c:out value="${offering.programmeName}"/> (<c:out value="${offering.programmeCode}"/>), Year <c:out value="${offering.yearNumber}"/></c:when>
 							<c:otherwise><c:out value="${application.programmeId}"/></c:otherwise></c:choose></td>
-						<td><c:out value="${empty module.moduleName ? module.moduleId : module.moduleName}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${empty module.crnValue ? 'not recorded' : module.crnValue}"/></td>
+						<td><c:out value="${empty module.moduleName ? module.moduleId : module.moduleName}"/> (<c:out value="${module.moduleId}"/>), CRN <c:out value="${module.crn eq 0 ? 'not recorded' : module.crn}"/></td>
 						<td><c:choose>
 							<c:when test="${not empty offering}"><c:out value="${offering.academicYear}"/>, Semester <c:out value="${offering.semesterNumber}"/></c:when>
 							<c:otherwise><span class="muted">Not recorded</span></c:otherwise></c:choose></td>
