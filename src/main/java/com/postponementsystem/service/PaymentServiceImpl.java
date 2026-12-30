@@ -66,7 +66,13 @@ public class PaymentServiceImpl implements PaymentService {
 			String successUrl, String cancellationUrl) {
 		String type = normalizeType(applicationType);
 		Payment payment = paymentDAO.findByApplication(type, applicationId);
-		if (payment == null) throw new IllegalArgumentException("Payment obligation does not exist.");
+		if (payment == null) {
+			if (!postponementDAO.isPayableApplication(type, applicationId, studentId)) {
+				throw new IllegalArgumentException("Payment obligation does not exist.");
+			}
+			long amountMinor = "MODULE".equals(type) ? 5000 : 10000;
+			payment = paymentDAO.createObligation(type, applicationId, studentId, amountMinor);
+		}
 		if (!payment.getStudentId().equals(studentId)) {
 			throw new AccessDeniedException("You may only pay for your own application.");
 		}

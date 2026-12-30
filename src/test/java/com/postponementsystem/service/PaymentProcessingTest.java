@@ -400,6 +400,25 @@ public class PaymentProcessingTest {
 	}
 
 	@Test
+	public void missingObligationIsRecreatedForAValidLegacyApplication() {
+		int applicationId = postponements.createPostponementGetId(
+				"student", "lecturer", "LEGACY", "TEST");
+		assertNull(payments.findByApplication("MODULE", applicationId));
+
+		withGateway(new SessionGateway(null), () -> assertEquals(
+				"https://checkout.stripe.test/new",
+				service.createCheckoutSession("MODULE", applicationId, "student",
+						"https://example.test/success?session_id={CHECKOUT_SESSION_ID}",
+						"https://example.test/cancel")));
+
+		Payment payment = payments.findByApplication("MODULE", applicationId);
+		assertNotNull(payment);
+		assertEquals("student", payment.getStudentId());
+		assertEquals(5000, payment.getAmountMinor());
+		assertEquals(Payment.PROCESSING, payment.getPaymentStatus());
+	}
+
+	@Test
 	public void browserConfirmationMakesApplicationEligibleForLecturerReview() {
 		Payment payment = payment();
 		PaymentAttempt attempt = attempt(payment);
