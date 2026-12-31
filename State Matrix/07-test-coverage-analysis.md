@@ -6,6 +6,18 @@ The repository contains 50 Java test source files. Tests were **read, not run**:
 
 [test-repository-context.xml](../src/test/resources/test-repository-context.xml#L15) constructs an embedded HSQL database from `test-schema.sql`. MockMvc integration tests can exercise Spring Security, MVC, services and JPA against HSQL; that is not MySQL/PostgreSQL trigger coverage. Selenium tests require a browser/environment, and Stripe is stubbed in the cited payment cases.
 
+## Identified tests versus execution
+
+The table below identifies source coverage only. No verification execution is recorded by this documentation task. Current item statuses and any later run evidence are maintained separately in the [execution register](09-verification-execution-register.md); an automated test result does not automatically establish browser, MySQL or deployed success.
+
+| Pass | Identified evidence | Execution record |
+|---|---|---|
+| 1 - local MySQL without live Stripe | Submission, REST/security, registration, HSQL concurrency and opt-in MySQL sources below; controlled payment records or doubles for the gate. | [Pass 1 items](09-verification-execution-register.md#pass-1); initially NOT STARTED. |
+| 2 - local MySQL with Stripe test mode | Checkout, validation, refund and notification sources below mostly use HSQL and a stub gateway. | [Pass 2 items](09-verification-execution-register.md#pass-2); initially NOT STARTED. |
+| 3 - Heroku/PostgreSQL | PostgreSQL compatibility/concurrency and setup sources; deployed execution not established. | [Pass 3 items](09-verification-execution-register.md#pass-3); initially NOT STARTED. |
+
+The initial statuses above are a snapshot; consult the register for current status and its linked, append-only histories.
+
 | Workflow / matrix IDs | Inspected tests and actual assertions | Level / limits |
 |---|---|---|
 | T01/T02 submission | [PostponementTransactionTest](../src/test/java/com/postponementsystem/repository/PostponementTransactionTest.java#L133) checks commit/rollback, programme submission and document cleanup. | HSQL Spring/JPA; live Drive not proven. |

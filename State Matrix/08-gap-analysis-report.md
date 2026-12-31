@@ -45,6 +45,28 @@ After the core pass, use a dedicated Stripe test environment to verify checkout 
 
 After local MySQL verification, check PostgreSQL setup/reset parity (G11), deployed configuration and schema, and database-specific concurrency and recovery, including G05 and G13. Revisit G01/G02/G10 and payment/refund operations using an approved deployment test procedure. Webhooks are currently deliberately disabled; deciding whether to activate them requires a separate design decision and authorization, not an assumption that they must be enabled. Production payment or refund checks require explicit authorization and must not be inferred from local results.
 
+### Verification records
+
+The following links map findings to separate execution items in the [central register](09-verification-execution-register.md). Every listed item is initially `NOT STARTED`; the register is the source of current execution status and links to run histories. This initial snapshot does not replace or alter any finding's classification, severity or evidence.
+
+| Finding | Verification records | Initial execution status |
+|---|---|---|
+| G01 | [P2-005](09-verification-execution-register.md#pass-2), [P3-005, P3-006](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G02 | [P2-002, P2-003, P2-004](09-verification-execution-register.md#pass-2), [P3-005, P3-006](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G03 | [P1-006, P1-007, P1-009, P1-015](09-verification-execution-register.md#pass-1), [P3-003](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G04 | [P1-004, P1-005, P1-015](09-verification-execution-register.md#pass-1), [P3-003](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G05 | [P1-003, P1-013](09-verification-execution-register.md#pass-1), [P3-002, P3-004](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G06 | [P1-003](09-verification-execution-register.md#pass-1) | NOT STARTED |
+| G07 | [P1-003](09-verification-execution-register.md#pass-1) | NOT STARTED |
+| G08 | [P2-005](09-verification-execution-register.md#pass-2), [P3-005](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G09 | [P1-006, P1-009, P1-010, P1-015](09-verification-execution-register.md#pass-1), [P3-003](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G10 | [P2-006](09-verification-execution-register.md#pass-2), [P3-005](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G11 | [P3-001, P3-002](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G12 | [P2-002, P2-008](09-verification-execution-register.md#pass-2), [P3-005](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G13 | [P1-002, P1-013](09-verification-execution-register.md#pass-1), [P3-004](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G14 | [P2-007](09-verification-execution-register.md#pass-2), [P3-005](09-verification-execution-register.md#pass-3) | NOT STARTED |
+| G15 | [P1-016](09-verification-execution-register.md#pass-1), [P3-003](09-verification-execution-register.md#pass-3) | NOT STARTED |
+
 ## Findings
 
 ### G01 — Refunds lack an active terminal-status reconciliation path
