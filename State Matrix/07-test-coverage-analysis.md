@@ -21,12 +21,12 @@ The repository contains 50 Java test source files. Tests were **read, not run**:
 | UI | [SubmissionPaymentUiTest](../src/test/java/com/postponementsystem/mvc/SubmissionPaymentUiTest.java#L68) asserts unpaid obligation and UI; [StudentRegistrationUiTest](../src/test/java/com/postponementsystem/mvc/StudentRegistrationUiTest.java#L81) contains legacy `registration` table references. | Browser tests exist but were not run; compatibility with normalized schema is UNVERIFIED. |
 | Setup parity | [DatabaseSetupScriptsTest](../src/test/java/com/postponementsystem/context/DatabaseSetupScriptsTest.java#L84) compares PostgreSQL fresh setup and migration function and checks MySQL guard text. | Static string checks; it does not compare the changed PostgreSQL reset function to fresh setup (G11). |
 
-## Priority gaps in evidence
+## Priority gaps in evidence by verification pass
 
-1. Disposable real MySQL and PostgreSQL current-schema tests for trigger installation, same-value updates, restore conflicts, concurrent submissions and registration changes (G05/G11).
-2. No-return/late return, failed asynchronous payment, timeout and idempotent recovery using Stripe test mode without requiring webhooks (G02/G14).
-3. Refund final-status reconciliation, acting administrator and full/partial repeat flows (G01/G08).
-4. Admin correction of unpaid/archived/withdrawn records, stale timestamps, document access and independent operations raced together (G03/G09).
-5. Last-admin concurrent mutations, cross-role ownership, account case variation and retained sessions after account changes (G12/G13).
+The [verification passes](08-gap-analysis-report.md#verification-passes) retain all existing findings and separate core checks from provider integration.
+
+1. **Core, without Stripe:** use controlled payment data or a test double to verify the unpaid decision gate and authorized paid decisions. Cover unpaid/archived/withdrawn admin corrections, stale timestamps, document access, cross-role ownership, retained sessions, last-admin concurrent mutations, duplicate submissions and registration changes (G03/G05/G09/G13). Check MySQL triggers, restore conflicts and concurrency in a disposable current-schema database.
+2. **Payment integration:** use Stripe test mode for no-return/late return, failed asynchronous payment, timeout and idempotent recovery; check refund reconciliation, the acting administrator, full/partial repeat flows, notification recovery and account case variation (G01/G02/G08/G10/G12/G14).
+3. **Deployment:** verify PostgreSQL current-schema triggers, same-value updates, restore conflicts and concurrent operations; compare setup/reset definitions and check the deployed schema and configuration (G05/G11/G13). Revisit payment and refund recovery in the approved environment.
 
 Additional tests require separate authorization and a safe disposable environment; no recommendation here was implemented.

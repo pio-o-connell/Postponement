@@ -21,6 +21,30 @@ The highest-priority confirmed gaps are incomplete refund status reconciliation,
 
 Counts describe the **15 gap findings**, not all positive observations in the matrices. No CRITICAL finding is asserted; absence of one is not proof of security or financial correctness. Severity reflects potential impact, not an observed production incident.
 
+## Verification passes
+
+The passes organise the existing findings without changing their IDs, evidence, classifications or severities. Each finding has one primary pass below; deployment verification can revisit findings from earlier passes. These are proposed checks, not tests performed.
+
+| Pass | Scope | Primary findings |
+|---|---|---|
+| 1 — Core application, without Stripe | Accounts, authentication and permissions; programme/module registration; application submission, editing and withdrawal; lecturer/admin access and decisions; approval/rejection; archive/restore; duplicates, concurrency, notifications, MVC/REST consistency and persistence. | G03, G04, G05, G06, G07, G09, G13, G15 |
+| 2 — Payment integration | Checkout, success/cancellation, return/session verification, payment persistence, retry and uncertain outcomes, refunds and payment-triggered notifications. | G01, G02, G08, G10, G12, G14 |
+| 3 — Heroku/deployment | PostgreSQL compatibility, configuration, deployed schema and operational concurrency/recovery. Revisit payment and refund behavior in the target environment. | G11 |
+
+### Pass 1 — payment gate remains in scope
+
+Do not contact Stripe or remove/bypass the payment rule. In a disposable test environment, use controlled payment records or a gateway test double to check that an unpaid pending application cannot be approved or rejected through the ordinary decision path, while a paid, pending, unarchived application can be decided by an authorized lecturer or administrator. Test unauthorized actors, repeated decisions and archived applications separately. Check administrative correction independently: G03 records that its behavior differs and the intended override policy remains unresolved.
+
+Use test doubles for external mail and document storage where needed, and exercise core notification behavior without a live provider. G10 specifically concerns *payment-triggered* lecturer mail and belongs primarily in Pass 2. Verify duplicate prevention, registration and concurrent decisions against a disposable local MySQL database as well as any applicable isolated tests; HSQL alone does not establish MySQL trigger or locking behavior.
+
+### Pass 2 — payment provider integration
+
+After the core pass, use a dedicated Stripe test environment to verify checkout initiation, successful and cancelled returns, session association and validation, persisted outcomes, retries and uncertain/late payments. Verify refund attribution, terminal-status reconciliation and notification recovery. Do not treat test doubles from Pass 1 as proof of provider behavior.
+
+### Pass 3 — deployment verification
+
+After local MySQL verification, check PostgreSQL setup/reset parity (G11), deployed configuration and schema, and database-specific concurrency and recovery, including G05 and G13. Revisit G01/G02/G10 and payment/refund operations using an approved deployment test procedure. Webhooks are currently deliberately disabled; deciding whether to activate them requires a separate design decision and authorization, not an assumption that they must be enabled. Production payment or refund checks require explicit authorization and must not be inferred from local results.
+
 ## Findings
 
 ### G01 — Refunds lack an active terminal-status reconciliation path
@@ -121,11 +145,11 @@ Counts describe the **15 gap findings**, not all positive observations in the ma
 
 ## Recommended priorities — do not implement as part of this audit
 
-1. **Financial correctness:** agree refund/late-payment policy; provide reliable reconciliation for uncertain payment/refund operations without assuming webhooks; record the actual refund actor (G01/G02/G08/G14).
-2. **Decision integrity:** clarify and enforce/document administrative correction and archival rules, including consistent timestamps and history (G03/G04/G09).
-3. **Registration integrity:** settle active-enrolment and cross-year/archived-offering policy, then enforce concurrency-safe invariants across supported paths (G05–G07).
-4. **Operations and security assurance:** verify the last-admin invariant under concurrent transactions, notification recovery, identity normalization and MySQL/PostgreSQL trigger/setup parity (G10–G13).
-5. **Evidence:** add the safe, disposable DB and integration cases prioritized in [07](07-test-coverage-analysis.md); validate deployed schema separately. These are recommendations only.
+1. **Pass 1:** clarify administrative correction and archival rules; verify the payment gate without Stripe, registration invariants, role access and concurrent operations (G03–G07/G09/G13/G15).
+2. **Pass 2:** agree refund/late-payment policy; verify reconciliation, notification recovery, identity comparisons and refund actor attribution (G01/G02/G08/G10/G12/G14).
+3. **Pass 3:** verify PostgreSQL trigger/setup parity and deployed configuration, then revisit concurrency and payment recovery in the approved environment (G05/G11/G13 and Pass 2 findings).
+
+See the proposed safe, disposable test cases in [07](07-test-coverage-analysis.md). These are recommendations only.
 
 Read [01](01-state-inventory.md), [02](02-state-transition-matrix.md), [03](03-permission-matrix.md), [04](04-business-rule-matrix.md), [05](05-exceptional-scenarios.md), [06](06-concurrency-analysis.md) and [07](07-test-coverage-analysis.md) alongside this report.
 
