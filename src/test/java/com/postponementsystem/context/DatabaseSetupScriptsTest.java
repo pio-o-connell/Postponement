@@ -99,6 +99,10 @@ public class DatabaseSetupScriptsTest {
 		String reset = Files.readString(Path.of("seed-data/Postponement-MySQL-MTU-Reset.sql"));
 		assertTrue("MySQL setup must use utf8mb4", setup.contains("utf8mb4"));
 		assertTrue("MySQL reset must use utf8mb4", reset.contains("utf8mb4"));
+		assertTrue("MySQL setup must specify Unicode case/accent-insensitive collation",
+				setup.contains("utf8mb4_unicode_ci"));
+		assertTrue("MySQL reset must specify Unicode case/accent-insensitive collation",
+				reset.contains("utf8mb4_unicode_ci"));
 		assertTrue("MySQL setup is missing the submission guard table",
 				setup.contains("postponement_submission_guard"));
 		assertTrue("MySQL reset is missing the submission guard table",

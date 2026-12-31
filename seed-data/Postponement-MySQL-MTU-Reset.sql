@@ -6,7 +6,8 @@
 DROP DATABASE IF EXISTS `postponement_system_v2`;
 
 CREATE DATABASE IF NOT EXISTS `postponement_system_v2`
-  CHARACTER SET utf8mb4;
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
 
 USE `postponement_system_v2`;
 
@@ -274,20 +275,20 @@ ALTER TABLE `refunds`
 
 -- Initial data ---------------------------------------------------------------------------------------------------
 
-INSERT IGNORE INTO `lecturer`
+INSERT INTO `lecturer`
   (`Lect_ID`, `Firstname`, `Surname`, `Lecturer_Email`) VALUES
   ('L001', 'Mary', 'Griffin', 'MaryGriff@myCIT.ie'),
   ('L002', 'John', 'Murphy', 'JohnM@myCIT.ie'),
   ('L003', 'David', 'Johnson', 'DaveJohnson2@myCIT.ie');
 
-INSERT IGNORE INTO `student`
+INSERT INTO `student`
   (`Student_ID`, `Firstname`, `Surname`, `Student_Email`) VALUES
   ('R0004444', 'Bill', 'O''Donoghue', 'billodonoghue17@myCIT.ie'),
   ('R0020934', 'Jean', 'Maguire', 'jeanmaguire6@myCIT.ie');
 
 -- Development password for all six accounts: 123456
 -- BCrypt ($2a$10$...) hash, verified for this password with Spring Security's BCryptPasswordEncoder.
-INSERT IGNORE INTO `users`
+INSERT INTO `users`
   (`USER_ID`, `USERNAME`, `PASSWORD`, `ENABLED`) VALUES
   (100, 'L001', '$2a$10$Gsb.74ftE6ftZQdm/p2rS.bKwGCvpF6ADvabvON1d.AAiu.cff.Eu', 1),
   (101, 'R0004444', '$2a$10$Gsb.74ftE6ftZQdm/p2rS.bKwGCvpF6ADvabvON1d.AAiu.cff.Eu', 1),
@@ -296,7 +297,7 @@ INSERT IGNORE INTO `users`
   (104, 'L003', '$2a$10$Gsb.74ftE6ftZQdm/p2rS.bKwGCvpF6ADvabvON1d.AAiu.cff.Eu', 1),
   (105, 'ADMIN', '$2a$10$Gsb.74ftE6ftZQdm/p2rS.bKwGCvpF6ADvabvON1d.AAiu.cff.Eu', 1);
 
-INSERT IGNORE INTO `user_roles`
+INSERT INTO `user_roles`
   (`USER_ROLE_ID`, `USER_ID`, `AUTHORITY`) VALUES
   (0, 100, 'ROLE_LECTURER'),
   (1, 101, 'ROLE_USER'),
@@ -546,7 +547,7 @@ INSERT INTO module_catalogue (Module_ID, Module_Name) VALUES
     ('COMP9060', 'Applied Machine Learning'),
     ('STAT9014', 'Multivariate Modelling'),
     ('MATH9001', 'Research Methods'),
-    ('DATA9003', 'Research Project – Data Science');
+    ('DATA9003', 'Research Project â€“ Data Science');
 
 INSERT INTO programme_module (Programme_Module_ID, Programme_ID, Module_ID) VALUES
     (1, 'CR_KCCMP_8', 'COMP8062'),

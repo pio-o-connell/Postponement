@@ -1194,6 +1194,16 @@ This area covers creating and configuring either MySQL or PostgreSQL. Install th
 
 **MTU development reset:** [MySQL reset](./seed-data/Postponement-MySQL-MTU-Reset.sql) and [PostgreSQL reset](./seed-data/Postponement-PostgreSQL-MTU-Reset.sql) recreate each database with the MTU development seed. Both scripts are destructive and are for disposable local/development databases only; never run them against a deployment or production database.
 
+To reset a local MySQL database with the MTU seed, run:
+
+```powershell
+cmd.exe /c 'mysql -h 127.0.0.1 -P 3307 -u root -p < "seed-data\Postponement-MySQL-MTU-Reset.sql"'
+```
+
+This drops and recreates `postponement_system_v2`, so verify the database name and target server before running it. The script creates known development accounts and synthetic MTU academic data and must not be used against a deployment or production database.
+
+The obsolete MTU Python updater has been removed; maintain the reset and fresh setup scripts directly.
+
 <a id="upgrade-database-postponement_system_v2"></a>
 <a id="mysql-setup"></a>
 
@@ -1219,7 +1229,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `postponement_system_v2`.* TO '<applicat
 
 The script:
 
-- Creates `postponement_system_v2` if it does not exist (character set `utf8mb4`) and never drops anything.
+- Creates `postponement_system_v2` if it does not exist (character set `utf8mb4`, collation `utf8mb4_unicode_ci`) and never drops anything.
 - Creates the application and authentication tables, plus `payments`, `payment_attempts`, `refunds` and `stripe_webhook_events`.
 - Inserts the MTU development data: six programmes, their programme years and module relationships, two academic years and six semesters, synthetic module offerings and CRNs, two student enrolments, two module registrations, six user accounts and their role assignments. It does not seed sample postponements or financial transactions.
 - Contains unconditional foreign-key additions for the payment tables: **do not rerun it** against an existing schema or treat it as an upgrade script.
@@ -1590,6 +1600,15 @@ Google Drive upload and download have not been verified against the real folder.
 The optional `PostgresqlCompatibilityTest` and `PostgresqlConcurrencyTest` are intended only for a disposable database initialized with the PostgreSQL setup script above. Set `POSTPONEMENT_POSTGRES_TEST_URL` to its PostgreSQL URL and run `mvn "-Dtest=PostgresqlCompatibilityTest,PostgresqlConcurrencyTest" test`. The compatibility test rolls back its synthetic records. The concurrency test commits uniquely named fixtures to run independent transactions, then attempts to remove those fixtures; a crash or cleanup failure can leave records behind. PostgreSQL identity sequences can advance. Never point either test at a production or shared database.
 
 On an isolated local PostgreSQL 18.1 cluster, `PostgresqlCompatibilityTest` passed, and `PostgresqlConcurrencyTest` passed for competing submissions with differently cased module IDs and for competing decisions. The concurrency test also checked duplicate submissions identified by CRN and by a differently cased programme ID, direct duplicate inserts at `READ COMMITTED` and `REPEATABLE READ`, and restoring a conflicting pending record. These tests do not establish full PostgreSQL compatibility; see the local 100-user HTTP baseline above for separate performance evidence.
+
+The optional `MySQLConcurrencyTest` checks that two repeatable-read MySQL sessions permit only one pending submission for a student. It requires a disposable MySQL URL and is skipped unless `POSTPONEMENT_MYSQL_TEST_URL` is set. Initialize the database with [the MySQL reset script](./seed-data/Postponement-MySQL-MTU-Reset.sql), then run:
+
+```powershell
+$env:POSTPONEMENT_MYSQL_TEST_URL="jdbc:mysql://127.0.0.1:3307/postponement_system_v2?user=YOUR_USER&password=YOUR_PASSWORD"
+mvn "-Dtest=MySQLConcurrencyTest" test
+```
+
+The test inserts and removes a uniquely named student and its test application. Never use this test against a production or shared database. A skipped test does not verify MySQL concurrency; run it against the MySQL version used locally or in deployment.
 
 ### SMTP
 
