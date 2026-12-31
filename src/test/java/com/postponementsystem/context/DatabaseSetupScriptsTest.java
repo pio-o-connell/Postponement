@@ -3,6 +3,7 @@ package com.postponementsystem.context;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -121,6 +122,22 @@ public class DatabaseSetupScriptsTest {
 				setup.contains("SELECT `Student_ID` INTO locked_student_id"));
 		assertTrue("MySQL guard is missing locking conflict reads",
 				setup.contains("LIMIT 1\n      FOR UPDATE"));
+		for (String script : new String[] { setup, reset }) {
+			Matcher insert = Pattern.compile("(?s)CREATE TRIGGER `postponement_pending_guard_insert`.*?END//")
+					.matcher(script);
+			Matcher update = Pattern.compile("(?s)CREATE TRIGGER `postponement_pending_guard_update`.*?END//")
+					.matcher(script);
+			assertTrue("Missing MySQL insert guard", insert.find());
+			assertTrue("Missing MySQL update guard", update.find());
+			assertFalse("MySQL insert guard must not reference OLD", insert.group().contains("OLD."));
+			assertTrue("MySQL insert guard must check pending applications",
+					insert.group().contains("IF UPPER(NEW.`Approved`) = 'FALSE' AND NEW.`Archived_At` IS NULL THEN"));
+			for (String column : new String[] { "Student_ID", "Module_ID", "Programme_ID", "Approved",
+					"Archived_At", "Group_ID", "Application_Type" }) {
+				assertTrue("MySQL update guard is missing change detection for " + column,
+						update.group().contains("NEW.`" + column + "` <=> OLD.`" + column + "`"));
+			}
+		}
 		assertTrue("MySQL setup has corrupt DATA9003 title",
 				setup.contains("Research Project – Data Science"));
 		assertTrue("MySQL reset has corrupt DATA9003 title",

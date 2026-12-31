@@ -126,7 +126,15 @@ FOR EACH ROW
 BEGIN
   DECLARE conflict_pos INT DEFAULT NULL;
   DECLARE locked_student_id varchar(10) DEFAULT NULL;
-  IF UPPER(NEW.`Approved`) = 'FALSE' AND NEW.`Archived_At` IS NULL THEN
+  IF NOT (NEW.`Student_ID` <=> OLD.`Student_ID`
+      AND NEW.`Module_ID` <=> OLD.`Module_ID`
+      AND NEW.`Programme_ID` <=> OLD.`Programme_ID`
+      AND NEW.`Approved` <=> OLD.`Approved`
+      AND NEW.`Archived_At` <=> OLD.`Archived_At`
+      AND NEW.`Group_ID` <=> OLD.`Group_ID`
+      AND NEW.`Application_Type` <=> OLD.`Application_Type`)
+     AND UPPER(NEW.`Approved`) = 'FALSE'
+     AND NEW.`Archived_At` IS NULL THEN
     SELECT `Student_ID` INTO locked_student_id
       FROM `student`
       WHERE `Student_ID` = NEW.`Student_ID`

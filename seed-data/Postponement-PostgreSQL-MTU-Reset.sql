@@ -77,6 +77,15 @@ BEGIN
         RETURN NEW;
     END IF;
     IF TG_OP = 'UPDATE' THEN
+        IF NEW.Student_ID IS NOT DISTINCT FROM OLD.Student_ID
+           AND NEW.Module_ID IS NOT DISTINCT FROM OLD.Module_ID
+           AND NEW.Programme_ID IS NOT DISTINCT FROM OLD.Programme_ID
+           AND NEW.Approved COLLATE postponement_identifier_ci IS NOT DISTINCT FROM OLD.Approved COLLATE postponement_identifier_ci
+           AND NEW.Archived_At IS NOT DISTINCT FROM OLD.Archived_At
+           AND NEW.Group_ID IS NOT DISTINCT FROM OLD.Group_ID
+           AND NEW.Application_Type COLLATE postponement_identifier_ci IS NOT DISTINCT FROM OLD.Application_Type COLLATE postponement_identifier_ci THEN
+            RETURN NEW;
+        END IF;
         old_pos_id := OLD.Pos_ID;
         old_student_id := OLD.Student_ID;
     END IF;
@@ -106,7 +115,7 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER postponement_pending_guard
-    BEFORE INSERT OR UPDATE OF Student_ID, Module_ID, Programme_ID, Approved, Archived_At, Group_ID, Application_Type
+    BEFORE INSERT OR UPDATE
     ON postponements FOR EACH ROW EXECUTE FUNCTION guard_pending_postponement();
 
 CREATE TABLE programme_application (
