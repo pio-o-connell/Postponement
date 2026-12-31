@@ -1,0 +1,134 @@
+# 08 — State matrix and business-rule gap analysis
+
+## Executive summary
+
+The current application has a concrete pending/approved/rejected/withdrawn application lifecycle, with archive as a separate overlay; programme status is derived from child decisions. Normal lecturer decisions are restricted to paid, pending, unarchived applications and use a conditional update. A browser return can confirm payment without webhooks by retrieving and validating the Stripe Checkout session. These are implementation observations, not proof of deployed behavior.
+
+The highest-priority confirmed gaps are incomplete refund status reconciliation, refund actor attribution, and differences between normal decisions and administrative corrections. Other significant risks concern recovery when a browser does not return, concurrent enrolment, and the last-administrator invariant. Institutional decisions are needed for administrative overrides, late payments and programme-approval consequences.
+
+**Baseline:** branch `master`, commit `4ec757e8f954e21a55bca5577d93570280ea5272`. **Scope:** local repository, including controllers, services, repositories, mappings, Spring configuration, JSP/JS, setup/reset/migration SQL and test sources. **Method:** static inspection; tests were not run and no database or application files were changed for this audit. Findings are not a penetration test or a guarantee about data already deployed.
+
+**Counts:** 22 JPA entity classes; 49 identified named state values across 16 dimensions (including derived, dormant and archive-overlay values; see [01](01-state-inventory.md)); 34 transition/action cases examined ([02](02-state-transition-matrix.md)); 15 distinct findings below. Cases and state values are not all possible state combinations.
+
+| Classification | Count | Severity | Count |
+|---|---:|---|---:|
+| PASS | 0 | CRITICAL | 0 |
+| PARTIAL | 10 | HIGH | 7 |
+| FAIL | 1 | MEDIUM | 8 |
+| MISSING | 0 | LOW | 0 |
+| UNVERIFIED | 1 | | |
+| CLARIFICATION | 3 | | |
+
+Counts describe the **15 gap findings**, not all positive observations in the matrices. No CRITICAL finding is asserted; absence of one is not proof of security or financial correctness. Severity reflects potential impact, not an observed production incident.
+
+## Findings
+
+### G01 — Refunds lack an active terminal-status reconciliation path
+
+**PARTIAL / HIGH — confirmed code-path gap.** The [payment integration specification](../implementations/Application%20and%20Payment%20Integration%20Specification.md#L441) requires Stripe confirmation to update refund status, not treating submission as success. [PaymentServiceImpl.initiateRefund](../src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L164) reserves a refund and records the returned ID; [markRefundSubmitted](../src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java#L334) moves it to PROCESSING. Final status handling is in [processRefundEvent](../src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L275), while [security](../src/main/webapp/WEB-INF/spring-security.xml#L18) denies webhooks and MVC excludes the controller. No active refund-status retrieval/reconciliation route was found. Consequently PROCESSING or an uncertain PENDING reservation can remain unresolved, blocking further refund reservations and understating totals. This does **not** mean webhooks are required; the later [design decision](../implementations/Stripe%20Checkout%20Without%20Webhooks.md#L401) explicitly defers them.
+
+**Tests:** [refund webhook test](../src/test/java/com/postponementsystem/service/PaymentProcessingTest.java#L529) calls the processor directly; [timeout test](../src/test/java/com/postponementsystem/service/PaymentProcessingTest.java#L547) verifies the conservative stuck reservation. Neither establishes active reconciliation.
+
+### G02 — Payment confirmation depends on return or later retry
+
+**PARTIAL / HIGH — confirmed limitation; operational frequency unverified.** [PaymentController.success](../src/main/java/com/postponementsystem/controllers/PaymentController.java#L85) retrieves and verifies the returned session, and [createCheckoutSession](../src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L65) can recover an existing paid session on a later pay attempt if still payable. Ordinary cancel merely redirects. No always-running recovery or operator reconciliation action was identified; a browser closure, asynchronous completion or uncertain old attempt can leave local status PROCESSING. This is a consequence of the existing return/retrieval design, **not** a recommendation to require webhooks. The [later checkout specification](../implementations/Stripe%20Checkout%20Without%20Webhooks.md#L264) explicitly adopts this design.
+
+**Tests:** [resume and mismatch tests](../src/test/java/com/postponementsystem/service/PaymentProcessingTest.java#L319) use stub sessions; no real Stripe/no-return recovery was established.
+
+### G03 — Administrative correction bypasses the normal paid decision gate
+
+**PARTIAL / HIGH — confirmed interface/rule difference; intended override requires clarification.** Normal [decidePostponement](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L160) requires paid, pending, unarchived and authorized status. Admin-only [correctPostponement](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L840) allows the four known decision values and calls [updateDecisionDetails](../src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java#L751) without those checks. Thus an admin correction can set an unpaid or archived record to approved/rejected. The documented [payment rule](../implementations/Application%20and%20Payment%20Integration%20Specification.md#L274) expressly restricts lecturer review; whether a controlled admin override is allowed is not established.
+
+**Tests:** [REST correction](../src/test/java/com/postponementsystem/rest/RestApiTest.java#L302) uses a payment marked successful; no unpaid correction assertion was identified.
+
+### G04 — Student and administrative creation apply different limits and document rules
+
+**CLARIFICATION / MEDIUM — confirmed difference; policy undecided.** Student [submitModule/submitProgramme](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L250) require a document and enforce active limits of three module applications and one programme application. [createAdministrativePostponement](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L776) requires admin and reason but does not call those limit or document checks. [Payment-choice specification](../implementations/Integrate%20payment%20choice%20into%20Postponement%20application%20submission.md#L244) preserves existing submission limits but does not settle admin exceptions.
+
+**Tests:** [REST administrative creation](../src/test/java/com/postponementsystem/rest/RestApiTest.java#L320) checks request/registration; no test establishing the intended exception was identified.
+
+### G05 — Active enrolment uniqueness lacks a complete DB invariant
+
+**PARTIAL / HIGH — confirmed constraint gap; race outcome unverified.** [enrol](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L127) checks for an active student/programme enrolment but does not take the student lock used by [replaceStudentRegistrations](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L354). Both fresh schemas uniquely constrain student/programme/**start date**, not active student/programme: [PostgreSQL](../DatabaseSetup-postgresql.sql#L308), [MySQL](../DatabaseSetup-postponement_system_v2.sql#L428). Different start dates or direct writes can therefore produce more than one active enrolment; independent concurrent attempts require database-specific verification. Per-enrolment offering uniqueness then does not prevent the same offering under separate enrolments.
+
+**Tests:** [registration management](../src/test/java/com/postponementsystem/repository/StudentRegistrationManagementTest.java#L66) checks normal replacement, not this cross-path concurrent case.
+
+### G06 — Archived-offering eligibility differs by path
+
+**PARTIAL / MEDIUM — confirmed differences; precise policy needs confirmation.** Admin replacement rejects an archived programme and selects active offerings in [replaceStudentRegistrations](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L354), consistent with the [registration specification](../implementations/Administrator%20%E2%80%93%20Manage%20Student%20Programme%20and%20Module%20Registrations.md#L181). Direct [enrol/register](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L127) and [module-application creation](../src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java#L273) apply different archive predicates; specifically module creation's registration query does not filter `o.archivedAt`. A hidden form option is not a server-side check.
+
+**Tests:** [archived selection](../src/test/java/com/postponementsystem/repository/StudentRegistrationManagementTest.java#L111) covers replacement, not all other paths.
+
+### G07 — Direct module registration does not compare the enrolment year
+
+**PARTIAL / MEDIUM — confirmed service-path difference; intended policy needs confirmation.** [register](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L142) checks that the offering belongs to the programme and is unarchived, but does not compare its programme-year ID to the active enrolment's year. [replaceStudentRegistrations](../src/main/java/com/postponementsystem/service/AcademicStructureService.java#L354) does restrict selected CRNs to the specified programme/year. The direct admin setup route is [AcademicController.register](../src/main/java/com/postponementsystem/controllers/AcademicController.java#L127).
+
+**Tests:** [replacement invalid selection](../src/test/java/com/postponementsystem/repository/StudentRegistrationManagementTest.java#L91) does not establish direct-register cross-year behavior.
+
+### G08 — Refund initiation does not record the administrator
+
+**FAIL / HIGH — confirmed requirement gap.** The [specification](../implementations/Application%20and%20Payment%20Integration%20Specification.md#L606) requires recording the initiating administrator. Both [MVC refund](../src/main/java/com/postponementsystem/controllers/PaymentController.java#L199) and [REST refund](../src/main/java/com/postponementsystem/controllers/rest/PaymentRestController.java#L49) pass `0` as `initiatedBy`; [createRefund](../src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java#L295) persists it. The authenticated identity is therefore not captured by these routes.
+
+**Tests:** [refund tests](../src/test/java/com/postponementsystem/service/PaymentProcessingTest.java#L529) also use `0`; no positive initiator assertion was identified.
+
+### G09 — Correction timestamps and archived-document policy are inconsistent or unclear
+
+**PARTIAL / MEDIUM — confirmed metadata/path difference; archive-access policy needs clarification.** [withdrawIfPending](../src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java#L726) sets `Withdrawn_At`, whereas [updateDecisionDetails](../src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java#L751) changes decision/decision timestamp but does not clear or set `Withdrawn_At`. Admin correction can therefore leave a stale withdrawal timestamp or create a withdrawn status without one. Also [getPostponementForViewer](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L568) hides archived applications from non-admins, while [document download](../src/main/java/com/postponementsystem/controllers/PostponementController.java#L520) performs a separate ownership/lecturer check without that archived condition. Whether document access should follow the same policy needs a business decision.
+
+**Tests:** [REST lifecycle](../src/test/java/com/postponementsystem/rest/RestApiTest.java#L278) checks state/history, not these timestamp/access combinations.
+
+### G10 — Lecturer notification has no identified retry or crash recovery
+
+**PARTIAL / MEDIUM — confirmed limitation.** [claimLecturerNotification](../src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java#L158) independently changes PENDING to CLAIMED; [PaymentController.notifyLecturersAfterPayment](../src/main/java/com/postponementsystem/controllers/PaymentController.java#L123) sends mail and records SENT or FAILED. Only PENDING is claimed, so failed delivery is not retried on refresh, and interruption after claim can leave CLAIMED. Payment remains succeeded, appropriately separate from mail delivery.
+
+**Tests:** [failed notification test](../src/test/java/com/postponementsystem/service/PaymentProcessingTest.java#L204) explicitly checks no automatic retry; process-crash recovery not established.
+
+### G11 — PostgreSQL reset and fresh-setup trigger definitions diverge
+
+**PARTIAL / MEDIUM — confirmed source divergence; deployment impact unverified.** [PostgreSQL fresh setup](../DatabaseSetup-postgresql.sql#L105) and [guard installation script](../add-postponement-duplicate-guard-postgresql.sql#L74) fire on `UPDATE OF` named columns, including same-value assignments. [PostgreSQL reset](../seed-data/Postponement-PostgreSQL-MTU-Reset.sql#L79) compares old/new values and listens on all updates, following the [MySQL reset](../seed-data/Postponement-MySQL-MTU-Reset.sql#L114) approach. The definitions may perform different locking/check work for the same statement. Existing installations are not updated by editing setup files. Restoration of conflicting pending rows also requires runtime verification.
+
+**Tests:** [DatabaseSetupScriptsTest](../src/test/java/com/postponementsystem/context/DatabaseSetupScriptsTest.java#L84) compares fresh setup with migration but does not establish reset/fresh parity. Real DB state and MySQL 5.7 CHECK behavior were not tested.
+
+### G12 — Payment ownership compares Java strings differently from DB identifiers
+
+**PARTIAL / MEDIUM — confirmed comparison difference; user impact unverified.** Database identifiers have case-insensitive collations in [MySQL setup](../DatabaseSetup-postponement_system_v2.sql#L10) and [PostgreSQL setup](../DatabaseSetup-postgresql.sql#L9), while [PaymentController](../src/main/java/com/postponementsystem/controllers/PaymentController.java#L71) and [PaymentServiceImpl](../src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L50) use case-sensitive Java `equals` against the principal. If authenticated spelling and stored student ID differ only in case, payment access may be refused even where database lookup matches. This is a potential availability issue, not evidence of unauthorized access.
+
+**Tests:** [case-insensitive PostgreSQL account lookup](../src/test/java/com/postponementsystem/context/PostgresqlCompatibilityTest.java#L68) is not a payment ownership case; no such focused assertion was identified.
+
+### G13 — Last-enabled-administrator check is not proven under concurrent changes
+
+**UNVERIFIED / HIGH — potential race, not a confirmed incident.** [UserAccountServiceImpl.updateUser/deleteUser](../src/main/java/com/postponementsystem/service/UserAccountServiceImpl.java#L118) count enabled admins before mutating, with self-protection. No shared lock or database invariant is visible in those methods. Two different administrators concurrently changing each other's accounts may both observe more than one enabled administrator; exact database and transaction behavior needs a realistic test.
+
+**Tests:** no concurrent last-administrator test was identified. Static inspection is insufficient to claim this race actually succeeds.
+
+### G14 — Financial handling of a payment returned after withdrawal is unspecified
+
+**CLARIFICATION / HIGH — confirmed possible path; expected policy unknown.** [confirmCheckoutReturn](../src/main/java/com/postponementsystem/service/PaymentServiceImpl.java#L116) validates ownership and Stripe session but does not require the application still be payable. [latePaymentsDoNotReopenWithdrawnOrDecidedApplications](../src/test/java/com/postponementsystem/repository/PostponementTransactionTest.java#L93) checks that late payment does not reopen a decision/withdrawal. The [refund specification](../implementations/Application%20and%20Payment%20Integration%20Specification.md#L475) explicitly says not to automatically refund merely because of rejection or withdrawal. The correct late-payment notice, reconciliation and refund policy require institutional confirmation.
+
+### G15 — Programme approval's registration consequences are documented inconsistently
+
+**CLARIFICATION / MEDIUM — confirmed documentation conflict; business rule unknown.** [README decision section](../README.md#L898) says an individual decision does not remove programme registrations, whereas [README cutover section](../README.md#L1334) says approving a programme postponement deletes them. [decidePostponement](../src/main/java/com/postponementsystem/service/PostponementServiceImpl.java#L160) calls the conditional individual update; the registration deletion lives in [approveProgrammePostponement](../src/main/java/com/postponementsystem/repository/PostponementJpaRepository.java#L152), for which no active main-code caller was found. The intended policy must be decided rather than inferred from either statement.
+
+**Tests:** [registration snapshot test](../src/test/java/com/postponementsystem/repository/StudentRegistrationManagementTest.java#L132) tests replacement preservation, not final programme-approval policy.
+
+## Unverified requirements and dependencies
+
+* Confirm whether administrative creation and correction may override student limits, document requirements, payment eligibility and terminal states (G03/G04).
+* Confirm treatment of late payment, any approved refund policy and how a student is informed (G01/G02/G14).
+* Confirm archived-record access, cross-year registration and whether final programme approval changes enrolments/registrations (G06/G07/G09/G15).
+* Verify live schema versions, trigger installation, database isolation, MySQL version and production configuration; source setup scripts do not prove installed state (G05/G11/G13).
+* G01 depends on a chosen non-webhook reconciliation design and the financial policy in G14. G03/G09 depend on explicit administrative override and audit semantics. G05/G06/G07 depend on a settled enrolment and registration model. G11 depends on which setup/migration path is supported. G13 depends on database concurrency behavior.
+
+## Recommended priorities — do not implement as part of this audit
+
+1. **Financial correctness:** agree refund/late-payment policy; provide reliable reconciliation for uncertain payment/refund operations without assuming webhooks; record the actual refund actor (G01/G02/G08/G14).
+2. **Decision integrity:** clarify and enforce/document administrative correction and archival rules, including consistent timestamps and history (G03/G04/G09).
+3. **Registration integrity:** settle active-enrolment and cross-year/archived-offering policy, then enforce concurrency-safe invariants across supported paths (G05–G07).
+4. **Operations and security assurance:** verify the last-admin invariant under concurrent transactions, notification recovery, identity normalization and MySQL/PostgreSQL trigger/setup parity (G10–G13).
+5. **Evidence:** add the safe, disposable DB and integration cases prioritized in [07](07-test-coverage-analysis.md); validate deployed schema separately. These are recommendations only.
+
+Read [01](01-state-inventory.md), [02](02-state-transition-matrix.md), [03](03-permission-matrix.md), [04](04-business-rule-matrix.md), [05](05-exceptional-scenarios.md), [06](06-concurrency-analysis.md) and [07](07-test-coverage-analysis.md) alongside this report.
+
+## Specification crosswalk
+
+The supplied [15-section specification](../implementations/State-matrix-15-section-specification.md) is addressed as follows: objectives/restrictions and repository investigation (sections 1–3) in [01](01-state-inventory.md) and this report; inventory (4) in 01; transitions (5) in 02; permissions (6) in 03; business rules (7) in 04; exceptions (8) in 05; concurrency (9) in 06; interface consistency (10) in 03 and 05; tests (11) in 07; classifications (12) in this report and 04; deliverables/report/completion (13–15) across all eight documents. This mapping does not imply every runtime scenario or business requirement was verifiable from static source.
