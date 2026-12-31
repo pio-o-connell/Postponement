@@ -7,7 +7,7 @@ import jakarta.persistence.Table;
 
 /**
  * The reference to a postponement's supporting document in Google Drive. It is mapped separately from
- * {@link Postponement} because the Drive_File_ID column exists only in the PostgreSQL (Heroku) schema:
+ * {@link Postponement} because the Drive_File_ID column is stored separately:
  * the local MySQL schema has no such column, so it must never appear in the postponement queries.
  */
 @Entity

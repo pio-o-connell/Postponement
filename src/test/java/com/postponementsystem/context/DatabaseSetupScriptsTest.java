@@ -94,12 +94,40 @@ public class DatabaseSetupScriptsTest {
 	}
 
 	@Test
+	public void mysqlResetUsesUtf8Mb4AndPendingSubmissionGuard() throws Exception {
+		String setup = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
+		String reset = Files.readString(Path.of("seed-data/Postponement-MySQL-MTU-Reset.sql"));
+		assertTrue("MySQL setup must use utf8mb4", setup.contains("utf8mb4"));
+		assertTrue("MySQL reset must use utf8mb4", reset.contains("utf8mb4"));
+		assertTrue("MySQL setup is missing the submission guard table",
+				setup.contains("postponement_submission_guard"));
+		assertTrue("MySQL reset is missing the submission guard table",
+				reset.contains("postponement_submission_guard"));
+		assertTrue("MySQL setup is missing insert trigger",
+				setup.contains("postponement_pending_guard_insert"));
+		assertTrue("MySQL reset is missing insert trigger",
+				reset.contains("postponement_pending_guard_insert"));
+		assertTrue("MySQL setup is missing Drive_File_ID",
+				setup.contains("`Drive_File_ID` varchar(255)"));
+		assertTrue("MySQL reset is missing Drive_File_ID",
+				reset.contains("`Drive_File_ID` varchar(255)"));
+		assertTrue("MySQL guard must toggle Revision rather than increment",
+				setup.contains("ON DUPLICATE KEY UPDATE `Revision` = NOT `Revision`"));
+		assertTrue("MySQL guard is missing the student-row lock",
+				setup.contains("SELECT `Student_ID` INTO locked_student_id"));
+		assertTrue("MySQL guard is missing locking conflict reads",
+				setup.contains("LIMIT 1\n      FOR UPDATE"));
+		assertTrue("MySQL setup has corrupt DATA9003 title",
+				setup.contains("Research Project – Data Science"));
+	}
+
+	@Test
 	public void developmentFixturesMatchAcrossDatabases() throws Exception {
 		String mysql = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
 		String postgres = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
 		for (String table : new String[] { "lecturer", "student", "academic_programme", "programme_year",
 				"module_catalogue", "programme_module", "academic_year", "academic_semester", "module_offering",
-				"programme_enrollment", "module_registration", "users", "user_roles", "postponements" }) {
+				"programme_enrollment", "module_registration", "users", "user_roles" }) {
 			Pattern insert = Pattern.compile("(?is)INSERT\\s+(?:IGNORE\\s+)?INTO\\s+`?"
 					+ Pattern.quote(table) + "`?\\s*\\((.*?)\\)\\s*VALUES\\s*(.*?);");
 			Matcher mysqlInsert = insert.matcher(mysql);

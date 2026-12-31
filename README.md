@@ -1192,6 +1192,8 @@ This area covers creating and configuring either MySQL or PostgreSQL. Install th
 
 **Maintenance rule:** whenever a change adds or changes database tables, columns, indexes, constraints, triggers, or required development data, update and verify both fresh-setup scripts as part of the same change, as applicable to each database. Update `test-schema.sql`, test fixtures, and the relevant existing-database migrations as necessary. Do not rely on fresh-setup scripts to upgrade existing databases.
 
+**MTU development reset:** [MySQL reset](./seed-data/Postponement-MySQL-MTU-Reset.sql) and [PostgreSQL reset](./seed-data/Postponement-PostgreSQL-MTU-Reset.sql) recreate each database with the MTU development seed. Both scripts are destructive and are for disposable local/development databases only; never run them against a deployment or production database.
+
 <a id="upgrade-database-postponement_system_v2"></a>
 <a id="mysql-setup"></a>
 
@@ -1217,9 +1219,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `postponement_system_v2`.* TO '<applicat
 
 The script:
 
-- Creates `postponement_system_v2` if it does not exist (character set `utf8`) and never drops anything.
+- Creates `postponement_system_v2` if it does not exist (character set `utf8mb4`) and never drops anything.
 - Creates the application and authentication tables, plus `payments`, `payment_attempts`, `refunds` and `stripe_webhook_events`.
-- Inserts the default data with `INSERT IGNORE`: 2 students, 3 lecturers, 2 programmes (with coordinators), 4 semesters, 4 module offerings (with lecturer assignments), 3 registrations, 6 users, 6 role assignments and 1 sample pending postponement. The data is the same as in [Default academic data](#default-academic-data).
+- Inserts the MTU development data: six programmes, their programme years and module relationships, two academic years and six semesters, synthetic module offerings and CRNs, two student enrolments, two module registrations, six user accounts and their role assignments. It does not seed sample postponements or financial transactions.
 - Contains unconditional foreign-key additions for the payment tables: **do not rerun it** against an existing schema or treat it as an upgrade script.
 
 MySQL 5.7 parses but does not enforce the payment `CHECK` constraints; newer versions may enforce them. Fresh schema creation has also failed under MySQL 8.4's default foreign-key restriction. Test on a disposable database and check for partially created objects after errors; the payment integration is not ready for real payments.
@@ -1913,7 +1915,7 @@ API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the dat
 - The JPA/Hibernate layer and the REST API have been verified only on HSQLDB. MySQL, PostgreSQL and Heroku behaviour (including Hibernate dialect selection from the JDBC URL and the `Approved` column's case-insensitive comparison on HSQLDB) must be re-verified.
 - The asynchronous JavaScript (`postponement-api.js`) has browser tests in `AsyncApiUiTest`, but two of its four tests failed in the last run and were not re-run after fixes; the quick approve/reject and in-place details controls should be treated as unverified in a browser. The existing Selenium classes were not re-run after the JSP changes.
 - Entities map the identifier columns as plain attributes with read-only associations, so referential integrity relies on the existing database foreign keys, not on cascades in the entity model.
-- `postponements.Drive_File_ID` exists only in the PostgreSQL schema, not in the MySQL scripts. It is therefore mapped by a separate entity (`PostponementDocument`) that is queried only when a document reference is read or written, and it must never be added to `Postponement`; `JpaMappingTest` guards this. The HSQLDB test schema contains the column, so tests alone cannot detect a MySQL schema mismatch: after any entity change, check the listed columns against `DatabaseSetup-postponement_system_v2.sql` and run the application against the local MySQL database.
+- `postponements.Drive_File_ID` exists in both fresh database schemas, but `PostponementDocument` maps it separately rather than adding it to `Postponement`; `JpaMappingTest` guards the split mapping. The HSQLDB test schema also contains the column.
 ---
 
 <a id="project-structure"></a>

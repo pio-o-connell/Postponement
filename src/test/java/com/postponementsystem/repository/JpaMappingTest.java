@@ -199,7 +199,7 @@ public class JpaMappingTest {
 
 	@Test
 	public void driveFileColumnIsNeverPartOfThePostponementEntity() {
-		// Drive_File_ID exists only in the PostgreSQL schema; selecting it breaks every postponement query on MySQL.
+		// Drive_File_ID is stored through PostponementDocument and must not be mapped on Postponement.
 		inTransaction(() -> {
 			boolean mapped = em.getMetamodel().entity(Postponement.class).getAttributes().stream()
 					.anyMatch(a -> a.getName().equalsIgnoreCase("driveFileId"));
