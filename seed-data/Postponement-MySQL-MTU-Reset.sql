@@ -547,7 +547,7 @@ INSERT INTO module_catalogue (Module_ID, Module_Name) VALUES
     ('COMP9060', 'Applied Machine Learning'),
     ('STAT9014', 'Multivariate Modelling'),
     ('MATH9001', 'Research Methods'),
-    ('DATA9003', 'Research Project â€“ Data Science');
+    ('DATA9003', 'Research Project – Data Science');
 
 INSERT INTO programme_module (Programme_Module_ID, Programme_ID, Module_ID) VALUES
     (1, 'CR_KCCMP_8', 'COMP8062'),

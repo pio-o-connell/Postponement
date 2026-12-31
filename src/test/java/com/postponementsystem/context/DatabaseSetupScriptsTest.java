@@ -123,6 +123,8 @@ public class DatabaseSetupScriptsTest {
 				setup.contains("LIMIT 1\n      FOR UPDATE"));
 		assertTrue("MySQL setup has corrupt DATA9003 title",
 				setup.contains("Research Project – Data Science"));
+		assertTrue("MySQL reset has corrupt DATA9003 title",
+				reset.contains("Research Project – Data Science"));
 	}
 
 	@Test
