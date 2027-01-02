@@ -4,58 +4,16 @@ A server-rendered Java/Spring MVC application for managing academic postponement
 
 The application also manages supporting data for students, lecturers, programmes, modules, semesters, and registrations.
 
-This document describes the **current Postponement application**, including the verified Heroku deployment. It distinguishes implemented behaviour from tested behaviour, outstanding work, and explicitly excluded functionality; deployment does not mean every external integration or workflow has been independently verified. See [Business Workflows](#7-business-workflows), [Transaction Test Matrix](#11-transaction-test-matrix), and [Security](#19-security) for important limitations.
-
-The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
-
 > **Payment integration status:** The payment changes are preliminary. Checkout and refund idempotency, payment gating across all paths, and live Stripe and database workflows are not adequately verified. Do not use this implementation for real payments. The historical deployment and load-test results below predate these changes.
-
-## JPA/Hibernate persistence, REST API and real-time notifications
-
-Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC for application data. The domain classes are entities; Hibernate does not generate or alter their schema. The `*JpaRepository` classes in `com.postponementsystem.repository` implement DAO interfaces, and services include the preliminary payment integration. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set). Spring Security continues to use JDBC authentication.
-
-MySQL URLs use Hibernate's community legacy dialect configured for MySQL 5.7 because the local server is 5.7 and JDBC metadata lookup is disabled. This emits compatible pessimistic row-lock SQL instead of MySQL 8's `FOR UPDATE OF` syntax. It also uses conservative 5.7 SQL for newer MySQL servers; those workflows and live MySQL payment concurrency have not been verified by this change. PostgreSQL dialect selection is unchanged.
-
-A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
-
-Authenticated browser notifications are delivered by Server-Sent Events at `/notifications/stream`. The existing JavaScript uses `EventSource` to listen for submitted, status-changed, withdrawn, reassigned, archived, and restored application events. Notifications are queued by `@TransactionalEventListener(AFTER_COMMIT)`, so delivery is attempted only after the database transaction commits successfully. The bounded in-memory delivery queue can drop events under load; a warning is logged. The SSE registry is transient and connection-specific: each connection is associated with the authenticated username and roles, and the server removes disconnected emitters. Student status pages refresh in place, while lecturer pending pages reload when an application list changes.
-
-### Concurrent access
-
-Student and administrative submission checks lock the student's database row for the duration of the transaction, serializing these concurrent submissions for that student. Pending duplicate checks use database identifier comparisons, including when a module is identified by CRN. A pending programme application and a pending module application for that programme now block each other in either order. PostgreSQL also has a separately installed guard for direct writes; MySQL and databases without the guard do not have this protection. Decision updates check both the pending state and the assigned lecturer atomically. Postponements have a JPA version column; version-checked administrative corrections and reassignments reject conflicting changes. Existing conditional bulk updates increment the version as well.
-
-**Existing databases:** back up and apply [`add-postponement-version.sql`](./add-postponement-version.sql) once before deploying this version. The application does not apply schema changes automatically. The new column is already included in the fresh database setup scripts. Do not apply the migration to a database that already contains the column. Coordinate application instances during deployment: older instances and direct SQL writes do not increment the version.
-
-The application data source uses HikariCP. Defaults are **provisional**: `DB_POOL_MAXIMUM_SIZE=5`, `DB_POOL_MINIMUM_IDLE=0`, `DB_POOL_CONNECTION_TIMEOUT_MS=30000`, and `DB_POOL_MAX_LIFETIME_MS=1800000`. The local load test below provides an initial baseline, not production sizing. Set these externally after measuring the deployed workload and accounting for all instances and other clients against the Neon/PostgreSQL connection limit. HSQLDB tests do not establish PostgreSQL concurrency behavior.
-
-Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The Selenium browser tests, including `AsyncApiUiTest`, run only with the `ui-tests` profile. The PostgreSQL load test is separately opt-in.
-
-In the isolated browser test, a committed lecturer decision sent a notification to two sessions belonging to the intended student, not to another student. The test triggers the decision through an authenticated browser REST request rather than the quick-action button. Quick-action browser tests remain intermittent, with some WebDriver input events not observed; Tomcat also logs asynchronous mapping errors during SSE shutdown. These issues need investigation before claiming full browser validation.
-
-Test compilation may warn that `PostponementControllerTest` uses deprecated APIs. This warning alone does not indicate a test failure or loss of functionality; updating those APIs is deferred.
-
-#### Local 100-user HTTP baseline
-
-On 25 December 2026, an isolated local Tomcat 11/JVM and PostgreSQL 18.1 instance handled 100 distinct authenticated synthetic sessions: 70 students, 20 lecturers and 10 administrators. The workload used concurrent REST requests, not browsers. It ramped through 10, 50 and 100 users, followed by a 10-second read phase and a simultaneous burst containing 70 student reads, 20 lecturer decisions and 10 administrative submissions. SMTP was disabled and the webapp copy excluded existing uploads.
-
-| Phase | Requests | Duration | p50 | p95 | Unexpected errors |
-|---|---:|---:|---:|---:|---:|
-| 10-user reads (cold) | 30 | 1.82 s | 31 ms | 1,735 ms | 0 |
-| 50-user reads | 150 | 0.44 s | 101 ms | 269 ms | 0 |
-| 100-user reads | 300 | 0.70 s | 150 ms | 443 ms | 0 |
-| 100-user reads, 10 seconds | 5,519 | 10.11 s | 141 ms | 466 ms | 0 |
-| 100-user mixed burst | 100 | 2.10 s | 86 ms | 2,041 ms | 0 |
-
-Two concurrent decisions produced one `200` and one `409`; two duplicate submissions produced one `201` and one `400`. Student responses were checked for other students' records, two forbidden requests returned `403`, and the final record counts were checked. The pool had a maximum of five connections, reached five active connections and had up to 94 threads waiting in sampled observations; no connection timeout occurred in this short run. The reported JVM heap usage after the workload was 375 MiB and includes the in-process load generator.
-
-This is a short, local baseline, not proof of acceptable production performance. It does not measure individual database query times, CPU, long-duration behavior, network/Neon latency, real browser interaction or concurrent SSE connections; browser notification verification remains outstanding. The pool queue and mixed-burst p95 warrant further investigation before choosing production settings.
-
-To repeat, use **only a disposable local** `127.0.0.1/postponement_test` PostgreSQL database initialized with `DatabaseSetup-postgresql.sql`, which includes the duplicate guard. Set `POSTPONEMENT_POSTGRES_LOAD_URL` to its authenticated PostgreSQL URL and run `mvn "-Dtest=PostgresqlHttpLoadTest,AutonomousUiTestEnvironmentTest" test`. The test commits uniquely named synthetic records and removes them afterward; an interruption or cleanup failure can leave records and sequences advance. Never use a production or shared database.
 
 ## Contents
 
 - [Postponement System](#postponement-system)
   - [Contents](#contents)
+  - [JPA/Hibernate persistence, REST API and real-time notifications](#jpahibernate-persistence-rest-api-and-real-time-notifications)
+    - [Concurrent access](#concurrent-access)
+      - [Local 100-user HTTP baseline](#local-100-user-http-baseline)
+  - [Screenshots](#screenshots)
     - [Desktop](#desktop)
       - [Guest Home and Download Option](#guest-home-and-download-option)
     - [Mobile 320px](#mobile-320px)
@@ -107,6 +65,8 @@ To repeat, use **only a disposable local** `127.0.0.1/postponement_test` Postgre
     - [Approval and rejection](#approval-and-rejection)
     - [Role walkthroughs](#role-walkthroughs)
   - [Web Application Workflows](#web-application-workflows)
+  - [Application State Matrix](#application-state-matrix)
+  - [06 — Concurrency and Transaction Analysis](#concurrency-and-transaction-analysis)
   - [State Management, Gap Analysis and Verification](#state-management-gap-analysis-and-verification)
     - [Verification and defect-resolution workflow](#verification-and-defect-resolution-workflow)
   - [8. Transaction Management](#8-transaction-management)
@@ -166,6 +126,54 @@ To repeat, use **only a disposable local** `127.0.0.1/postponement_test` Postgre
   - [Repository](#repository)
 
 ---
+
+## JPA/Hibernate persistence, REST API and real-time notifications
+
+This document describes the **current Postponement application**, including the verified Heroku deployment. It distinguishes implemented behaviour from tested behaviour, outstanding work, and explicitly excluded functionality; deployment does not mean every external integration or workflow has been independently verified. See [Business Workflows](#7-business-workflows), [Transaction Test Matrix](#11-transaction-test-matrix), and [Security](#19-security) for important limitations.
+
+The application has completed its Java 25/Jakarta migration and is deployed to Heroku. The project owner has verified the deployment.
+
+Persistence now uses Jakarta Persistence with Hibernate (`EntityManager`, `JpaTransactionManager`, XML-configured `LocalContainerEntityManagerFactoryBean`) instead of Spring JDBC for application data. The domain classes are entities; Hibernate does not generate or alter their schema. The `*JpaRepository` classes in `com.postponementsystem.repository` implement DAO interfaces, and services include the preliminary payment integration. The Hibernate dialect is chosen from the JDBC URL (MySQL locally, PostgreSQL when `DATABASE_URL` is set). Spring Security continues to use JDBC authentication.
+
+MySQL URLs use Hibernate's community legacy dialect configured for MySQL 5.7 because the local server is 5.7 and JDBC metadata lookup is disabled. This emits compatible pessimistic row-lock SQL instead of MySQL 8's `FOR UPDATE OF` syntax. It also uses conservative 5.7 SQL for newer MySQL servers; those workflows and live MySQL payment concurrency have not been verified by this change. PostgreSQL dialect selection is unchanged.
+
+A JSON REST API under `/api/**` reuses the same services (and their authorisation checks): `/api/postponements`, `/api/programme-applications`, `/api/students`, `/api/lecturers`, `/api/modules`, `/api/programmes`. It shares the form-login session, requires the CSRF token on changes, returns `401` (not a redirect) when unauthenticated, and returns errors as `{timestamp,status,error,message,path,fieldErrors}`. The lecturer pending list and the student applications page use `resources/js/postponement-api.js` (Fetch API) for in-place details, quick approve/reject and status refresh; the pages work unchanged without JavaScript.
+
+Authenticated browser notifications are delivered by Server-Sent Events at `/notifications/stream`. The existing JavaScript uses `EventSource` to listen for submitted, status-changed, withdrawn, reassigned, archived, and restored application events. Notifications are queued by `@TransactionalEventListener(AFTER_COMMIT)`, so delivery is attempted only after the database transaction commits successfully. The bounded in-memory delivery queue can drop events under load; a warning is logged. The SSE registry is transient and connection-specific: each connection is associated with the authenticated username and roles, and the server removes disconnected emitters. Student status pages refresh in place, while lecturer pending pages reload when an application list changes.
+
+### Concurrent access
+
+Student and administrative submission checks lock the student's database row for the duration of the transaction, serializing these concurrent submissions for that student. Pending duplicate checks use database identifier comparisons, including when a module is identified by CRN. A pending programme application and a pending module application for that programme now block each other in either order. PostgreSQL also has a separately installed guard for direct writes; MySQL and databases without the guard do not have this protection. Decision updates check both the pending state and the assigned lecturer atomically. Postponements have a JPA version column; version-checked administrative corrections and reassignments reject conflicting changes. Existing conditional bulk updates increment the version as well.
+
+**Existing databases:** back up and apply [`add-postponement-version.sql`](./add-postponement-version.sql) once before deploying this version. The application does not apply schema changes automatically. The new column is already included in the fresh database setup scripts. Do not apply the migration to a database that already contains the column. Coordinate application instances during deployment: older instances and direct SQL writes do not increment the version.
+
+The application data source uses HikariCP. Defaults are **provisional**: `DB_POOL_MAXIMUM_SIZE=5`, `DB_POOL_MINIMUM_IDLE=0`, `DB_POOL_CONNECTION_TIMEOUT_MS=30000`, and `DB_POOL_MAX_LIFETIME_MS=1800000`. The local load test below provides an initial baseline, not production sizing. Set these externally after measuring the deployed workload and accounting for all instances and other clients against the Neon/PostgreSQL connection limit. HSQLDB tests do not establish PostgreSQL concurrency behavior.
+
+Tests: `mvn test` runs the repository, mapping/rollback (`JpaMappingTest`), REST and security (`RestApiTest`) tests on HSQLDB. The Selenium browser tests, including `AsyncApiUiTest`, run only with the `ui-tests` profile. The PostgreSQL load test is separately opt-in.
+
+In the isolated browser test, a committed lecturer decision sent a notification to two sessions belonging to the intended student, not to another student. The test triggers the decision through an authenticated browser REST request rather than the quick-action button. Quick-action browser tests remain intermittent, with some WebDriver input events not observed; Tomcat also logs asynchronous mapping errors during SSE shutdown. These issues need investigation before claiming full browser validation.
+
+Test compilation may warn that `PostponementControllerTest` uses deprecated APIs. This warning alone does not indicate a test failure or loss of functionality; updating those APIs is deferred.
+
+#### Local 100-user HTTP baseline
+
+On 25 December 2026, an isolated local Tomcat 11/JVM and PostgreSQL 18.1 instance handled 100 distinct authenticated synthetic sessions: 70 students, 20 lecturers and 10 administrators. The workload used concurrent REST requests, not browsers. It ramped through 10, 50 and 100 users, followed by a 10-second read phase and a simultaneous burst containing 70 student reads, 20 lecturer decisions and 10 administrative submissions. SMTP was disabled and the webapp copy excluded existing uploads.
+
+| Phase | Requests | Duration | p50 | p95 | Unexpected errors |
+|---|---:|---:|---:|---:|---:|
+| 10-user reads (cold) | 30 | 1.82 s | 31 ms | 1,735 ms | 0 |
+| 50-user reads | 150 | 0.44 s | 101 ms | 269 ms | 0 |
+| 100-user reads | 300 | 0.70 s | 150 ms | 443 ms | 0 |
+| 100-user reads, 10 seconds | 5,519 | 10.11 s | 141 ms | 466 ms | 0 |
+| 100-user mixed burst | 100 | 2.10 s | 86 ms | 2,041 ms | 0 |
+
+Two concurrent decisions produced one `200` and one `409`; two duplicate submissions produced one `201` and one `400`. Student responses were checked for other students' records, two forbidden requests returned `403`, and the final record counts were checked. The pool had a maximum of five connections, reached five active connections and had up to 94 threads waiting in sampled observations; no connection timeout occurred in this short run. The reported JVM heap usage after the workload was 375 MiB and includes the in-process load generator.
+
+This is a short, local baseline, not proof of acceptable production performance. It does not measure individual database query times, CPU, long-duration behavior, network/Neon latency, real browser interaction or concurrent SSE connections; browser notification verification remains outstanding. The pool queue and mixed-burst p95 warrant further investigation before choosing production settings.
+
+To repeat, use **only a disposable local** `127.0.0.1/postponement_test` PostgreSQL database initialized with `DatabaseSetup-postgresql.sql`, which includes the duplicate guard. Set `POSTPONEMENT_POSTGRES_LOAD_URL` to its authenticated PostgreSQL URL and run `mvn "-Dtest=PostgresqlHttpLoadTest,AutonomousUiTestEnvironmentTest" test`. The test commits uniquely named synthetic records and removes them afterward; an interruption or cleanup failure can leave records and sequences advance. Never use a production or shared database.
+
+## Screenshots
 
 <img src="assets/images/Home-screen.jpg" alt="Postponement 2026 home screen" width="80%">
 
@@ -1051,6 +1059,72 @@ flowchart TD
 On the payment details page, use **Check Stripe status**. If an uncertain reservation has no stored Stripe refund ID, first identify its ID in Stripe and enter it; the server verifies its local refund metadata, PaymentIntent, amount and currency before recording status. If no matching ID can be identified, the reservation remains pending and requires investigation; do not blindly retry. There is no automatic polling, and a conflicting terminal status requires manual investigation. This path has not been verified against Stripe or real databases.
 
 The workflows show operational request paths. The [state transitions](./State%20Matrix/02-state-transition-matrix.md), [permissions](./State%20Matrix/03-permission-matrix.md), [business rules](./State%20Matrix/04-business-rule-matrix.md), [exceptional scenarios](./State%20Matrix/05-exceptional-scenarios.md) and [concurrency analysis](./State%20Matrix/06-concurrency-analysis.md) describe their detailed behavior. The [gap analysis](./State%20Matrix/08-gap-analysis-report.md) records issues and the [verification register](./State%20Matrix/09-verification-execution-register.md) records execution and evidence.
+
+## Application State Matrix
+
+These are the implemented states of each module postponement, including the module records within a programme application.
+
+| State | Meaning | Stored `Approved` value |
+|---|---|---|
+| Pending | Initial state; awaiting a decision | `False` |
+| Approved | Approved by a lecturer or administrator | `True` |
+| Rejected | Rejected with a reason | `Rejected` |
+| Withdrawn | Withdrawn by the student or set by an administrator | `Withdrawn` |
+
+**Decision transition matrix:** rows are the current state; columns are the next state. A dash means no state change.
+
+| Current \ Next | Pending | Approved | Rejected | Withdrawn |
+|---|---|---|---|---|
+| **Pending** | — | Lecturer/admin decision or admin correction | Lecturer/admin decision or admin correction | Student withdrawal or admin correction |
+| **Approved** | Admin correction | — | Admin correction | Admin correction |
+| **Rejected** | Admin correction | Admin correction | — | Admin correction |
+| **Withdrawn** | Admin correction | Admin correction | Admin correction | — |
+
+- A student submission or administrator-created application starts as **Pending**.
+- Ordinary lecturer/admin decisions require a non-archived, paid application. A lecturer must be assigned to it; rejection requires a reason.
+- Only the owning student can withdraw a pending, non-archived application.
+- An administrator can correct a decision separately, with a correction reason; changing to Rejected also requires a rejection reason.
+
+**Programme applications:** the overall status is calculated from their module applications; it is not a separate stored decision.
+
+| Overall state | Meaning |
+|---|---|
+| Pending | No modules, or all non-withdrawn modules are pending |
+| In progress | Some modules are pending and at least one has been approved or rejected |
+| Approved | All non-withdrawn modules are approved |
+| Rejected | All non-withdrawn modules are rejected |
+| Withdrawn | All modules are withdrawn |
+| Decided (partly approved) | No modules are pending, and non-withdrawn modules have mixed decisions |
+
+Withdrawing a programme application withdraws its pending modules; already decided modules remain unchanged.
+
+**Archive status** is separate from the decision. Only an administrator can archive or restore an application.
+
+| Current \ Next | Not archived | Archived |
+|---|---|---|
+| **Not archived** | — | Archive |
+| **Archived** | Restore | — |
+
+Archiving or restoring does not change the decision; restoration can fail if it conflicts with another pending application. **Payment status** is also separate from the application decision.
+
+<a id="concurrency-and-transaction-analysis"></a>
+
+## 06 — Concurrency and Transaction Analysis
+
+| Operation | Implemented concurrency or transaction behaviour |
+|---|---|
+| Application submission | Submission locks the student row before checking limits and duplicates. Database guards also check for conflicting pending applications. |
+| Lecturer decisions | The update requires the application still to be pending and unarchived; a stale decision cannot overwrite a completed decision. |
+| Decisions, corrections, withdrawal and archive | Decision, withdrawal and archive updates advance the application version. Administrative corrections and lecturer reassignment use the version to detect concurrent changes. |
+| Payment checkout | Payment reservation locks the payment record and reuses an existing pending attempt. Stripe session creation happens outside the reservation transaction with a persisted idempotency key. |
+| Payment confirmation | Payment and attempt records are locked when recording a confirmed payment. Repeated confirmation of the same payment is handled without recording a different payment as the same success. |
+| Refunds | A payment lock serializes refund reservations. Stripe is contacted outside the reservation transaction, and verified reconciliation updates the refund under a lock. |
+| Registration replacement | The student row is locked while registrations are checked and replaced in a transaction. The confirmation flag is not a version check, so a later valid replacement can overwrite an earlier one. |
+| Active enrolment | Setup and reset scripts include a database uniqueness safeguard for active student/programme enrolments. Existing databases require the applicable migration. |
+| Administrator accounts | A shared guard serializes application account changes before checking that at least one enabled administrator remains. |
+| Notifications | Lecturer email delivery uses a separate claim transaction. An interrupted worker can leave a claim unresolved; an administrator can record a checked outcome without resending. In-app SSE notifications are delivered after commit from an in-memory queue. |
+
+Database-specific concurrency and installed-schema behaviour still require verification on MySQL and PostgreSQL. Database transactions do not make external Stripe calls or email delivery transactional.
 
 ## State Management, Gap Analysis and Verification
 
