@@ -26,6 +26,7 @@ public class StripeWebhookControllerTest {
 			}
 			@Override public CheckoutSessionResult retrieveCheckoutSession(String id) { throw new UnsupportedOperationException(); }
 			@Override public com.stripe.model.checkout.Session retrieveSession(String id) { throw new UnsupportedOperationException(); }
+			@Override public com.stripe.model.Refund retrieveRefund(String id) { throw new UnsupportedOperationException(); }
 			@Override public String createRefund(Payment p, long amount, String reason, long id) {
 				throw new UnsupportedOperationException();
 			}

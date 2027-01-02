@@ -11,6 +11,8 @@ public interface PaymentDAO {
 	Payment createObligation(String applicationType, long applicationId, String studentId, long amountMinor);
 	Payment findByApplication(String applicationType, long applicationId);
 	Payment findById(long paymentId);
+	boolean sameStudent(String firstStudentId, String secondStudentId);
+	List<Payment> listForStudent(String studentId);
 	Payment findByAttemptSessionId(String sessionId);
 	boolean hasSucceeded(String applicationType, long applicationId);
 	PaymentAttempt reserveAttempt(long paymentId);
@@ -36,6 +38,7 @@ public interface PaymentDAO {
 	Refund findRefundByStripeId(String stripeRefundId);
 	void markRefundSubmitted(Refund refund, String stripeRefundId);
 	void markRefundStatus(Refund refund, String status);
+	Refund recordVerifiedRefund(long refundId, String stripeRefundId, String status);
 	long sumReservedAndSucceededRefunds(long paymentId);
 	StripeWebhookEvent findWebhookEvent(String stripeEventId);
 	StripeWebhookEvent createOrGetWebhookEvent(String stripeEventId, String eventType);

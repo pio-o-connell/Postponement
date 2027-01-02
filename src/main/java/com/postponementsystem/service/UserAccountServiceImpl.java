@@ -105,6 +105,7 @@ public class UserAccountServiceImpl implements UserAccountService {
 	@Transactional(rollbackFor = Exception.class)
 	public void createUser(String username, String password, boolean enabled, List<String> roles) {
 		requireAdministrator();
+		userAccountDAO.lockAdministratorChanges();
 		String name = validUsername(username);
 		validPassword(password);
 		List<String> cleanedRoles = validRoles(roles);
@@ -123,6 +124,7 @@ public class UserAccountServiceImpl implements UserAccountService {
 	@Transactional(rollbackFor = Exception.class)
 	public void updateUser(int userId, String username, String password, boolean enabled, List<String> roles) {
 		Authentication administrator = requireAdministrator();
+		userAccountDAO.lockAdministratorChanges();
 		UserAccount existing = userAccountDAO.getUser(userId);
 		if (existing == null) {
 			throw new IllegalArgumentException("The account does not exist.");
@@ -157,6 +159,7 @@ public class UserAccountServiceImpl implements UserAccountService {
 	@Transactional(rollbackFor = Exception.class)
 	public void deleteUser(int userId) {
 		Authentication administrator = requireAdministrator();
+		userAccountDAO.lockAdministratorChanges();
 		UserAccount existing = userAccountDAO.getUser(userId);
 		if (existing == null) {
 			throw new IllegalArgumentException("The account does not exist.");

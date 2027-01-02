@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.postponementsystem.domain.Payment;
+import com.postponementsystem.domain.Refund;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.LecturerNotification;
 import com.postponementsystem.domain.Mail;
@@ -73,9 +74,10 @@ public class PaymentController {
 			Principal principal, ModelMap model) {
 		requireStudent(principal);
 		Payment payment = paymentService.getObligation(applicationType, applicationId);
-		if (payment == null || !payment.getStudentId().equals(principal.getName())) {
+		if (payment == null) {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
+		payment = paymentService.getForStudent(payment.getPaymentId(), principal.getName());
 		model.addAttribute("payment", payment);
 		model.addAttribute("attempts", paymentService.listAttempts(payment.getPaymentId(), principal.getName()));
 		model.addAttribute("refunds", paymentService.listRefunds(payment.getPaymentId()));
@@ -87,9 +89,10 @@ public class PaymentController {
 			@RequestParam(value = "session_id", required = false) String sessionId, Principal principal, ModelMap model) {
 		requireStudent(principal);
 		Payment payment = paymentService.getObligation(applicationType, applicationId);
-		if (payment == null || !payment.getStudentId().equals(principal.getName())) {
+		if (payment == null) {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
+		payment = paymentService.getForStudent(payment.getPaymentId(), principal.getName());
 		boolean verified = false;
 		boolean verificationFailed = false;
 		try {
@@ -208,12 +211,55 @@ public class PaymentController {
 			if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
 			long refundAmount = "FULL".equalsIgnoreCase(refundType)
 					|| amountMinor == null ? payment.getAmountMinor() : amountMinor;
-			paymentService.initiateRefund(paymentId, refundAmount, reason, 0);
+			paymentService.initiateRefund(paymentId, refundAmount, reason);
 			redirectAttributes.addFlashAttribute("message", "Refund submitted to Stripe.");
 		} catch (RuntimeException e) {
 			logger.error("Could not confirm refund for payment {}", paymentId, e);
 			redirectAttributes.addFlashAttribute("message",
 					"Refund could not be confirmed. Check the payment register and Stripe before retrying.");
+		}
+		return "redirect:/admin/payments/" + paymentId;
+	}
+
+	@RequestMapping(value = "/admin/payments/{paymentId}/attempts/{attemptId}/reconcile", method = RequestMethod.POST)
+	public String reconcileCheckout(@PathVariable long paymentId, @PathVariable long attemptId,
+			RedirectAttributes redirectAttributes) {
+		try {
+			boolean verified = paymentService.reconcileCheckout(paymentId, attemptId);
+			redirectAttributes.addFlashAttribute("message", verified
+					? "Payment confirmed with Stripe. Check lecturer notification status separately."
+					: "Stripe has not confirmed a completed payment.");
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			logger.error("Could not reconcile attempt {} for payment {}", attemptId, paymentId, e);
+			redirectAttributes.addFlashAttribute("message",
+					"Payment could not be reconciled. Check the payment register and Stripe.");
+		}
+		return "redirect:/admin/payments/" + paymentId;
+	}
+
+	@RequestMapping(value = "/admin/payments/{paymentId}/refunds/{refundId}/reconcile", method = RequestMethod.POST)
+	public String reconcileRefund(@PathVariable long paymentId, @PathVariable long refundId,
+			@RequestParam(required = false) String stripeRefundId, RedirectAttributes redirectAttributes) {
+		try {
+			Refund refund = paymentService.reconcileRefund(paymentId, refundId, stripeRefundId);
+			redirectAttributes.addFlashAttribute("message", "Verified refund status: " + refund.getRefundStatus());
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			logger.error("Could not reconcile refund {} for payment {}", refundId, paymentId, e);
+			redirectAttributes.addFlashAttribute("message",
+					"Refund could not be reconciled. Check the payment register and Stripe before retrying.");
+		}
+		return "redirect:/admin/payments/" + paymentId;
+	}
+
+	@RequestMapping(value = "/admin/payments/{paymentId}/notification/resolve", method = RequestMethod.POST)
+	public String resolveLecturerNotification(@PathVariable long paymentId, @RequestParam String resolution,
+			@RequestParam(defaultValue = "false") boolean checkedDelivery, RedirectAttributes redirectAttributes) {
+		try {
+			paymentService.resolveLecturerNotification(paymentId, resolution, checkedDelivery);
+			redirectAttributes.addFlashAttribute("message", "Lecturer notification status updated. No email was sent.");
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			logger.error("Could not resolve lecturer notification for payment {}", paymentId, e);
+			redirectAttributes.addFlashAttribute("message", "Notification status could not be updated; check the claim and delivery evidence.");
 		}
 		return "redirect:/admin/payments/" + paymentId;
 	}

@@ -285,10 +285,12 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 		}
 		/* The module must be registered to the student; this also identifies the student's programme year. */
 		List<String> programmes = em.createQuery("select " + YEAR_CODE + " from AcademicRegistration r, "
-				+ "ProgrammeEnrollment e, AcademicOffering o, ProgrammeModule pm, ProgrammeYear y "
+				+ "ProgrammeEnrollment e, AcademicOffering o, ProgrammeModule pm, ProgrammeYear y, AcademicProgramme ap "
 				+ "where e.enrollmentId = r.enrollmentId and e.studentId = :student and o.offeringId = r.offeringId "
-				+ "and o.crn = :crn and pm.programmeModuleId = o.programmeModuleId and pm.moduleId = :module "
-				+ "and y.programmeYearId = o.programmeYearId", String.class)
+				+ "and o.crn = :crn and o.archivedAt is null "
+				+ "and pm.programmeModuleId = o.programmeModuleId and pm.moduleId = :module "
+				+ "and y.programmeYearId = o.programmeYearId and ap.programmeId = y.programmeId "
+				+ "and ap.archivedAt is null", String.class)
 				.setParameter("student", studentId).setParameter("crn", crnNumber).setParameter("module", moduleId)
 				.getResultList();
 		if (programmes.isEmpty()) {
@@ -342,10 +344,11 @@ public class PostponementJpaRepository extends AbstractJpaRepository implements 
 		/* All active modules registered to the student for this programme year. */
 		List<Object[]> studentModules = em.createQuery("select o.crn, pm.moduleId, c.moduleName, o.lecturerId "
 				+ "from AcademicRegistration r, ProgrammeEnrollment e, AcademicOffering o, ProgrammeModule pm, "
-				+ "ModuleCatalogue c, ProgrammeYear y where e.enrollmentId = r.enrollmentId "
+				+ "ModuleCatalogue c, ProgrammeYear y, AcademicProgramme ap where e.enrollmentId = r.enrollmentId "
 				+ "and e.studentId = :student and o.offeringId = r.offeringId "
 				+ "and pm.programmeModuleId = o.programmeModuleId and c.moduleId = pm.moduleId "
-				+ "and y.programmeYearId = o.programmeYearId and " + YEAR_CODE + " = :programme "
+				+ "and y.programmeYearId = o.programmeYearId and ap.programmeId = y.programmeId "
+				+ "and ap.archivedAt is null and " + YEAR_CODE + " = :programme "
 				+ "and o.archivedAt is null order by o.crn", Object[].class)
 				.setParameter("student", studentId).setParameter("programme", programmeId).getResultList();
 		if (studentModules.isEmpty()) {

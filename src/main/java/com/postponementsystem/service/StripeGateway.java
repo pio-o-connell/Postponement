@@ -11,6 +11,7 @@ public interface StripeGateway {
 	Session retrieveSession(String sessionId);
 	Event constructWebhookEvent(String payload, String signatureHeader);
 	String createRefund(Payment payment, long amountMinor, String reason, long refundId);
+	com.stripe.model.Refund retrieveRefund(String stripeRefundId);
 
 	record CheckoutSessionResult(String sessionId, String paymentIntentId, String checkoutUrl) {}
 }

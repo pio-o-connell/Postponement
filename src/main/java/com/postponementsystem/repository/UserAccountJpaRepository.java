@@ -121,8 +121,20 @@ public class UserAccountJpaRepository extends AbstractJpaRepository implements U
 	}
 
 	@Override
+	@Transactional
+	public void lockAdministratorChanges() {
+		int updated = em.createNativeQuery("update administrator_change_guard set revision = not revision "
+				+ "where guard_id = 1").executeUpdate();
+		if (updated != 1) {
+			throw new IllegalStateException("Administrator change guard is missing; apply the database migration.");
+		}
+	}
+
+	@Override
 	public int countEnabledAdministrators() {
-		return count(em.createQuery("select count(distinct u.userId) from UserAccount u, UserRole r "
-				+ "where r.userId = u.userId and r.authority = 'ROLE_ADMIN' and u.enabled = true", Long.class));
+		return em.createQuery("select u from UserAccount u where u.enabled = true "
+				+ "and exists (select r.userRoleId from UserRole r where r.userId = u.userId "
+				+ "and r.authority = 'ROLE_ADMIN') order by u.userId", UserAccount.class)
+				.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE).getResultList().size();
 	}
 }

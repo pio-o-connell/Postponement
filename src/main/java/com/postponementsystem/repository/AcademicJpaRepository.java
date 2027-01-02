@@ -189,7 +189,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 
 	public Optional<ProgrammeEnrollment> findActiveEnrollment(String studentId, String programmeId) {
 		return em.createQuery("select e from ProgrammeEnrollment e where e.studentId = :s and e.programmeId = :p "
-				+ "and e.enrollmentStatus = 'ACTIVE'", ProgrammeEnrollment.class).setParameter("s", studentId)
+				+ "and upper(e.enrollmentStatus) = 'ACTIVE'", ProgrammeEnrollment.class).setParameter("s", studentId)
 				.setParameter("p", programmeId).getResultStream().findFirst().map(this::detached);
 	}
 
@@ -288,7 +288,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 	public Optional<String> currentYearCode(String studentId) {
 		return em.createQuery("select concat(y.programmeId, '_Y', cast(y.yearNumber as string)) "
 				+ "from ProgrammeEnrollment e, ProgrammeYear y where y.programmeYearId = e.programmeYearId "
-				+ "and e.studentId = :s and e.enrollmentStatus = 'ACTIVE' order by e.enrollmentId desc",
+				+ "and e.studentId = :s and upper(e.enrollmentStatus) = 'ACTIVE' order by e.enrollmentId desc",
 				String.class).setParameter("s", studentId).setMaxResults(1).getResultStream().findFirst();
 	}
 
@@ -313,7 +313,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 				+ "p.programmeName, y.yearNumber) from ProgrammeEnrollment e "
 				+ "join ProgrammeYear y on y.programmeYearId = e.programmeYearId "
 				+ "join AcademicProgramme p on p.programmeId = e.programmeId "
-				+ "where e.studentId in :ids and e.enrollmentStatus = 'ACTIVE' "
+				+ "where e.studentId in :ids and upper(e.enrollmentStatus) = 'ACTIVE' "
 				+ "order by e.studentId, p.programmeId", com.postponementsystem.dto.EnrolmentView.class)
 				.setParameter("ids", studentIds).getResultList();
 	}
@@ -321,7 +321,7 @@ public class AcademicJpaRepository extends AbstractJpaRepository {
 	@Transactional
 	public int setEnrolmentYear(String studentId, String programmeId, int programmeYearId) {
 		return execute(em.createQuery("update ProgrammeEnrollment e set e.programmeYearId = :y "
-				+ "where e.studentId = :s and e.programmeId = :p and e.enrollmentStatus = 'ACTIVE'")
+				+ "where e.studentId = :s and e.programmeId = :p and upper(e.enrollmentStatus) = 'ACTIVE'")
 				.setParameter("y", programmeYearId).setParameter("s", studentId).setParameter("p", programmeId));
 	}
 

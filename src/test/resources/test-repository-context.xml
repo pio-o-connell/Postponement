@@ -13,7 +13,7 @@
     <context:component-scan base-package="com.postponementsystem.repository,com.postponementsystem.service"/>
     <tx:annotation-driven transaction-manager="transactionManager" proxy-target-class="true"/>
 
-    <jdbc:embedded-database id="dataSource" type="HSQL">
+    <jdbc:embedded-database id="dataSource" type="HSQL" generate-name="true">
         <jdbc:script location="classpath:test-schema.sql"/>
     </jdbc:embedded-database>
 

@@ -45,6 +45,23 @@ stateDiagram-v2
     Withdrawn --> Pending: admin correction example
 ```
 
+### Programme and child decisions
+
+The parent summary is derived from its persisted child statuses; it is not itself a stored transition. The diagram shows representative outcomes, not every correction or recalculation.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: parent and pending children created
+    Pending --> InProgress: some children decided and some pending
+    Pending --> Approved: all active children approved
+    Pending --> Rejected: all active children rejected
+    Pending --> Withdrawn: all children withdrawn
+    InProgress --> Approved: all active children approved
+    InProgress --> Rejected: all active children rejected
+    InProgress --> PartlyApproved: no pending children and mixed decisions
+    state "Decided (partly approved)" as PartlyApproved
+```
+
 ### Archive overlay
 
 Archive is independent of the four decision states: archiving or restoring does not itself change the underlying decision. A restore may be rejected when it conflicts with another pending application.
@@ -73,17 +90,36 @@ stateDiagram-v2
     CANCELLED --> PROCESSING: new attempt reserved
 ```
 
+### Payment attempt states
+
+Attempt status is stored separately from the payment obligation. Normal browser cancellation does not mark an attempt cancelled; failed and cancelled handlers are on the inactive webhook path.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: attempt reserved
+    PENDING --> PAID: verified paid session
+    PENDING --> EXPIRED: expired unpaid session
+    PENDING --> FAILED: failure handler
+    PENDING --> CANCELLED: cancellation handler
+    EXPIRED --> PAID: later verified paid session
+    FAILED --> PAID: later verified paid session
+    CANCELLED --> PAID: later verified paid session
+```
+
 ### Refund and lecturer-notification states
 
-These are separate persisted dimensions. A refund submitted to the provider is not necessarily successful; final refund event processing is currently on the disabled webhook path. Notification delivery failure does not reverse payment success, and no automatic retry or crash recovery was identified.
+These are separate persisted dimensions. A refund submitted to the provider is not necessarily successful; an administrator can request a verified Stripe status check, while webhook event processing remains disabled. Notification delivery failure does not reverse payment success; an administrator can record a manually checked outcome for an interrupted claim, without automatic retry.
 
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING: admin reserves refund
     PENDING --> PROCESSING: refund ID recorded
-    PROCESSING --> SUCCEEDED: verified refund event
-    PROCESSING --> FAILED: verified refund event
-    PROCESSING --> CANCELLED: verified refund event
+    PENDING --> SUCCEEDED: verified manual status check
+    PENDING --> FAILED: verified manual status check
+    PENDING --> CANCELLED: verified manual status check
+    PROCESSING --> SUCCEEDED: verified manual status check
+    PROCESSING --> FAILED: verified manual status check
+    PROCESSING --> CANCELLED: verified manual status check
 ```
 
 ```mermaid
@@ -92,6 +128,26 @@ stateDiagram-v2
     PENDING --> CLAIMED: succeeded payment notification claimed
     CLAIMED --> SENT: delivery succeeds
     CLAIMED --> FAILED: delivery fails
+    CLAIMED --> SENT: admin confirms delivery after worker stops
+    CLAIMED --> FAILED: admin records manual follow-up after worker stops
+```
+
+### Enrolment and registration
+
+`ACTIVE` is the identified persisted state for each of these separate dimensions. Registration replacement deletes old registration rows and creates selected active rows; an enrolment year can be updated. No general enrolment-status transition is claimed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ActiveEnrollment: enrolment created
+    ActiveEnrollment --> ActiveEnrollment: programme year changed
+    state "ACTIVE enrolment" as ActiveEnrollment
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ActiveRegistration: module registered
+    ActiveRegistration --> [*]: registration removed by replacement
+    state "ACTIVE registration" as ActiveRegistration
 ```
 
 ## Pass 1 - local MySQL without live Stripe

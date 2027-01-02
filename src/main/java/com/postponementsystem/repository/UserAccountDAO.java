@@ -26,6 +26,9 @@ public interface UserAccountDAO {
 
 	void replaceRoles(int userId, List<String> roles);
 
+	/** Serialize account changes until the enclosing transaction commits. */
+	void lockAdministratorChanges();
+
 	/** Number of enabled accounts that hold ROLE_ADMIN. */
 	int countEnabledAdministrators();
 }

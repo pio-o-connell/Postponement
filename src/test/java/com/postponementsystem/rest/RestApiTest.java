@@ -22,6 +22,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
 import java.util.Set;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 
 import org.junit.Before;
@@ -32,6 +36,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
@@ -51,6 +57,7 @@ import com.github.springtestdbunit.annotation.DatabaseSetup;
 import com.jayway.jsonpath.JsonPath;
 import com.postponementsystem.service.PostponementNotificationEvent;
 import com.postponementsystem.service.NotificationService;
+import com.postponementsystem.service.UserAccountService;
 import com.postponementsystem.repository.PaymentDAO;
 import com.postponementsystem.domain.Payment;
 
@@ -78,6 +85,8 @@ public class RestApiTest {
 	private PlatformTransactionManager transactionManager;
 	@Autowired
 	private PaymentDAO paymentDAO;
+	@Autowired
+	private UserAccountService userAccountService;
 
 	private MockMvc mvc;
 
@@ -106,6 +115,115 @@ public class RestApiTest {
 		return user(id).roles("LECTURER");
 	}
 
+	@Test
+	public void activeEnrolmentConstraintAllowsHistoryButRejectsAnotherActiveEnrolment() {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		String insert = "insert into programme_enrollment (Enrollment_ID, Student_ID, Programme_ID, "
+				+ "Programme_Year_ID, Start_Date, Enrollment_Status) values (?, 'R0004444', 'KCMSD', 1, ?, ?)";
+		jdbc.update(insert, 8001, java.sql.Date.valueOf("2020-09-01"), "COMPLETED");
+		jdbc.update(insert, 8002, java.sql.Date.valueOf("2021-09-01"), "WITHDRAWN");
+		org.junit.Assert.assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+				() -> jdbc.update(insert, 8003, java.sql.Date.valueOf("2022-09-01"), "ACTIVE"));
+		org.junit.Assert.assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+				() -> jdbc.update(insert, 8003, java.sql.Date.valueOf("2022-09-01"), "active"));
+		org.junit.Assert.assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+				() -> jdbc.update("update programme_enrollment set Enrollment_Status = 'ACTIVE' where Enrollment_ID = 8001"));
+	}
+
+	@Test
+	public void concurrentActiveEnrolmentsCannotBothCommit() throws Exception {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		var executor = Executors.newFixedThreadPool(2);
+		var ready = new CountDownLatch(2);
+		var start = new CountDownLatch(1);
+		try {
+			java.util.function.IntFunction<Boolean> insert = id -> {
+				ready.countDown();
+				try {
+					if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
+					jdbc.update("insert into programme_enrollment (Enrollment_ID, Student_ID, Programme_ID, "
+							+ "Programme_Year_ID, Start_Date, Enrollment_Status) "
+							+ "values (?, 'R0004444', 'KCLDC', 2, ?, 'ACTIVE')", id,
+							java.sql.Date.valueOf(id == 8001 ? "2023-09-01" : "2024-09-01"));
+					return true;
+				} catch (org.springframework.dao.DataIntegrityViolationException expected) {
+					return false;
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException("Interrupted", e);
+				}
+			};
+			var first = executor.submit(() -> insert.apply(8001));
+			var second = executor.submit(() -> insert.apply(8002));
+			assertTrue(ready.await(10, TimeUnit.SECONDS));
+			start.countDown();
+			assertEquals(1, (first.get(20, TimeUnit.SECONDS) ? 1 : 0) + (second.get(20, TimeUnit.SECONDS) ? 1 : 0));
+			assertEquals(Integer.valueOf(1), jdbc.queryForObject("select count(*) from programme_enrollment "
+					+ "where Student_ID = 'R0004444' and Programme_ID = 'KCLDC' and Enrollment_Status = 'ACTIVE'",
+					Integer.class));
+		} finally {
+			start.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	public void concurrentAdministratorChangesCannotDisableBothAdministrators() throws Exception {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("insert into users (USER_ID, USERNAME, PASSWORD, ENABLED) values (105, 'ADMIN2', 'test', true)");
+		jdbc.update("insert into user_roles (USER_ROLE_ID, USER_ID, AUTHORITY) values (5, 105, 'ROLE_ADMIN')");
+		var executor = Executors.newFixedThreadPool(2);
+		var ready = new CountDownLatch(2);
+		var start = new CountDownLatch(1);
+		try {
+			java.util.function.BiFunction<String, Integer, Boolean> disable = (actor, target) -> {
+				SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+						actor, "test", AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+				try {
+					ready.countDown();
+					if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
+					userAccountService.updateUser(target, target == 104 ? "ADMIN" : "ADMIN2", null, false,
+							List.of("ROLE_ADMIN"));
+					return true;
+				} catch (IllegalArgumentException expected) {
+					return false;
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException("Interrupted", e);
+				} finally {
+					SecurityContextHolder.clearContext();
+				}
+			};
+			var first = executor.submit(() -> disable.apply("ADMIN", 105));
+			var second = executor.submit(() -> disable.apply("ADMIN2", 104));
+			assertTrue(ready.await(10, TimeUnit.SECONDS));
+			start.countDown();
+			assertEquals(1, (first.get(20, TimeUnit.SECONDS) ? 1 : 0) + (second.get(20, TimeUnit.SECONDS) ? 1 : 0));
+			assertEquals(Integer.valueOf(1), jdbc.queryForObject("select count(*) from users u join user_roles r "
+					+ "on u.USER_ID = r.USER_ID where u.ENABLED = true and r.AUTHORITY = 'ROLE_ADMIN'", Integer.class));
+		} finally {
+			start.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	public void accountChangesFailWhenAdministratorGuardIsMissing() {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("delete from administrator_change_guard where guard_id = 1");
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"ADMIN", "test", AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+		try {
+			org.junit.Assert.assertThrows(IllegalStateException.class,
+					() -> userAccountService.createUser("new-admin", "secret123", true, List.of("ROLE_ADMIN")));
+			assertEquals(Integer.valueOf(0), jdbc.queryForObject(
+					"select count(*) from users where USERNAME = 'new-admin'", Integer.class));
+		} finally {
+			jdbc.update("insert into administrator_change_guard (guard_id, revision) values (1, false)");
+			SecurityContextHolder.clearContext();
+		}
+	}
+
 	/** Creates a module postponement for Bill (R0004444, module CRN 24248 taught by L001) as administrator. */
 	private int createBillsPostponement() throws Exception {
 		String body = mvc.perform(post("/api/postponements").with(admin()).with(csrf()).contentType(JSON)
@@ -131,6 +249,37 @@ public class RestApiTest {
 	public void webhookIsDeniedEvenForAuthenticatedAdministrators() throws Exception {
 		mvc.perform(post("/webhooks/stripe").with(admin()).with(csrf()).contentType(JSON).content("{}"))
 				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	public void refundReconciliationRequiresAdminAndCsrf() throws Exception {
+		String endpoint = "/api/payments/1/refunds/1/reconcile";
+		mvc.perform(post(endpoint).with(csrf())).andExpect(status().isUnauthorized());
+		mvc.perform(post(endpoint).with(student("R0004444")).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(lecturer("L001")).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin()).with(csrf())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	public void checkoutReconciliationRequiresAdminAndCsrf() throws Exception {
+		String endpoint = "/api/payments/1/attempts/1/reconcile";
+		mvc.perform(post(endpoint).with(csrf())).andExpect(status().isUnauthorized());
+		mvc.perform(post(endpoint).with(student("R0004444")).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(lecturer("L001")).with(csrf())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin())).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin()).with(csrf())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	public void notificationResolutionRequiresAdminAndCsrf() throws Exception {
+		String endpoint = "/api/payments/1/notification/resolve";
+		mvc.perform(post(endpoint).with(csrf()).param("resolution", "FAILED")).andExpect(status().isUnauthorized());
+		mvc.perform(post(endpoint).with(student("R0004444")).with(csrf()).param("resolution", "FAILED"))
+				.andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin()).param("resolution", "FAILED")).andExpect(status().isForbidden());
+		mvc.perform(post(endpoint).with(admin()).with(csrf()).param("resolution", "FAILED"))
+				.andExpect(status().isBadRequest());
 	}
 
 	@Test

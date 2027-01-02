@@ -198,6 +198,13 @@ CREATE TABLE IF NOT EXISTS `postponement_history` (
 
 -- Spring Security accounts and roles -----------------------------------------------------------------------------
 
+CREATE TABLE IF NOT EXISTS `administrator_change_guard` (
+  `guard_id` smallint NOT NULL,
+  `revision` boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (`guard_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO `administrator_change_guard` (`guard_id`, `revision`) VALUES (1, false);
+
 CREATE TABLE IF NOT EXISTS `users` (
   `USER_ID` int(10) unsigned NOT NULL,
   `USERNAME` varchar(45) NOT NULL,
@@ -424,7 +431,7 @@ CREATE TABLE IF NOT EXISTS `module_offering` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Programme_ID is intentionally repeated beside Programme_Year_ID: the composite foreign key guarantees the two
--- agree, and it lets the service enforce one active enrolment per student and programme.
+-- agree. The unique active-enrolment key also protects concurrent and direct writes.
 CREATE TABLE IF NOT EXISTS `programme_enrollment` (
   `Enrollment_ID` int(11) NOT NULL AUTO_INCREMENT,
   `Student_ID` varchar(10) NOT NULL,
@@ -433,8 +440,10 @@ CREATE TABLE IF NOT EXISTS `programme_enrollment` (
   `Start_Date` date NOT NULL,
   `End_Date` date DEFAULT NULL,
   `Enrollment_Status` varchar(20) NOT NULL DEFAULT 'ACTIVE',
+  `Active_Enrollment` tinyint GENERATED ALWAYS AS (CASE WHEN UPPER(`Enrollment_Status`) = 'ACTIVE' THEN 1 ELSE NULL END) STORED,
   PRIMARY KEY (`Enrollment_ID`),
   UNIQUE KEY `uk_programme_enrollment` (`Student_ID`,`Programme_ID`,`Start_Date`),
+  UNIQUE KEY `uk_active_programme_enrollment` (`Student_ID`,`Programme_ID`,`Active_Enrollment`),
   KEY `programme_enrollment_programme_year` (`Programme_Year_ID`,`Programme_ID`),
   CONSTRAINT `fk_programme_enrollment_student`
     FOREIGN KEY (`Student_ID`) REFERENCES `student` (`Student_ID`) ON DELETE RESTRICT ON UPDATE CASCADE,

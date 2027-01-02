@@ -60,6 +60,21 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 	}
 
 	@Override
+	public boolean sameStudent(String firstStudentId, String secondStudentId) {
+		if (firstStudentId == null || secondStudentId == null) return false;
+		return count(em.createQuery("select count(s) from Student s where s.studentId = :first "
+				+ "and s.studentId = :second", Long.class)
+				.setParameter("first", firstStudentId).setParameter("second", secondStudentId)) > 0;
+	}
+
+	@Override
+	public List<Payment> listForStudent(String studentId) {
+		return em.createQuery("select p from Payment p, Student s where s.studentId = :student "
+				+ "and s.studentId = p.studentId order by p.createdAt desc", Payment.class)
+				.setParameter("student", studentId).getResultList();
+	}
+
+	@Override
 	public Payment findByAttemptSessionId(String sessionId) {
 		List<PaymentAttempt> attempts = em.createQuery("select a from PaymentAttempt a "
 				+ "where a.stripeSessionId = :session", PaymentAttempt.class)
@@ -358,6 +373,28 @@ public class PaymentJpaRepository extends AbstractJpaRepository implements Payme
 		locked.setRefundStatus(status);
 		locked.setUpdatedAt(now);
 		if (Refund.SUCCEEDED.equals(status)) locked.setCompletedAt(now);
+	}
+
+	@Override
+	@Transactional
+	public Refund recordVerifiedRefund(long refundId, String stripeRefundId, String status) {
+		Refund locked = em.find(Refund.class, refundId, LockModeType.PESSIMISTIC_WRITE);
+		if (locked == null) throw new IllegalArgumentException("Refund does not exist.");
+		if (locked.getStripeRefundId() != null && !locked.getStripeRefundId().equals(stripeRefundId)) {
+			throw new IllegalStateException("Refund already has a different Stripe ID.");
+		}
+		String current = locked.getRefundStatus();
+		if ((Refund.SUCCEEDED.equals(current) || Refund.FAILED.equals(current) || Refund.CANCELLED.equals(current))
+				&& !current.equals(status)) {
+			throw new IllegalStateException("A terminal refund status changed; manual investigation is required.");
+		}
+		Date now = new Date();
+		locked.setStripeRefundId(stripeRefundId);
+		locked.setRefundStatus(status);
+		locked.setUpdatedAt(now);
+		if (Refund.SUCCEEDED.equals(status) && locked.getCompletedAt() == null) locked.setCompletedAt(now);
+		em.flush();
+		return locked;
 	}
 
 	@Override

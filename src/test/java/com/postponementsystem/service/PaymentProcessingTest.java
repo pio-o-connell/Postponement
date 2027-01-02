@@ -24,11 +24,15 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.Test;
 import org.junit.Before;
+import org.junit.After;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 import org.springframework.test.util.AopTestUtils;
@@ -37,6 +41,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.postponementsystem.controllers.PaymentController;
+import com.postponementsystem.controllers.rest.PaymentRestController;
 import com.postponementsystem.domain.Payment;
 import com.postponementsystem.domain.PaymentAttempt;
 import com.postponementsystem.domain.Lecturer;
@@ -69,6 +74,21 @@ public class PaymentProcessingTest {
 		}
 	}
 
+	@After
+	public void clearAuthentication() {
+		SecurityContextHolder.clearContext();
+	}
+
+	private void authenticateRefundAdministrator() {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		if (jdbc.queryForObject("select count(*) from users where USERNAME = 'refund-admin'", Integer.class) == 0) {
+			jdbc.update("insert into users (USER_ID, USERNAME, PASSWORD, ENABLED) values (987654, 'refund-admin', 'test', true)");
+			jdbc.update("insert into user_roles (USER_ROLE_ID, USER_ID, AUTHORITY) values (987654, 987654, 'ROLE_ADMIN')");
+		}
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"refund-admin", "test", AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+	}
+
 	private Payment payment() {
 		int id = postponements.createPostponementGetId("student", "lecturer", "PAYTEST", "TEST");
 		return payments.createObligation("MODULE", id, "student", 5000);
@@ -92,10 +112,118 @@ public class PaymentProcessingTest {
 		return ApiResource.GSON.fromJson(session(payment, id, status, amount), Session.class);
 	}
 
+	private com.stripe.model.Refund stripeRefund(Payment payment, Refund refund, String status, long amount,
+			String localId) {
+		String json = "{\"id\":\"re_test_" + refund.getRefundId() + "\",\"object\":\"refund\","
+				+ "\"payment_intent\":\"" + payment.getStripePaymentIntentId() + "\",\"amount\":" + amount
+				+ ",\"currency\":\"eur\",\"status\":\"" + status
+				+ "\",\"metadata\":{\"local_refund_id\":\"" + localId + "\"}}";
+		return ApiResource.GSON.fromJson(json, com.stripe.model.Refund.class);
+	}
+
 	private PaymentAttempt attempt(Payment payment) {
 		PaymentAttempt attempt = payments.reserveAttempt(payment.getPaymentId());
 		payments.attachSession(attempt.getAttemptId(), "cs_return_" + attempt.getAttemptId());
 		return payments.findAttemptBySessionId("cs_return_" + attempt.getAttemptId());
+	}
+
+	@Test
+	public void paymentOwnershipUsesStudentIdentityDatabaseComparison() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		assertEquals(payment.getPaymentId(), service.getForStudent(payment.getPaymentId(), "STUDENT").getPaymentId());
+		assertTrue(service.listForStudent("STUDENT").stream().anyMatch(p -> p.getPaymentId() == payment.getPaymentId()));
+		assertTrue(service.listForStudent("other").isEmpty());
+		assertThrows(AccessDeniedException.class, () -> service.getForStudent(payment.getPaymentId(), "other"));
+		PaymentController mvc = notificationController(new Mail());
+		assertEquals("paymentDetails", mvc.details("MODULE", payment.getApplicationId(), () -> "STUDENT",
+				new org.springframework.ui.ModelMap()));
+		assertThrows(AccessDeniedException.class, () -> mvc.details("MODULE", payment.getApplicationId(),
+				() -> "other", new org.springframework.ui.ModelMap()));
+		PaymentRestController rest = new PaymentRestController();
+		ReflectionTestUtils.setField(rest, "paymentService", service);
+		assertTrue(rest.mine(() -> "STUDENT").stream().anyMatch(p -> p.getPaymentId() == payment.getPaymentId()));
+		assertTrue(rest.mine(() -> "other").isEmpty());
+		withGateway(new SessionGateway(stripeSession(payment, attempt.getStripeSessionId(), "paid", 5000)), () ->
+				assertTrue(service.confirmCheckoutReturn("MODULE", payment.getApplicationId(), "STUDENT",
+						attempt.getStripeSessionId())));
+	}
+
+	@Test
+	public void administratorCanResolveAnInterruptedNotificationWithoutResending() {
+		Payment payment = payment();
+		payments.markPaymentSucceeded(payment, "pi_notification_" + payment.getPaymentId());
+		assertTrue(payments.claimLecturerNotification(payment.getPaymentId()));
+		assertThrows(AccessDeniedException.class,
+				() -> service.resolveLecturerNotification(payment.getPaymentId(), Payment.NOTIFICATION_SENT, true));
+		authenticateRefundAdministrator();
+		assertThrows(IllegalArgumentException.class,
+				() -> service.resolveLecturerNotification(payment.getPaymentId(), Payment.NOTIFICATION_SENT, false));
+		assertThrows(IllegalArgumentException.class,
+				() -> service.resolveLecturerNotification(payment.getPaymentId(), "PENDING", true));
+		assertEquals(Payment.NOTIFICATION_CLAIMED,
+				payments.findById(payment.getPaymentId()).getLecturerNotificationStatus());
+		service.resolveLecturerNotification(payment.getPaymentId(), Payment.NOTIFICATION_FAILED, true);
+		assertEquals(Payment.NOTIFICATION_FAILED,
+				payments.findById(payment.getPaymentId()).getLecturerNotificationStatus());
+		assertFalse(payments.claimLecturerNotification(payment.getPaymentId()));
+		assertThrows(IllegalStateException.class,
+				() -> service.resolveLecturerNotification(payment.getPaymentId(), Payment.NOTIFICATION_SENT, true));
+		Payment delivered = payment();
+		payments.markPaymentSucceeded(delivered, "pi_notification_" + delivered.getPaymentId());
+		assertTrue(payments.claimLecturerNotification(delivered.getPaymentId()));
+		service.resolveLecturerNotification(delivered.getPaymentId(), Payment.NOTIFICATION_SENT, true);
+		assertEquals(Payment.NOTIFICATION_SENT,
+				payments.findById(delivered.getPaymentId()).getLecturerNotificationStatus());
+		assertFalse(payments.claimLecturerNotification(delivered.getPaymentId()));
+	}
+
+	@Test
+	public void administratorCanReconcileRecordedCheckoutWithoutBrowserReturn() {
+		Payment payment = payment();
+		PaymentAttempt attempt = attempt(payment);
+		assertThrows(AccessDeniedException.class,
+				() -> service.reconcileCheckout(payment.getPaymentId(), attempt.getAttemptId()));
+		authenticateRefundAdministrator();
+		withGateway(new SessionGateway(stripeSession(payment, attempt.getStripeSessionId(), "unpaid", 5000)), () -> {
+			assertFalse(service.reconcileCheckout(payment.getPaymentId(), attempt.getAttemptId()));
+			assertFalse(payments.findById(payment.getPaymentId()).isSucceeded());
+		});
+		withGateway(new SessionGateway(stripeSession(payment, attempt.getStripeSessionId(), "paid", 5000)), () -> {
+			assertThrows(IllegalArgumentException.class,
+					() -> service.reconcileCheckout(payment.getPaymentId() + 1000000, attempt.getAttemptId()));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.reconcileCheckout(payment.getPaymentId(), attempt.getAttemptId() + 1000000));
+			PaymentController mvc = notificationController(new Mail());
+			var flash = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
+			assertEquals("redirect:/admin/payments/" + payment.getPaymentId(),
+					mvc.reconcileCheckout(payment.getPaymentId(), attempt.getAttemptId(), flash));
+			assertEquals("Payment confirmed with Stripe. Check lecturer notification status separately.",
+					flash.getFlashAttributes().get("message"));
+			PaymentRestController rest = new PaymentRestController();
+			ReflectionTestUtils.setField(rest, "paymentService", service);
+			assertEquals(java.util.Map.of("verified", true),
+					rest.reconcileCheckout(payment.getPaymentId(), attempt.getAttemptId()).getBody());
+			assertTrue(payments.findById(payment.getPaymentId()).isSucceeded());
+		});
+	}
+
+	@Test
+	public void checkoutReconciliationRejectsUnknownOrMismatchedSessions() {
+		Payment payment = payment();
+		PaymentAttempt pending = payments.reserveAttempt(payment.getPaymentId());
+		authenticateRefundAdministrator();
+		assertThrows(IllegalStateException.class,
+				() -> service.reconcileCheckout(payment.getPaymentId(), pending.getAttemptId()));
+		payments.attachSession(pending.getAttemptId(), "cs_reconcile_" + pending.getAttemptId());
+		String id = "cs_reconcile_" + pending.getAttemptId();
+		withGateway(new SessionGateway(stripeSession(payment, "cs_other", "paid", 5000)), () ->
+				assertThrows(IllegalArgumentException.class,
+						() -> service.reconcileCheckout(payment.getPaymentId(), pending.getAttemptId())));
+		withGateway(new SessionGateway(stripeSession(payment, id, "paid", 10000)), () ->
+				assertThrows(IllegalArgumentException.class,
+						() -> service.reconcileCheckout(payment.getPaymentId(), pending.getAttemptId())));
+		assertFalse(payments.findById(payment.getPaymentId()).isSucceeded());
 	}
 
 	private class SessionGateway implements StripeGateway {
@@ -109,6 +237,7 @@ public class PaymentProcessingTest {
 		@Override public CheckoutSessionResult retrieveCheckoutSession(String id) { throw new UnsupportedOperationException(); }
 		@Override public Event constructWebhookEvent(String payload, String signature) { throw new UnsupportedOperationException(); }
 		@Override public String createRefund(Payment p, long amount, String reason, long id) { throw new UnsupportedOperationException(); }
+		@Override public com.stripe.model.Refund retrieveRefund(String id) { throw new UnsupportedOperationException(); }
 	}
 
 	private void withGateway(StripeGateway replacement, Runnable test) {
@@ -545,6 +674,7 @@ public class PaymentProcessingTest {
 
 	@Test
 	public void uncertainRefundKeepsReservationForReconciliation() throws Exception {
+		authenticateRefundAdministrator();
 		Payment payment = payment();
 		payments.markPaymentSucceeded(payment, "pi_timeout_" + payment.getPaymentId());
 		PaymentServiceImpl target = AopTestUtils.getTargetObject(service);
@@ -554,6 +684,7 @@ public class PaymentProcessingTest {
 			}
 			@Override public CheckoutSessionResult retrieveCheckoutSession(String id) { throw new UnsupportedOperationException(); }
 			@Override public Session retrieveSession(String id) { throw new UnsupportedOperationException(); }
+			@Override public com.stripe.model.Refund retrieveRefund(String id) { throw new UnsupportedOperationException(); }
 			@Override public Event constructWebhookEvent(String payload, String signature) { throw new UnsupportedOperationException(); }
 			@Override public String createRefund(Payment p, long amount, String reason, long id) {
 				throw new IllegalStateException("simulated timeout");
@@ -561,13 +692,148 @@ public class PaymentProcessingTest {
 		};
 		ReflectionTestUtils.setField(target, "stripeGateway", failing);
 		try {
-			assertThrows(IllegalStateException.class, () -> service.initiateRefund(payment.getPaymentId(), 2500, "test", 0));
+			assertThrows(IllegalStateException.class, () -> service.initiateRefund(payment.getPaymentId(), 2500, "test"));
 			assertEquals(Refund.PENDING, payments.listRefunds(payment.getPaymentId()).get(0).getRefundStatus());
+			assertEquals(987654, payments.listRefunds(payment.getPaymentId()).get(0).getInitiatedBy());
 			assertThrows(IllegalStateException.class,
-					() -> service.initiateRefund(payment.getPaymentId(), 2500, "test", 0));
+					() -> service.initiateRefund(payment.getPaymentId(), 2500, "test"));
 		} finally {
 			ReflectionTestUtils.setField(target, "stripeGateway", gateway);
 		}
+	}
+
+	@Test
+	public void refundRequiresAnEnabledAdministrator() {
+		assertThrows(AccessDeniedException.class, () -> service.initiateRefund(1, 100, "test"));
+		assertThrows(AccessDeniedException.class, () -> service.reconcileRefund(1, 1, "re_test"));
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"student", "test", AuthorityUtils.createAuthorityList("ROLE_USER")));
+		assertThrows(AccessDeniedException.class, () -> service.initiateRefund(1, 100, "test"));
+		assertThrows(AccessDeniedException.class, () -> service.reconcileRefund(1, 1, "re_test"));
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"missing-admin", "test", AuthorityUtils.createAuthorityList("ROLE_ADMIN")));
+		assertThrows(AccessDeniedException.class, () -> service.initiateRefund(1, 100, "test"));
+		assertThrows(AccessDeniedException.class, () -> service.reconcileRefund(1, 1, "re_test"));
+		authenticateRefundAdministrator();
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		jdbc.update("update users set ENABLED = false where USERNAME = 'refund-admin'");
+		try {
+			assertThrows(AccessDeniedException.class, () -> service.reconcileRefund(1, 1, "re_test"));
+		} finally {
+			jdbc.update("update users set ENABLED = true where USERNAME = 'refund-admin'");
+		}
+	}
+
+	@Test
+	public void refundReconciliationRecoversAnUncertainReservationAndIsIdempotent() {
+		authenticateRefundAdministrator();
+		Payment payment = payment();
+		payments.markPaymentSucceeded(payment, "pi_reconcile_" + payment.getPaymentId());
+		Payment paid = payments.findById(payment.getPaymentId());
+		Refund refund = payments.createRefund(paid, 2500, "test", 987654);
+		String reference = "re_test_" + refund.getRefundId();
+		com.stripe.model.Refund remote = stripeRefund(paid, refund, "succeeded", 2500,
+				Long.toString(refund.getRefundId()));
+		withGateway(new SessionGateway(null) {
+			@Override public com.stripe.model.Refund retrieveRefund(String id) { return remote; }
+		}, () -> {
+			PaymentController mvc = notificationController(new Mail());
+			var flash = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
+			assertEquals("redirect:/admin/payments/" + paid.getPaymentId(),
+					mvc.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference, flash));
+			assertEquals("Verified refund status: SUCCEEDED", flash.getFlashAttributes().get("message"));
+			Refund verified = payments.findRefundById(refund.getRefundId());
+			assertEquals(reference, verified.getStripeRefundId());
+			assertEquals(Refund.SUCCEEDED, verified.getRefundStatus());
+			assertNotNull(verified.getCompletedAt());
+			PaymentRestController rest = new PaymentRestController();
+			ReflectionTestUtils.setField(rest, "paymentService", service);
+			rest.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), null);
+			assertEquals(verified.getCompletedAt(), payments.findRefundById(refund.getRefundId()).getCompletedAt());
+		});
+	}
+
+	@Test
+	public void refundReconciliationRejectsMismatchesAndTerminalRegression() {
+		authenticateRefundAdministrator();
+		Payment payment = payment();
+		payments.markPaymentSucceeded(payment, "pi_verify_" + payment.getPaymentId());
+		Payment paid = payments.findById(payment.getPaymentId());
+		Payment otherPayment = payment();
+		payments.markPaymentSucceeded(otherPayment, "pi_other_" + otherPayment.getPaymentId());
+		Payment otherPaid = payments.findById(otherPayment.getPaymentId());
+		Refund refund = payments.createRefund(paid, 2500, "test", 987654);
+		String reference = "re_test_" + refund.getRefundId();
+		com.stripe.model.Refund[] remote = { stripeRefund(paid, refund, "succeeded", 1,
+				Long.toString(refund.getRefundId())) };
+		withGateway(new SessionGateway(null) {
+			@Override public com.stripe.model.Refund retrieveRefund(String id) { return remote[0]; }
+		}, () -> {
+			assertThrows(IllegalArgumentException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), null));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.reconcileRefund(paid.getPaymentId() + 1, refund.getRefundId(), reference));
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			remote[0] = stripeRefund(paid, refund, "succeeded", 2500, "other");
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			remote[0] = stripeRefund(paid, refund, "succeeded", 2500, Long.toString(refund.getRefundId()));
+			remote[0].setCurrency("usd");
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			remote[0] = stripeRefund(paid, refund, "succeeded", 2500, Long.toString(refund.getRefundId()));
+			remote[0].setId("re_other");
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			remote[0] = stripeRefund(otherPaid, refund, "succeeded", 2500, Long.toString(refund.getRefundId()));
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			remote[0] = stripeRefund(paid, refund, "unknown", 2500, Long.toString(refund.getRefundId()));
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference));
+			assertEquals(Refund.PENDING, payments.findRefundById(refund.getRefundId()).getRefundStatus());
+			assertNull(payments.findRefundById(refund.getRefundId()).getStripeRefundId());
+			remote[0] = stripeRefund(paid, refund, "pending", 2500, Long.toString(refund.getRefundId()));
+			assertEquals(Refund.PROCESSING, service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), reference)
+					.getRefundStatus());
+			remote[0] = stripeRefund(paid, refund, "failed", 2500, Long.toString(refund.getRefundId()));
+			assertEquals(Refund.FAILED, service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), null)
+					.getRefundStatus());
+			remote[0] = stripeRefund(paid, refund, "pending", 2500, Long.toString(refund.getRefundId()));
+			assertThrows(IllegalStateException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), null));
+			assertThrows(IllegalArgumentException.class,
+					() -> service.reconcileRefund(paid.getPaymentId(), refund.getRefundId(), "re_different"));
+			assertEquals(Refund.FAILED, payments.findRefundById(refund.getRefundId()).getRefundStatus());
+		});
+	}
+
+	@Test
+	public void mvcAndRestRefundsRecordTheAuthenticatedAdministrator() {
+		authenticateRefundAdministrator();
+		Payment mvcPayment = payment();
+		Payment restPayment = payment();
+		payments.markPaymentSucceeded(mvcPayment, "pi_mvc_" + mvcPayment.getPaymentId());
+		payments.markPaymentSucceeded(restPayment, "pi_rest_" + restPayment.getPaymentId());
+		StripeGateway stub = new SessionGateway(null) {
+			@Override public String createRefund(Payment p, long amount, String reason, long id) {
+				return "re_test_" + id;
+			}
+		};
+		withGateway(stub, () -> {
+			PaymentController mvc = notificationController(new Mail());
+			var flash = new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap();
+			assertEquals("redirect:/admin/payments/" + mvcPayment.getPaymentId(),
+					mvc.refund(mvcPayment.getPaymentId(), "PARTIAL", 1000L, "test",
+							() -> "refund-admin", flash));
+			assertEquals("Refund submitted to Stripe.", flash.getFlashAttributes().get("message"));
+			PaymentRestController rest = new PaymentRestController();
+			ReflectionTestUtils.setField(rest, "paymentService", service);
+			rest.refund(restPayment.getPaymentId(), 1000, "test");
+			assertEquals(987654, payments.listRefunds(mvcPayment.getPaymentId()).get(0).getInitiatedBy());
+			assertEquals(987654, payments.listRefunds(restPayment.getPaymentId()).get(0).getInitiatedBy());
+		});
 	}
 
 	@Test

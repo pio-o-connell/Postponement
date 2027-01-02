@@ -4,7 +4,7 @@
 
 This register is the current index for stopping, resuming and repeating verification. The original audit classifications, severities and evidence remain in [08](08-gap-analysis-report.md); execution statuses below are a separate assessment. The audit was static and these are planned checks, not results.
 
-**Register baseline:** `923158ac5931a467e07ad176cf071746bdac51cb` (`master`, before this documentation change). The original audit baseline is recorded in [08](08-gap-analysis-report.md). A run must record the actual tested commit, not assume either baseline is still current.
+**Register baseline:** `c4ec331126b30b7f38e2d413ae9bf4da18c0311e` (`master`, before this documentation update). The original audit baseline is recorded in [08](08-gap-analysis-report.md). A run must record the actual tested commit, not assume either baseline is still current.
 
 The only execution statuses are `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `DEFERRED`, and `NOT APPLICABLE`. Use `BLOCKED` with a reason when an environment, authorization, policy or prerequisite is missing; use `DEFERRED` for an explicit decision to postpone. Record why and who made any applicability or deferral decision. A policy question is not a test failure by itself.
 
@@ -27,6 +27,8 @@ A `PASS` applies only to the recorded environment, commit, test level and scope.
 | 3 | Authorized Heroku deployment and its PostgreSQL database | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 These are counts of the current item statuses, not historical run counts. Pass 2 uses Checkout redirect and return/session retrieval, not a local webhook requirement. Pass 3 webhook behavior is conditional on an explicit design and authorization; do not enable webhooks as part of verification.
+
+Separate preliminary HSQLDB and static SQL results are documented in [07](07-test-coverage-analysis.md#subsequent-targeted-tests). They do not change the status of any MySQL, Stripe or deployed verification item.
 
 ## Verification item index
 

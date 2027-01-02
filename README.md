@@ -106,6 +106,9 @@ To repeat, use **only a disposable local** `127.0.0.1/postponement_test` Postgre
     - [Programme postponement submission](#programme-postponement-submission)
     - [Approval and rejection](#approval-and-rejection)
     - [Role walkthroughs](#role-walkthroughs)
+  - [Web Application Workflows](#web-application-workflows)
+  - [State Management, Gap Analysis and Verification](#state-management-gap-analysis-and-verification)
+    - [Verification and defect-resolution workflow](#verification-and-defect-resolution-workflow)
   - [8. Transaction Management](#8-transaction-management)
     - [Propagation used by postponement repositories](#propagation-used-by-postponement-repositories)
     - [Transaction lifecycle](#transaction-lifecycle)
@@ -527,7 +530,7 @@ The application provides:
 
 The application uses Java 25, Spring MVC 7, JPA with Hibernate ORM 7.3, Jakarta JSP and embedded Tomcat 11. Apache Tiles has been replaced by Spring view definitions and a shared JSP layout. It is not a Spring Boot, SPA, or microservices application; the JSP frontend is retained and the REST API complements it.
 
-The Java/Jakarta migration is complete, and the Heroku deployment has been verified by the project owner. The latest Maven package and runtime context diagnostic passed. Not all application workflows or external integrations have been independently verified. The application's local development port 3307 is served by MySQL 5.7; a separate MySQL 8.4 server is also installed. Selected isolated MySQL 8.4 tests passed only after allowing a deprecated legacy foreign key during schema creation.
+The Java/Jakarta migration is complete, and the Heroku deployment has been verified by the project owner. An earlier Maven package and runtime context diagnostic passed; see the testing section and State Matrix for the scope of later checks. Not all application workflows or external integrations have been independently verified. The application's local development port 3307 is served by MySQL 5.7; a separate MySQL 8.4 server is also installed. Selected isolated MySQL 8.4 tests passed only after allowing a deprecated legacy foreign key during schema creation.
 
 ### Migration and compatibility
 
@@ -599,7 +602,7 @@ The specification is a design and verification target, not evidence that every p
 - Admission notification email initiation
 - Postponement filtering by student, module, programme, or coordinator
 - Conditional approval/rejection decision updates
-- Decision lecturer and optional rejection reason on individual postponements
+- Decision lecturer and required rejection reason for ordinary rejections
 - Rollback cleanup for newly written supporting documents
 - CRUD workflows for students, lecturers, modules, and programmes
 - Shared JSP layout through Spring view definitions
@@ -623,11 +626,10 @@ The specification is a design and verification target, not evidence that every p
 - Durable email retries
 - Live SMTP delivery verification
 - Comprehensive MySQL concurrency verification
-- A separate decision-history schema
+- A comprehensive audit history beyond the recorded application events
 - A document-reference database table
 - Notification history and durable missed-update replay
 - A persistent notification outbox for multi-instance deployments
-- A persistent audit history
 - Comprehensive CRUD and all-role authentication regression coverage
 
 ---
@@ -697,9 +699,9 @@ Source entry points: [checkout orchestration, return verification and refund ini
 | Payment architecture | [`Payment`](./src/main/java/com/postponementsystem/domain/Payment.java), [`PaymentAttempt`](./src/main/java/com/postponementsystem/domain/PaymentAttempt.java), [`Refund`](./src/main/java/com/postponementsystem/domain/Refund.java) and [`StripeWebhookEvent`](./src/main/java/com/postponementsystem/domain/StripeWebhookEvent.java) are persisted through [`PaymentJpaRepository`](./src/main/java/com/postponementsystem/repository/PaymentJpaRepository.java). The programme application and its child module records share a programme-level payment obligation. This is part of the existing application, not a microservice. |
 | Spring contexts | [`web.xml`](./src/main/webapp/WEB-INF/web.xml), [`root-context.xml`](./src/main/webapp/WEB-INF/root-context.xml) and [`mvc-dispatcher-servlet.xml`](./src/main/webapp/WEB-INF/mvc-dispatcher-servlet.xml) define Root service/repository scanning and MVC child controller scanning. Root owns `JpaTransactionManager`, the `EntityManagerFactory` and the HikariCP-backed `DataSource`. The historical diagnostic counts do not verify the new payment beans. |
 | Payment workflow | [`PaymentServiceImpl`](./src/main/java/com/postponementsystem/service/PaymentServiceImpl.java) creates obligations and reserves checkout attempts; [`PostponementServiceImpl`](./src/main/java/com/postponementsystem/service/PostponementServiceImpl.java) checks successful payment on a decision path. Late payment events no longer reopen decided or withdrawn applications. Checkout eligibility and withdrawal are not atomic, and payment gating across all legacy or administrator paths remains unverified. |
-| Stripe and refunds | [`StripeGatewayImpl`](./src/main/java/com/postponementsystem/service/StripeGatewayImpl.java) retrieves sessions; the service checks the session attempt, application, amount, EUR, payment intent and metadata before recording a successful payment. Webhook processing is disabled, so submitted refunds remain processing and require manual reconciliation with Stripe; submission is not confirmation of a completed refund. Live Stripe verification and payment-service authorisation remain outstanding. |
+| Stripe and refunds | [`StripeGatewayImpl`](./src/main/java/com/postponementsystem/service/StripeGatewayImpl.java) retrieves sessions; the service checks the session attempt, application, amount, EUR, payment intent and metadata before recording a successful payment. Administrators can manually retrieve and verify refund status from Stripe; submission alone is not confirmation of a completed refund. Webhook processing is disabled in this checkout. Live Stripe verification and broader payment-service authorisation remain outstanding. |
 | Database integrity | Both [MySQL](./database/migrations/mysql/V20261226__add_payment_processing.sql) and [PostgreSQL](./database/migrations/postgresql/V20261226__add_payment_processing.sql) migrations define unique application-payment, Stripe identifier, attempt-key and event-ID constraints, and foreign keys from attempts/refunds to payments. The polymorphic application and student identifiers are not backed by application/student foreign keys. These migrations have not been live-tested. |
-| Transactions | Root config enables annotation-driven JPA transactions. Checkout attempts and refund reservations commit before their Stripe calls; verified checkout confirmation is persisted transactionally. No automatic reconciliation of uncertain Stripe calls or refund status is established. |
+| Transactions | Root config enables annotation-driven JPA transactions. Checkout attempts and refund reservations commit before their Stripe calls; verified checkout confirmation is persisted transactionally. Administrators can request checks of recorded Checkout sessions and refunds; reconciliation is not automatic. |
 | Concurrent testing | [`PaymentProcessingTest`](./src/test/java/com/postponementsystem/service/PaymentProcessingTest.java) exercises concurrent checkout reservations and confirmations on HSQLDB, including direct calls to the dormant webhook processor; [`PostponementTransactionTest`](./src/test/java/com/postponementsystem/repository/PostponementTransactionTest.java) covers competing decisions and late payments. Earlier PostgreSQL and HTTP load observations elsewhere in this README concern the earlier baseline, not this payment implementation. No live Stripe, MySQL or PostgreSQL payment flow has been verified. |
 | Diagrams | Simplified matching light/dark diagrams and a context diagram show the current view. The earlier generated diagrams and original images remain unchanged and visible above. |
 
@@ -877,10 +879,10 @@ An HSQLDB integration test checks successful creation of both records and files;
 `PostponementServiceImpl.decidePostponement(...)` implements:
 
 1. Require the authenticated account to match the supplied decision-maker identity.
-2. Validate the decision and optional rejection reason, and retrieve the postponement.
-3. Verify that the status is pending.
+2. Validate the decision and require a reason for rejection, and retrieve the postponement.
+3. Verify that the application is paid, pending and unarchived.
 4. Require the assigned lecturer for lecturer decisions; administrators may oversee decisions.
-5. Conditionally update the status to `True` or `Rejected`, recording the decision lecturer and optional rejection reason.
+5. Conditionally update the status to `True` or `Rejected`, recording the decision lecturer and any required rejection reason.
 6. Require exactly one updated row.
 
 Current statuses are:
@@ -890,6 +892,7 @@ Current statuses are:
 | `False` | Pending |
 | `True` | Approved |
 | `Rejected` | Rejected |
+| `Withdrawn` | Withdrawn |
 
 The controller obtains the authenticated username. The service requires a lecturer to match the postponement's assigned lecturer; an administrator may decide any pending postponement. Decisions are submitted by POST with CSRF protection; the former state-changing GET routes have been removed.
 
@@ -901,11 +904,193 @@ An individual decision updates only the selected postponement; it does not remov
 
 **Student:** sign in with a student account whose username matches `Student_ID` → use the student dashboard to submit a module or programme request → check its pending/approved/rejected status under **My applications** → download only documents belonging to that account → log out.
 
-**Lecturer:** sign in with a lecturer account whose username matches `Lect_ID` → use **Pending applications** to review assigned requests and supporting documents → approve, or reject with an optional reason → confirm the processed request in **Processed applications** → log out.
+**Lecturer:** sign in with a lecturer account whose username matches `Lect_ID` → use **Pending applications** to review assigned paid requests and supporting documents → approve, or reject with a reason → confirm the processed request in **Processed applications** → log out.
 
-**Administrator:** sign in with an individually provisioned account carrying `ROLE_ADMIN` → use the administrator dashboard to manage students, lecturers, modules, programmes, and view all postponements → log out. User/role administration and decision-history pages are not implemented; roles must be provisioned through a controlled database process.
+**Administrator:** sign in with an individually provisioned account carrying `ROLE_ADMIN` → use the administrator dashboard to manage accounts, students, lecturers, modules, programmes and postponements → inspect application history where available → log out.
 
-The schema has no separate decision-history/audit table or document-reference table.
+The `postponement_history` table records selected application events; it is not a comprehensive audit of every operation. Document references are stored on postponement records.
+
+## Web Application Workflows
+
+Typical requests follow **browser → Spring MVC controller → service → JPA repository → database**. REST controllers use the same services where routes overlap. Spring Security handles authentication, route authorization and CSRF; services apply additional ownership, assignment and business checks. JSP renders the interface and JavaScript enhances selected pages. Stripe Checkout is external; payment-related lecturer email is separate from after-commit, in-memory SSE notifications.
+
+These diagrams describe source behavior, not proof of end-to-end execution. See the [verification register](./State%20Matrix/09-verification-execution-register.md) for environment-specific results.
+
+### Student module postponement
+
+```mermaid
+flowchart TD
+    A["Student signs in"] --> B["Select registered module and complete form"]
+    B --> C{"Owner, PDF, reason, registration and assignment valid?"}
+    C -- No --> X["Reject; no application committed"]
+    C -- Yes --> D{"Within limits and no pending conflict?"}
+    D -- No --> X
+    D -- Yes --> E["Service persists pending application and payment obligation"]
+    E --> F{"Pay now?"}
+    F -- No --> G["Pending application; unpaid obligation"]
+    F -- Yes --> H["Checkout and verified return"]
+    H --> I["Paid pending application eligible for ordinary review"]
+    H -- "Cancel, failure or uncertainty" --> J["Application remains saved; inspect payment before retry"]
+```
+
+### Student programme postponement
+
+```mermaid
+flowchart TD
+    A["Student signs in and selects registered programme"] --> B{"Reason, PDF, registrations and assignments valid; no conflict?"}
+    B -- No --> X["Reject; no partial application committed"]
+    B -- Yes --> C["Persist programme parent and pending module children"]
+    C --> D["Create one programme payment obligation"]
+    D --> E{"Pay now?"}
+    E -- No --> F["Children pending; obligation unpaid"]
+    E -- Yes --> G["Checkout and verified return"]
+    G --> H["Paid children become eligible for individual decisions"]
+    G -- "Cancel or uncertain" --> J["Children remain pending; inspect payment before retry"]
+    H --> I["Parent status is derived from child decisions"]
+```
+
+### Stripe Checkout and payment confirmation
+
+```mermaid
+flowchart TD
+    A["Student initiates payment"] --> B["Reserve or retrieve payment attempt"]
+    B --> C{"Existing Checkout session?"}
+    C -- "Open" --> D["Reuse session and redirect to Stripe"]
+    C -- "Expired and unpaid" --> E["Expire attempt and reserve a new one"]
+    C -- "None" --> E
+    E --> F["Create session and redirect to Stripe"]
+    C -- "Already paid" --> G["Retrieve and validate session"]
+    D --> H{"Browser return"}
+    F --> H
+    H -- "Cancel or no return" --> J["No automatic confirmation; inspect or retry"]
+    H -- "Success with session ID" --> G
+    G --> K{"Matching owner, application, attempt, metadata, amount, EUR, complete, paid and PaymentIntent?"}
+    K -- No --> L["Reject or leave unconfirmed"]
+    K -- Yes --> M["Persist succeeded payment and paid attempt"]
+    M --> N["Eligible pending application can enter normal review"]
+```
+
+The server retrieves the session from Stripe; a redirect alone is not payment confirmation. Open sessions can be reused and a later retry can recover a paid session while the application remains payable. An administrator can also check a recorded attempt on the payment details page. Attempts without a recorded session ID still require manual investigation. Webhooks are deliberately disabled.
+
+### Lecturer approval and rejection
+
+```mermaid
+flowchart TD
+    A["Lecturer signs in and opens assigned queue"] --> B{"Assigned, pending, unarchived and paid?"}
+    B -- No --> X["Ordinary decision denied"]
+    B -- Yes --> C["Review application"]
+    C --> D{"Approve or reject with reason?"}
+    D -- "Missing rejection reason" --> X
+    D -- Valid --> E{"Conditional pending and assignment update succeeds?"}
+    E -- No --> Y["Conflict or stale decision rejected"]
+    E -- Yes --> F["Persist approval or rejection and history"]
+    F --> G["After-commit SSE notification is attempted"]
+```
+
+### Student withdrawal
+
+```mermaid
+flowchart TD
+    A["Student signs in"] --> B{"Own application?"}
+    B -- No --> X["Deny withdrawal"]
+    B -- Yes --> C{"Individual or programme?"}
+    C -- Individual --> D{"Pending individual application?"}
+    D -- No --> X
+    D -- Yes --> E["Mark withdrawn"]
+    C -- Programme --> F["Withdraw remaining pending children"]
+    F --> G["Already-decided children remain unchanged"]
+    E --> H["Persist withdrawal and history"]
+    G --> H
+```
+
+### Administrator correction
+
+```mermaid
+flowchart TD
+    A["Administrator signs in and inspects application and history"] --> B{"Valid correction and reason?"}
+    B -- No --> X["Reject"]
+    B -- Yes --> C{"Version still current?"}
+    C -- No --> Y["Reject conflicting update"]
+    C -- Yes --> D["Persist correction and history"]
+    D --> E["Updated decision; separate from ordinary review"]
+```
+
+Administrative correction currently differs from the ordinary paid/pending decision gate. The permitted override and timestamp policies remain institutional decisions; the diagram does not imply that these issues are resolved.
+
+### Administrator archive and restore
+
+```mermaid
+flowchart TD
+    A["Administrator selects application"] --> B["Archive active application"]
+    B --> C["Archived overlay; underlying decision retained"]
+    C --> D["Administrator requests restore"]
+    D --> E{"Pending conflict or invalid restore?"}
+    E -- Yes --> F["Restore rejected"]
+    E -- No --> G["Remove archive overlay; preserve decision and history"]
+```
+
+Conflict enforcement depends on the installed database guard. Archived document access policy remains unresolved.
+
+### Administrator refund
+
+```mermaid
+flowchart TD
+    A["Administrator selects payment and refund amount"] --> B{"Authenticated enabled administrator and eligible payment?"}
+    B -- No --> X["Reject"]
+    B -- Yes --> C["Reserve refund with authenticated administrator ID"]
+    C --> D["Send Stripe refund request"]
+    D -- "Timeout or uncertain" --> E["Reservation remains pending; reconcile before retry"]
+    D -- "Refund ID returned" --> F["Record processing; not confirmed success"]
+    F --> G["Administrator requests Stripe status check"]
+    E --> G
+    G --> H{"Refund ID, metadata, payment intent, amount and currency match?"}
+    H -- No --> I["Reject; investigate with Stripe"]
+    H -- Yes --> J["Record verified status; no automatic polling"]
+```
+
+On the payment details page, use **Check Stripe status**. If an uncertain reservation has no stored Stripe refund ID, first identify its ID in Stripe and enter it; the server verifies its local refund metadata, PaymentIntent, amount and currency before recording status. If no matching ID can be identified, the reservation remains pending and requires investigation; do not blindly retry. There is no automatic polling, and a conflicting terminal status requires manual investigation. This path has not been verified against Stripe or real databases.
+
+The workflows show operational request paths. The [state transitions](./State%20Matrix/02-state-transition-matrix.md), [permissions](./State%20Matrix/03-permission-matrix.md), [business rules](./State%20Matrix/04-business-rule-matrix.md), [exceptional scenarios](./State%20Matrix/05-exceptional-scenarios.md) and [concurrency analysis](./State%20Matrix/06-concurrency-analysis.md) describe their detailed behavior. The [gap analysis](./State%20Matrix/08-gap-analysis-report.md) records issues and the [verification register](./State%20Matrix/09-verification-execution-register.md) records execution and evidence.
+
+## State Management, Gap Analysis and Verification
+
+The following reports document the application's observed states, transitions, permissions, business rules, concurrency considerations and verification programme. Original audit findings are historical; consult their later dispositions and the execution register for current evidence.
+
+**Outstanding:** Institutional decisions are needed on administrator overrides, archived-document access, late payments and programme-approval consequences. MySQL/PostgreSQL migrations and concurrency, Stripe test mode, actual email delivery and Mermaid rendering remain unverified. Notification recovery is manual. The latest isolated HSQLDB suite ran 240 tests with no failures or errors and four skipped; browser workflows and the configured-database diagnostic were excluded. No MySQL or PostgreSQL migration was applied. Existing databases require the documented migrations before deployment, after backup and review. No webhook configuration was changed.
+
+1. [State Inventory](./State%20Matrix/01-state-inventory.md)
+2. [State Transition Matrix](./State%20Matrix/02-state-transition-matrix.md)
+3. [Permission Matrix](./State%20Matrix/03-permission-matrix.md)
+4. [Business Rule Matrix](./State%20Matrix/04-business-rule-matrix.md)
+5. [Exceptional Scenarios](./State%20Matrix/05-exceptional-scenarios.md)
+6. [Concurrency Analysis](./State%20Matrix/06-concurrency-analysis.md)
+7. [Test Coverage Analysis](./State%20Matrix/07-test-coverage-analysis.md)
+8. [Gap Analysis Report](./State%20Matrix/08-gap-analysis-report.md)
+9. [Verification Execution Register](./State%20Matrix/09-verification-execution-register.md)
+10. [Verification Programme Flowchart](./State%20Matrix/10-verification-programme-flowchart.md)
+11. [Verification State Matrix](./State%20Matrix/11-verification-state-matrix.md)
+
+### Verification and defect-resolution workflow
+
+The repository's [State Matrix documentation](./State%20Matrix/09-verification-execution-register.md) separates static defect findings from repeatable runtime verification. It uses three verification passes:
+
+1. **Pass 1 - local MySQL, no live Stripe:** authentication, roles, registrations, application workflows, payment gating with controlled records or test doubles, decisions, archive/restore, concurrency and notifications.
+2. **Pass 2 - local MySQL and Stripe test mode:** Checkout creation and return/session validation, cancellation, retry and uncertain outcomes, refunds and payment notifications.
+3. **Pass 3 - authorized Heroku/PostgreSQL:** deployed configuration, migrations, constraints, core workflows, concurrency, payment/recovery behavior and conditional webhook behavior.
+
+Use the [execution register](./State%20Matrix/09-verification-execution-register.md) as the source of current status, the [verification flowcharts](./State%20Matrix/10-verification-programme-flowchart.md) for the recommended sequence and the [verification state matrix](./State%20Matrix/11-verification-state-matrix.md) for state and actor expectations. The [test coverage report](./State%20Matrix/07-test-coverage-analysis.md) distinguishes identified tests from tests actually executed, and the [gap analysis](./State%20Matrix/08-gap-analysis-report.md) preserves findings G01-G15.
+
+Defect resolution follows the documented evidence, status and run-history process:
+
+* Do not change an original G01-G15 classification to indicate that a separate check passed.
+* Record runtime results only in a run under [State Matrix/verification-history](./State%20Matrix/verification-history/) using a new `RUN-YYYYMMDD-PASS-NNN.md` identifier.
+* Never overwrite a previous run. Append interrupted or resumed work; use a new run ID for a rerun.
+* Use only `NOT STARTED`, `IN PROGRESS`, `PASS`, `FAIL`, `BLOCKED`, `DEFERRED`, and `NOT APPLICABLE`.
+* Keep HSQLDB, local MySQL, Stripe test mode and authorized Heroku/PostgreSQL results separate. A pass in one environment does not establish a pass in another.
+* Mark policy-dependent behavior `BLOCKED` when an institutional decision is missing rather than inventing the intended rule.
+* Begin remediation or database changes only after the relevant finding and expected behavior are recorded; do not treat the documentation as approval for a deployed or production operation.
+
+The initial Pass 1 item is P1-001, authentication and role boundaries. It remains `NOT STARTED` until it is verified in a disposable local MySQL environment. No verification run or PASS/FAIL result is implied by this workflow documentation.
 
 ---
 
@@ -1018,7 +1203,7 @@ After a browser return verifies and commits payment, the payment controller clai
 - `FAILED`: at least one recipient failed or the recipients could not be determined. Some messages may already have been sent.
 - `LEGACY`: the payment existed before the migration and is excluded from automatic notifications.
 
-There are no automatic retries: administrators must reconcile `PENDING`, `CLAIMED`, `FAILED`, and relevant `LEGACY` records using the application logs and mail system before contacting lecturers manually. Do not blindly retry, since an uncertain or partial send could duplicate mail. A missing lecturer email is reported as a failure. SMTP test mode redirects messages to the configured test recipient and does not establish real lecturer delivery.
+There are no automatic retries: administrators must reconcile `PENDING`, `CLAIMED`, `FAILED`, and relevant `LEGACY` records using the application logs and mail system before contacting lecturers manually. For a `CLAIMED` record, stop the worker and check delivery to every lecturer first; the payment details page then lets an enabled administrator record `SENT` or `FAILED` without sending email. An active worker cannot be detected automatically, and a partial or uncertain send must not be blindly retried. A missing lecturer email is reported as a failure. SMTP test mode redirects messages to the configured test recipient and does not establish real lecturer delivery.
 
 ### Outstanding improvements
 
@@ -1029,7 +1214,7 @@ The following improvements are **not implemented**:
 - Recover from process crashes or failed rollback cleanup
 - Provide durable email delivery and retries
 - Provide durable reconciliation of document uploads and database records
-- Write transactional audit/decision-history records
+- Extend the existing application history into a comprehensive audit trail
 
 An HSQLDB test covers a file collision and rollback cleanup; it cannot prove crash recovery or SMTP delivery.
 
@@ -1050,7 +1235,7 @@ An HSQLDB test covers a file collision and rollback cleanup; it cannot prove cra
 | `programmeSubmissionCommitsEveryRecordAndDocument()` | Submits a programme with two registered modules | Both generated records and their documents exist | Implemented and tested |
 | `documentFailureRollsBackProgrammeAndRemovesOnlyNewFiles()` | A later generated document collides with an existing file | Database rows roll back, the new file is removed, and the existing file remains unchanged | Implemented and tested |
 | `invalidRegistrationDoesNotCreateSubmission()` | Submits a mismatched module or a programme with no registrations | No postponements or documents are created | Implemented and tested |
-| `assignedLecturerCanRejectAndOptionalReasonIsStored()` | Attempts an unauthorised pending decision, then rejects with the assigned lecturer | Unauthorised decision is rejected; lecturer and optional reason are stored | Implemented and tested |
+| `assignedLecturerCanRejectAndOptionalReasonIsStored()` | Attempts an unauthorised pending decision, then rejects with the assigned lecturer | Unauthorised decision is rejected; lecturer and supplied reason are stored | Historical test reference; current rejection requires a reason |
 | `concurrentDecisionsCannotBothSucceed()` | Competing approval and rejection on HSQLDB | Exactly one succeeds and its status and lecturer are stored | Implemented and tested on HSQLDB |
 | `nonexistentPostponementDecisionMakesNoChange()` | Attempts to decide a missing postponement ID | A business exception is returned and no database change occurs | Implemented and tested |
 | `duplicatePendingSubmissionIsRejected()` | Submits the same module twice while the first remains pending | The duplicate is rejected and only one postponement remains | Implemented and tested |
@@ -1063,7 +1248,7 @@ An HSQLDB test covers a file collision and rollback cleanup; it cannot prove cra
 | Checked-exception rollback | File-collision `IOException` rollback tested; other checked failures not exhaustively tested |
 | Nonexistent postponement decision | Missing-row translation and no-change behavior are tested |
 | Wrong lecturer deciding a pending postponement | Assigned-lecturer scope is tested at service level |
-| Dedicated rejection success test | Optional reason and no-reason rejection tested |
+| Dedicated rejection success test | Current ordinary rejection requires a reason; see the REST and decision security tests |
 | Rejection failure after an earlier database write | Outstanding |
 | Concurrent approval/rejection attempts | Tested on HSQLDB; MySQL-specific verification outstanding |
 | Concurrent duplicate decisions | Conflicting approval/rejection attempts are tested; dedicated same-outcome concurrency remains outstanding |
@@ -1126,8 +1311,8 @@ Submission validation, database and file errors return an error view and do not 
 | Checked-exception rollback tests | Document-collision rollback tested |
 | Atomic PDF/database coordination | Not fully atomic; rollback cleanup implemented |
 | Email processing | Sent after service commit; durable retries outstanding |
-| Rejection-reason persistence | Optional reason stored on the postponement |
-| Decision-history audit trail | Not implemented |
+| Rejection-reason persistence | Required for an ordinary rejection and stored on the postponement |
+| Decision-history audit trail | Selected application events are recorded; a comprehensive audit is not established |
 | Separate document-reference table | Not implemented |
 | Administrator URL enforcement | `/admin/**` management routes require `ROLE_ADMIN`; student postponement submissions and lecturer decision routes have more specific rules |
 
@@ -1150,10 +1335,12 @@ The principal tables are:
 | `postponements` | Postponement request, coordinator, module, status, decision lecturer, and optional rejection reason |
 | `student` | Student records |
 | `lecturer` | Lecturer records |
-| `modules` | Module and CRN information |
-| `programme` | Programme and coordinator |
-| `registration` | Student/module/programme associations |
-| `semester` | Semester records |
+| `academic_programme`, `programme_year` | Programmes and their years |
+| `module_catalogue`, `programme_module`, `module_offering` | Module catalogue, programme associations and CRN offerings |
+| `programme_enrollment`, `module_registration` | Student enrolments and module registrations |
+| `academic_year`, `academic_semester` | Academic calendar and semesters |
+| `programme_application`, `postponement_history` | Group applications and application history |
+| `payments`, `payment_attempts`, `refunds` | Payment obligations, attempts and refunds |
 | `users` | Login accounts |
 | `user_roles` | Spring Security roles |
 
@@ -1166,6 +1353,7 @@ The `Approved` column is a bounded string in the current MySQL setup and in HSQL
 - `False`: pending
 - `True`: approved
 - `Rejected`: rejected
+- `Withdrawn`: withdrawn
 
 The test schema uses `VARCHAR_IGNORECASE(10)`; the MySQL setup uses `VARCHAR(10)`.
 
@@ -1188,7 +1376,7 @@ MySQL concurrency and locking behaviour therefore should not be assumed to have 
 
 This area covers creating and configuring either MySQL or PostgreSQL. Install the appropriate database server and command-line client first. Run the commands from the repository root, and use a disposable database for initial testing. These instructions do not migrate existing data.
 
-**Fresh development setup:** use exactly one script: [MySQL](./DatabaseSetup-postponement_system_v2.sql) or [PostgreSQL](./DatabaseSetup-postgresql.sql). Each contains its complete schema and development data; the PostgreSQL script also includes its duplicate-submission guard. Both create publicly documented development accounts, including an administrator: **never run either seeded script against production or Heroku**. Provision production accounts and data securely.
+**Fresh development setup:** use exactly one script: [MySQL](./DatabaseSetup-postponement_system_v2.sql) or [PostgreSQL](./DatabaseSetup-postgresql.sql). Each contains its complete schema and development data; the PostgreSQL script also includes its duplicate-submission guard and **deletes the existing public schema and its dependent objects**. Both create publicly documented development accounts, including an administrator: **never run either seeded script against production or Heroku**. Provision production accounts and data securely.
 
 **Maintenance rule:** whenever a change adds or changes database tables, columns, indexes, constraints, triggers, or required development data, update and verify both fresh-setup scripts as part of the same change, as applicable to each database. Update `test-schema.sql`, test fixtures, and the relevant existing-database migrations as necessary. Do not rely on fresh-setup scripts to upgrade existing databases.
 
@@ -1299,19 +1487,23 @@ CREATE DATABASE postponement_system;
 \q
 ```
 
-Provision an application database account and grant it the permissions required to connect and use the schema. The account running the setup script must also be allowed to create the required schema objects and triggers.
+Provision an application database account and grant it the permissions required to connect and use the schema. The account running the setup script must be allowed to drop and create the public schema and create the required schema objects and triggers.
 
-**Create the schema once.** Confirm the destination is the new, empty database before running [`DatabaseSetup-postgresql.sql`](./DatabaseSetup-postgresql.sql). The following example prompts for the database user's password; adjust the host, port, user and database:
+**Create or reset the schema.** Confirm the destination is a disposable development database before running [`DatabaseSetup-postgresql.sql`](./DatabaseSetup-postgresql.sql). It drops and recreates the public schema, deleting its objects, data and dependent objects; it does not drop the database. The following example prompts for the database user's password; adjust the host, port, user and database:
 
 ```powershell
 psql --host=127.0.0.1 --port=5432 --username=YOUR_DATABASE_USER --dbname=postponement_system --password -v ON_ERROR_STOP=1 -f .\DatabaseSetup-postgresql.sql
 ```
 
-PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. The script creates the application, authentication and payment tables, the duplicate-submission guard and the same development data as the MySQL setup, in one transaction. It is not an upgrade script and must not be rerun against an existing schema. **Do not run it on Heroku or any production database:** it creates known development accounts. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship.
+PostgreSQL 18 is required for the existing programme-code `LIKE` query with a case-insensitive ICU collation. The script creates the application, authentication and payment tables, the duplicate-submission guard and the same development data as the MySQL setup, in one transaction. It is not an upgrade script. **Do not run it on Heroku or any production database:** it deletes data and creates known development accounts. It adds PostgreSQL triggers for the legacy `postponements.Module_ID` relationship.
 
 For an existing PostgreSQL database that still needs the duplicate guard, use [the separate guard migration](./add-postponement-duplicate-guard-postgresql.sql) after backing up and stopping all writers. It refuses to proceed if conflicting pending records exist. Application roles that write postponements need permission to lock the relevant student row and read, insert and update the guard table.
 
 **Verification and limitations.** Before the payment additions, schema and representative data operations were checked against an isolated PostgreSQL 18 instance. Those checks do not verify the current payment-enabled schema or every PostgreSQL workflow. The schema uses a case- and accent-insensitive ICU collation for identifiers; it is not identical to MySQL `utf8_general_ci` for every Unicode character or trailing-space comparison.
+
+### Administrator change guard for existing databases
+
+Fresh setup and reset scripts include the singleton guard used to serialize application account changes. Before deploying to an existing database, back it up, stop all application writers, and rehearse the appropriate migration on a disposable copy: [MySQL](./database/migrations/mysql/V20270102__add_administrator_change_guard.sql) or [PostgreSQL](./database/migrations/postgresql/V20270102__add_administrator_change_guard.sql). The application account needs update permission on the guard table. All application instances must use the new guard; older versions and direct SQL changes bypass it. A missing guard causes account changes to fail. The migrations have not been applied or verified against MySQL or PostgreSQL.
 
 ### Payment schema for existing databases
 
@@ -1329,9 +1521,11 @@ All existing payment rows, including unpaid ones, are marked `LEGACY` because ea
 
 ### Normalised academic model (cutover complete)
 
+**Existing databases:** the one-active-enrolment safeguard requires the [MySQL migration](./database/migrations/mysql/V20270103__unique_active_programme_enrollment.sql) or [PostgreSQL migration](./database/migrations/postgresql/V20270103__unique_active_programme_enrollment.sql). Back up, stop writers and rehearse on a disposable copy. First find and resolve duplicate active rows using `SELECT Student_ID, Programme_ID, COUNT(*) FROM programme_enrollment WHERE UPPER(Enrollment_Status) = 'ACTIVE' GROUP BY Student_ID, Programme_ID HAVING COUNT(*) > 1;`. The migrations reject existing duplicates; MySQL DDL is not transactional, so inspect the schema after a failure. Fresh setup and reset scripts include the safeguard. Neither migration has been applied or verified against MySQL or PostgreSQL.
+
 **Admin, student and lecturer screens on the new model:** the Programmes, Modules and Students screens, the module detail and search pages, the student and lecturer dashboards, "My modules", the student "My applications" list, the lecturer pending/processed lists, the programme-application detail and `/admin/academic/assignments` (coordinators, offerings, unassigned offerings and lecturer reassignment) read and write the normalised tables. They keep the existing look and feel and always show programme name and code, year, module name and code, CRN, academic year, semester and lecturer, never internal ids. A programme is one record (for example `KCLDC`) with generated years 1..N; the legacy `KCLDC_Y1`..`KCLDC_Yn` rows are year rows of that programme.
 
-**Cutover (Phase 7b):** the normalised tables are authoritative. The legacy `modules`, `programme`, `semester` and `registration` tables, the `migration_programme_map` table and the compatibility bridge are gone. `postponements.Programme_ID`, `Module_ID` and `CRN` and `programme_application.Programme_ID` are historical snapshot strings; only `postponements.CRN` has a foreign key (to `module_offering(CRN)`). `V20261231` verifies that every legacy module CRN has an offering and every legacy registration has a `module_registration`, and only then drops the legacy tables (in PostgreSQL it also drops the `check_postponement_module` trigger and function); it aborts without dropping anything if the check fails. Approving a programme postponement deletes the student's module registrations; `postponement_academic_link.Registration_ID` is `ON DELETE CASCADE`, so only that link row goes (the postponement keeps its module code and CRN snapshot). Databases already migrated with the earlier `RESTRICT` key need that foreign key recreated with `ON DELETE CASCADE`. Fresh-setup scripts create the new schema directly and seed it with the dev data (accounts use the password `123456`, including `ADMIN`). Tests pass on HSQLDB only; the setup scripts and V20261228-V20261231 have NOT been run on a real MySQL or PostgreSQL, so rehearse on a copy and run the validation queries below first.
+**Cutover (Phase 7b):** the normalised tables are authoritative. The legacy `modules`, `programme`, `semester` and `registration` tables, the `migration_programme_map` table and the compatibility bridge are gone. `postponements.Programme_ID`, `Module_ID` and `CRN` and `programme_application.Programme_ID` are historical snapshot strings; only `postponements.CRN` has a foreign key (to `module_offering(CRN)`). `V20261231` verifies that every legacy module CRN has an offering and every legacy registration has a `module_registration`, and only then drops the legacy tables (in PostgreSQL it also drops the `check_postponement_module` trigger and function); it aborts without dropping anything if the check fails. The ordinary decision path does not delete module registrations; the intended consequences of programme approval remain an open policy question. When registrations are replaced, `postponement_academic_link.Registration_ID` is `ON DELETE CASCADE`, so its link row is removed while the postponement retains its module and CRN snapshot. Databases already migrated with the earlier `RESTRICT` key need that foreign key recreated with `ON DELETE CASCADE`. Fresh-setup scripts create the new schema directly and seed it with the dev data (accounts use the password `123456`, including `ADMIN`). Tests pass on HSQLDB only; the setup scripts and V20261228-V20261231 have NOT been run on a real MySQL or PostgreSQL, so rehearse on a copy and run the validation queries below first.
 
 **Stage 7a integrity keys:** `V20261230` adds `fk_registration_offering` and `fk_postponements_offering`; the registration key is superseded by `V20261231` (the `registration` table is dropped) and `fk_postponements_offering` is included at the end of both fresh-setup scripts. Not yet run against a real MySQL or PostgreSQL.
 
@@ -1564,6 +1758,8 @@ Start the application, sign in as a student, and submit a module or programme ap
 
 The browser supplies only the Checkout Session ID; the server retrieves the session directly from Stripe and verifies that it is complete and paid against the stored attempt and application before recording success. Refreshing the return page is idempotent. Leaving or cancelling Checkout does not prove payment failed: the existing open session is reused, and an expired unpaid session can be replaced. If a browser never returns after payment, selecting **Pay Now** again retrieves and confirms an already-paid, complete session rather than creating another. An incomplete session or failed verification remains unconfirmed; check Stripe and contact an administrator before retrying.
 
+For a lost return, an enabled administrator can choose **Check Stripe status** beside an attempt with a recorded session on the payment details page. The server retrieves and validates that session; this does not create another Checkout or send lecturer email. Review the notification status separately and follow the manual procedure above. If the session ID was never recorded, investigate in Stripe rather than creating another payment blindly. A verified late payment is recorded but does not decide the institutional policy for withdrawn applications.
+
 #### Heroku configuration
 
 Set `STRIPE_SECRET_KEY` and `APP_BASE_URL` (HTTPS, including the context path) as Heroku Config Vars. The same direct Checkout Session retrieval is used with PostgreSQL; neither `STRIPE_WEBHOOK_SECRET` nor a Stripe webhook endpoint is required. `/webhooks/stripe` is disabled in both environments even if a secret is configured. Existing webhook classes and database tables remain for possible future use. Configure and test the deployed application separately; Heroku deployment and production payment processing have not been verified.
@@ -1572,7 +1768,7 @@ Set `STRIPE_SECRET_KEY` and `APP_BASE_URL` (HTTPS, including the context path) a
 
 **Verification limits:** Automated tests use mocked Stripe sessions and HSQLDB; they do not establish external Stripe connectivity or an end-to-end browser payment. Stripe Sandbox checkout, refunds, and the MySQL and PostgreSQL payment workflows require separate verification.
 
-**Outstanding:** Test Stripe test-mode connectivity, programme and module browser payments, refunds, and database-specific concurrency before considering the integration operational. Without webhooks, later asynchronous payment changes, disputes, and refund status changes are not automatically reconciled. A submitted refund remains processing until separately reconciled; there is no automatic refund-status reconciliation. Only one pending or processing refund per payment is allowed. An uncertain refund remains reserved; check Stripe and do not blindly retry it. Payment-service authorisation, distinct duplicate partial refund requests, and withdrawal versus checkout need further work. A checkout reservation without a session older than 20 hours is blocked for manual reconciliation because Stripe idempotency keys expire. Checkout/withdrawal races can still result in payment for a withdrawn application. Do not use this implementation for real payments.
+**Outstanding:** Test Stripe test-mode connectivity, programme and module browser payments, refunds, and database-specific concurrency before considering the integration operational. Without webhooks, later asynchronous payment changes, disputes, and refund status changes are not automatically reconciled. Administrators can request a verified refund status check on the payment details page; it does not run automatically. Only one pending or processing refund per payment is allowed. An uncertain refund remains reserved if its Stripe ID cannot be identified; check Stripe and do not blindly retry it. Payment-service authorisation, distinct duplicate partial refund requests, and withdrawal versus checkout need further work. A checkout reservation without a session older than 20 hours is blocked for manual reconciliation because Stripe idempotency keys expire. Checkout/withdrawal races can still result in payment for a withdrawn application. Do not use this implementation for real payments.
 
 The [Airline2026 Stripe implementation](https://github.com/pio-o-connell/Airline2026) was reviewed as a reference: it creates a Checkout Session, redirects the browser, retrieves the session on return, checks for a completed paid session and avoids duplicate bookings. Postponement adapts that pattern to its stored payment attempts. Airline2026 is not evidence that Postponement connects to Stripe.
 
@@ -1675,7 +1871,7 @@ mvn clean package
 This performs the default build and excludes browser UI tests.
 The normal tests use HSQLDB; selected MySQL and browser validation was run separately against isolated servers and disposable application copies. Standalone browser checks included login, roles, synthetic PDF submission and download, lecturer decisions, and programme creation and deletion. These checks do not establish complete workflow coverage.
 
-Latest Maven test results (after the JPA/Hibernate and REST changes; run with `mvn test`):
+Historical Maven test results (after earlier JPA/Hibernate and REST changes; run with `mvn test`):
 
 | Measure | Result |
 |---|---:|
@@ -1850,7 +2046,7 @@ The JDBC user-details service reads authorities from `user_roles`. Successful lo
 
 The default chain requires `ROLE_ADMIN` for `/admin/**`, with explicit student-submission and document-download rules before that catch-all. A separate earlier chain allows lecturer/admin access to decision URLs; the controller/service enforce assigned-lecturer scope, and administrators may oversee decisions. Students can only submit as their own account and view/download their own postponements. Lecturers see pending/processed applications assigned to their account.
 
-CSRF protection is enabled on both security chains. Logout is handled by Spring Security and invalidates the session. Destructive postponement and CRUD routes use POST. Role assignment and account creation are not exposed through a user interface: provision them through a controlled database process.
+CSRF protection is enabled on the security chains. Logout is handled by Spring Security and invalidates the session. State-changing postponement and CRUD routes use protected HTTP methods. Administrators can manage accounts and roles through the user administration interface.
 
 ### Security limitations and outstanding work
 
@@ -1858,7 +2054,7 @@ CSRF protection is enabled on both security chains. Logout is handled by Spring 
 - Replace demonstration credentials before production use
 - Do not treat current sample credentials as production credentials
 - Complete live SMTP delivery verification and provide durable notification status/retry
-- Add audit history and MySQL-specific concurrency verification
+- Extend audit history and complete MySQL-specific concurrency verification
 - Complete broad CRUD and all-role authentication regression coverage
 - Consider deeper PDF parsing and malware scanning
 
@@ -1923,9 +2119,9 @@ API status values are `PENDING`, `APPROVED`, `REJECTED` and `WITHDRAWN`; the dat
 - SSE delivery is transient and has no missed-update replay or notification-history guarantee; a durable notification outbox is not implemented.
 - Concurrent submissions have not been verified against PostgreSQL, and no database uniqueness constraint currently enforces the full duplicate-submission rules. Administrative or direct database writes can bypass the student submission checks.
 - PostgreSQL concurrency, 100-user load, response-time percentiles and production pool sizing have not been verified.
-- Audit/decision-history records and an administrative audit-history view are not implemented.
+- Selected application history is recorded and viewable; a comprehensive audit trail is not established.
 - Decision authorization is scoped to the assigned lecturer, with administrator oversight.
-- User provisioning and role assignment require a controlled database process.
+- User provisioning and role assignment are administrator-only; concurrent last-admin protection requires database-specific verification.
 - The README and tests should not be used to claim complete MySQL concurrency verification.
 - The Selenium UI suite is a separate profile using an isolated HSQLDB and embedded Tomcat; it does not establish that every workflow or external integration is verified.
 - Standalone Tomcat 11 startup was verified with a disposable test-configured WAR; the owner-verified Heroku deployment is separate, and remaining workflows and external integrations may not have been independently verified.

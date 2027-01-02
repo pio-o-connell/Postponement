@@ -28,9 +28,7 @@ public class PaymentRestController {
 
 	@GetMapping("/mine")
 	public List<Payment> mine(Principal principal) {
-		return paymentService.listAll().stream()
-				.filter(payment -> principal != null && payment.getStudentId().equals(principal.getName()))
-				.toList();
+		return paymentService.listForStudent(principal == null ? null : principal.getName());
 	}
 
 	@GetMapping("/{paymentId}")
@@ -52,6 +50,24 @@ public class PaymentRestController {
 	public ResponseEntity<?> refund(@PathVariable long paymentId,
 			@RequestParam long amountMinor,
 			@RequestParam String reason) {
-		return ResponseEntity.ok(paymentService.initiateRefund(paymentId, amountMinor, reason, 0));
+		return ResponseEntity.ok(paymentService.initiateRefund(paymentId, amountMinor, reason));
+	}
+
+	@PostMapping("/{paymentId}/attempts/{attemptId}/reconcile")
+	public ResponseEntity<?> reconcileCheckout(@PathVariable long paymentId, @PathVariable long attemptId) {
+		return ResponseEntity.ok(java.util.Map.of("verified", paymentService.reconcileCheckout(paymentId, attemptId)));
+	}
+
+	@PostMapping("/{paymentId}/notification/resolve")
+	public ResponseEntity<?> resolveLecturerNotification(@PathVariable long paymentId,
+			@RequestParam String resolution, @RequestParam(defaultValue = "false") boolean checkedDelivery) {
+		paymentService.resolveLecturerNotification(paymentId, resolution, checkedDelivery);
+		return ResponseEntity.noContent().build();
+	}
+
+	@PostMapping("/{paymentId}/refunds/{refundId}/reconcile")
+	public ResponseEntity<?> reconcileRefund(@PathVariable long paymentId, @PathVariable long refundId,
+			@RequestParam(required = false) String stripeRefundId) {
+		return ResponseEntity.ok(paymentService.reconcileRefund(paymentId, refundId, stripeRefundId));
 	}
 }

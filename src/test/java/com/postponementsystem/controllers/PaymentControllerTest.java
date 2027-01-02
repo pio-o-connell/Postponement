@@ -24,6 +24,7 @@ public class PaymentControllerTest {
 		return (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
 				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
 					if ("getObligation".equals(method.getName())) return payment;
+					if ("getForStudent".equals(method.getName())) return ownedPayment(payment, (String) args[1]);
 					if ("confirmCheckoutReturn".equals(method.getName())) return false;
 					if ("createCheckoutSession".equals(method.getName())) {
 						successUrl.set((String) args[3]);
@@ -31,6 +32,11 @@ public class PaymentControllerTest {
 					}
 					throw new UnsupportedOperationException(method.getName());
 				});
+	}
+
+	private Payment ownedPayment(Payment payment, String studentId) {
+		if (!payment.getStudentId().equals(studentId)) throw new AccessDeniedException("Not the owner");
+		return payment;
 	}
 
 	private PaymentController controller(PaymentService service, MockEnvironment environment) {
@@ -66,6 +72,7 @@ public class PaymentControllerTest {
 		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
 				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
 					if ("getObligation".equals(method.getName())) return payment;
+					if ("getForStudent".equals(method.getName())) return ownedPayment(payment, (String) args[1]);
 					if ("confirmCheckoutReturn".equals(method.getName())) {
 						assertEquals("student", args[2]);
 						sessionId.set((String) args[3]);
@@ -87,6 +94,7 @@ public class PaymentControllerTest {
 		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
 				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
 					if ("getObligation".equals(method.getName())) return payment;
+					if ("getForStudent".equals(method.getName())) return ownedPayment(payment, (String) args[1]);
 					if ("confirmCheckoutReturn".equals(method.getName())) throw new IllegalStateException("Stripe unavailable");
 					throw new UnsupportedOperationException(method.getName());
 				});
@@ -104,6 +112,7 @@ public class PaymentControllerTest {
 		PaymentService service = (PaymentService) Proxy.newProxyInstance(PaymentService.class.getClassLoader(),
 				new Class<?>[] { PaymentService.class }, (proxy, method, args) -> {
 					if ("getObligation".equals(method.getName())) return payment;
+					if ("getForStudent".equals(method.getName())) return ownedPayment(payment, (String) args[1]);
 					if ("confirmCheckoutReturn".equals(method.getName())) return true;
 					throw new UnsupportedOperationException(method.getName());
 				});

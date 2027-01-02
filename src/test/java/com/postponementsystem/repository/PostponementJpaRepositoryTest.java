@@ -59,6 +59,36 @@ public class PostponementJpaRepositoryTest {
 
 	}
 
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void moduleSubmissionRejectsAnArchivedOffering() {
+		postponementJpaRepository = autoWireContext.getBean(PostponementJpaRepository.class);
+		assertTrue(academic.removeOffering(24248));
+		try {
+			assertThrows(IllegalArgumentException.class,
+					() -> postponementJpaRepository.createModulePostponement("R0004444", "COMP8040", 24248));
+			assertEquals(0, postponementJpaRepository.countRows());
+		} finally {
+			academic.restoreOffering(24248);
+		}
+	}
+
+	@Test
+	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)
+	public void submissionsRejectArchivedProgrammes() {
+		postponementJpaRepository = autoWireContext.getBean(PostponementJpaRepository.class);
+		assertTrue(academic.removeProgramme("KCMSD"));
+		try {
+			assertThrows(IllegalArgumentException.class,
+					() -> postponementJpaRepository.createModulePostponement("R0004444", "COMP8040", 24248));
+			assertThrows(IllegalArgumentException.class,
+					() -> postponementJpaRepository.createProgrammePostponement("R0004444", "KCMSD_Y5"));
+			assertEquals(0, postponementJpaRepository.countRows());
+		} finally {
+			academic.restoreProgramme("KCMSD");
+		}
+	}
+
 	// Test for Create Programme Postponement method
 	@Test
 	@DatabaseSetup(value = "classpath:databaseEntries.xml", type = DatabaseOperation.CLEAN_INSERT)

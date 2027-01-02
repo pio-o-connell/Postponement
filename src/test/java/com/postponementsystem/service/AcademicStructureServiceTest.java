@@ -131,7 +131,7 @@ public class AcademicStructureServiceTest {
 		assertEquals(null, service.offeringPage(false, 0).getContent().stream()
 				.filter(v -> v.crn() == 990020).findFirst().orElseThrow().lecturerId());
 
-		service.enrol("NS1", "NPROG", 1, null);
+		service.enrol("NS1", "NPROG", 2, null);
 		service.register("NS1", "NPROG", 990021);
 		assertTrue(service.removeOffering(990021));
 		assertTrue(service.offeringPage(true, 0).getContent().stream().anyMatch(v -> v.crn() == 990021));
@@ -161,6 +161,42 @@ public class AcademicStructureServiceTest {
 
 		service.createProgramme("NPRG3", "Empty", 1, null);
 		assertEquals(false, service.removeProgramme("NPRG3"));
+	}
+
+	@Test
+	public void directRegistrationRequiresTheEnrolmentYear() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990050, "NL1");
+		service.createOffering("NPROG", 2, "NM101", "2099/00", 1, 990051, "NL1");
+		service.enrol("NS1", "NPROG", 1, null);
+		assertThrows(IllegalArgumentException.class, () -> service.register("NS1", "NPROG", 990051));
+		assertTrue(service.registeredOfferings("NS1").isEmpty());
+		service.register("NS1", "NPROG", 990050);
+		assertEquals(990050, service.registeredOfferings("NS1").get(0).crn());
+	}
+
+	@Test
+	public void archivedProgrammesCannotReceiveEnrolmentsOrRegistrations() {
+		service.createOffering("NPROG", 1, "NM101", "2099/00", 1, 990052, "NL1");
+		service.enrol("NS1", "NPROG", 1, null);
+		new JdbcTemplate(dataSource).update("insert into student (Student_ID, Firstname, Surname) "
+				+ "values ('NS2', 'Other', 'Student')");
+		assertTrue(service.removeProgramme("NPROG"));
+		assertThrows(IllegalArgumentException.class, () -> service.enrol("NS2", "NPROG", 1, null));
+		assertThrows(IllegalArgumentException.class, () -> service.register("NS1", "NPROG", 990052));
+		assertEquals(List.of(990052), service.replaceRegistrations("NS2", List.of(990052)));
+		service.restoreProgramme("NPROG");
+		service.register("NS1", "NPROG", 990052);
+		assertEquals(990052, service.registeredOfferings("NS1").get(0).crn());
+	}
+
+	@Test
+	public void enrolmentStatusComparisonMatchesTheActiveUniquenessConstraint() {
+		service.enrol("NS1", "NPROG", 1, LocalDate.of(2020, 9, 1));
+		new JdbcTemplate(dataSource).update("update programme_enrollment set Enrollment_Status = 'active' "
+				+ "where Student_ID = 'NS1' and Programme_ID = 'NPROG'");
+		assertThrows(IllegalStateException.class,
+				() -> service.enrol("NS1", "NPROG", 1, LocalDate.of(2021, 9, 1)));
+		assertEquals(1, service.enrolmentsFor(List.of("NS1")).size());
 	}
 
 	@Test

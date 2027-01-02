@@ -126,6 +126,19 @@ public class StripeGatewayImpl implements StripeGateway {
 		}
 	}
 
+	@Override
+	public com.stripe.model.Refund retrieveRefund(String stripeRefundId) {
+		try {
+			com.stripe.model.Refund refund = com.stripe.model.Refund.retrieve(stripeRefundId, options(null));
+			if (refund == null || !stripeRefundId.equals(refund.getId())) {
+				throw new IllegalStateException("Stripe returned a different refund.");
+			}
+			return refund;
+		} catch (StripeException e) {
+			throw new IllegalStateException("Stripe refund could not be retrieved: " + e.getMessage(), e);
+		}
+	}
+
 	private RequestOptions options(String idempotencyKey) {
 		String secretKey = environment.getProperty("STRIPE_SECRET_KEY");
 		if (secretKey == null || secretKey.isBlank()) {

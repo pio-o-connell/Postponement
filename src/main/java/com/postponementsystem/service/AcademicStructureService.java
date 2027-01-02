@@ -20,9 +20,9 @@ import com.postponementsystem.dto.OfferingView;
 import com.postponementsystem.repository.AcademicJpaRepository;
 
 /**
- * Rules for the normalised academic model that the database cannot express: a module must belong to the
- * programme before it is offered, a year cannot exceed the programme duration, a student has one active
- * enrolment per programme, and a registration must be for an offering of the student's own programme.
+ * Rules for the normalised academic model: a module must belong to the programme before it is offered,
+ * a year cannot exceed the programme duration, a student has one active enrolment per programme,
+ * and a registration must be for an offering of the student's own programme.
  * Nothing is inferred from naming conventions; every relationship is an explicit record.
  */
 @Service
@@ -128,7 +128,7 @@ public class AcademicStructureService {
 		if (!repository.studentExists(studentId)) {
 			throw new IllegalArgumentException("Unknown student " + studentId);
 		}
-		requireProgramme(programmeId);
+		requireAvailableProgramme(programmeId);
 		ProgrammeYear year = repository.findYear(programmeId, yearNumber).orElseThrow(
 				() -> new IllegalArgumentException("Programme " + programmeId + " has no year " + yearNumber));
 		if (repository.findActiveEnrollment(studentId, programmeId).isPresent()) {
@@ -140,6 +140,7 @@ public class AcademicStructureService {
 
 	/** Registers the student's active enrolment on the programme for the offering with this CRN. */
 	public AcademicRegistration register(String studentId, String programmeId, int crn) {
+		requireAvailableProgramme(programmeId);
 		ProgrammeEnrollment enrollment = repository.findActiveEnrollment(studentId, programmeId).orElseThrow(
 				() -> new IllegalStateException("Student " + studentId + " is not enrolled on " + programmeId));
 		AcademicOffering offering = repository.findOfferingByCrn(crn)
@@ -149,6 +150,9 @@ public class AcademicStructureService {
 		if (!offeringYear.getProgrammeId().equalsIgnoreCase(programmeId)) {
 			throw new IllegalArgumentException("CRN " + crn + " belongs to programme "
 					+ offeringYear.getProgrammeId() + ", not " + programmeId);
+		}
+		if (offering.getProgrammeYearId() != enrollment.getProgrammeYearId()) {
+			throw new IllegalArgumentException("CRN " + crn + " does not belong to the student's enrolment year");
 		}
 		if (offering.getArchivedAt() != null) {
 			throw new IllegalArgumentException("CRN " + crn + " is archived");
@@ -176,6 +180,12 @@ public class AcademicStructureService {
 			}
 			ProgrammeYear year = repository.findYearById(offering.getProgrammeYearId()).orElseThrow(
 					() -> new IllegalStateException("Offering " + crn + " has no programme year"));
+			AcademicProgramme programme = repository.findProgramme(year.getProgrammeId()).orElseThrow(
+					() -> new IllegalStateException("Offering " + crn + " has no programme"));
+			if (programme.getArchivedAt() != null) {
+				missing.add(crn);
+				continue;
+			}
 			ProgrammeEnrollment enrollment = repository.findActiveEnrollment(studentId, year.getProgrammeId())
 					.orElseGet(() -> repository.insertEnrollment(new ProgrammeEnrollment(studentId,
 							year.getProgrammeId(), year.getProgrammeYearId(), LocalDate.now())));
@@ -464,6 +474,14 @@ public class AcademicStructureService {
 	private void requireProgramme(String programmeId) {
 		if (repository.findProgramme(programmeId).isEmpty()) {
 			throw new IllegalArgumentException("Unknown programme " + programmeId);
+		}
+	}
+
+	private void requireAvailableProgramme(String programmeId) {
+		AcademicProgramme programme = repository.findProgramme(programmeId)
+				.orElseThrow(() -> new IllegalArgumentException("Unknown programme " + programmeId));
+		if (programme.getArchivedAt() != null) {
+			throw new IllegalArgumentException("The selected programme is archived.");
 		}
 	}
 

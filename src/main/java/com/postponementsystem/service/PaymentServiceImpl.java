@@ -5,7 +5,11 @@ import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,8 +19,10 @@ import com.postponementsystem.domain.PaymentAttempt;
 import com.postponementsystem.domain.Postponement;
 import com.postponementsystem.domain.Refund;
 import com.postponementsystem.domain.StripeWebhookEvent;
+import com.postponementsystem.domain.UserAccount;
 import com.postponementsystem.repository.PaymentDAO;
 import com.postponementsystem.repository.PostponementDAO;
+import com.postponementsystem.repository.UserAccountDAO;
 import com.stripe.model.Event;
 import com.stripe.model.EventDataObjectDeserializer;
 import com.stripe.model.checkout.Session;
@@ -24,12 +30,15 @@ import com.stripe.model.checkout.Session;
 @Service
 @Transactional(readOnly = true)
 public class PaymentServiceImpl implements PaymentService {
+	private static final Logger logger = LoggerFactory.getLogger(PaymentServiceImpl.class);
 	@Autowired
 	private PaymentDAO paymentDAO;
 	@Autowired
 	private PostponementDAO postponementDAO;
 	@Autowired
 	private StripeGateway stripeGateway;
+	@Autowired
+	private UserAccountDAO userAccountDAO;
 
 	@Override
 	@Transactional(rollbackFor = Exception.class)
@@ -49,10 +58,18 @@ public class PaymentServiceImpl implements PaymentService {
 	@Override
 	public Payment getForStudent(long paymentId, String studentId) {
 		Payment payment = paymentDAO.findById(paymentId);
-		if (payment == null || !payment.getStudentId().equals(studentId)) {
+		if (payment == null || !paymentDAO.sameStudent(payment.getStudentId(), studentId)) {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
 		return payment;
+	}
+
+	@Override
+	public List<Payment> listForStudent(String studentId) {
+		if (studentId == null || studentId.isBlank()) {
+			throw new AccessDeniedException("An authenticated student account is required.");
+		}
+		return paymentDAO.listForStudent(studentId);
 	}
 
 	@Override
@@ -73,11 +90,11 @@ public class PaymentServiceImpl implements PaymentService {
 			long amountMinor = "MODULE".equals(type) ? 5000 : 10000;
 			payment = paymentDAO.createObligation(type, applicationId, studentId, amountMinor);
 		}
-		if (!payment.getStudentId().equals(studentId)) {
+		if (!paymentDAO.sameStudent(payment.getStudentId(), studentId)) {
 			throw new AccessDeniedException("You may only pay for your own application.");
 		}
 		if (payment.isSucceeded()) throw new IllegalStateException("Payment has already succeeded.");
-		if (!postponementDAO.isPayableApplication(type, applicationId, studentId)) {
+		if (!postponementDAO.isPayableApplication(type, applicationId, payment.getStudentId())) {
 			throw new IllegalStateException("This application is no longer available for payment.");
 		}
 		PaymentAttempt attempt = paymentDAO.reserveAttempt(payment.getPaymentId());
@@ -115,7 +132,7 @@ public class PaymentServiceImpl implements PaymentService {
 	@Transactional(rollbackFor = Exception.class)
 	public boolean confirmCheckoutReturn(String applicationType, long applicationId, String studentId, String sessionId) {
 		Payment payment = paymentDAO.findByApplication(normalizeType(applicationType), applicationId);
-		if (payment == null || !payment.getStudentId().equals(studentId)) {
+		if (payment == null || !paymentDAO.sameStudent(payment.getStudentId(), studentId)) {
 			throw new AccessDeniedException("You may only access your own payment.");
 		}
 		if (sessionId == null || sessionId.isBlank()) {
@@ -130,6 +147,41 @@ public class PaymentServiceImpl implements PaymentService {
 			throw new IllegalArgumentException("Stripe Checkout session does not match the requested session.");
 		}
 		return confirmCheckoutSession(session, payment);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public boolean reconcileCheckout(long paymentId, long attemptId) {
+		requirePaymentAdministrator();
+		Payment payment = paymentDAO.findById(paymentId);
+		if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
+		PaymentAttempt attempt = paymentDAO.listAttempts(paymentId).stream()
+				.filter(candidate -> candidate.getAttemptId() == attemptId).findFirst()
+				.orElseThrow(() -> new IllegalArgumentException("Attempt does not belong to this payment."));
+		String sessionId = attempt.getStripeSessionId();
+		if (sessionId == null || sessionId.isBlank()) {
+			throw new IllegalStateException("The Checkout session ID was not recorded; reconcile with Stripe manually.");
+		}
+		Session session = stripeGateway.retrieveSession(sessionId);
+		if (session == null || !sessionId.equals(session.getId())) {
+			throw new IllegalArgumentException("Stripe Checkout session does not match the recorded session.");
+		}
+		return confirmCheckoutSession(session, payment);
+	}
+
+	@Override
+	@Transactional(rollbackFor = Exception.class)
+	public void resolveLecturerNotification(long paymentId, String resolution, boolean checkedDelivery) {
+		UserAccount administrator = requirePaymentAdministrator();
+		if (!checkedDelivery) {
+			throw new IllegalArgumentException("Confirm that the worker has stopped and delivery was checked.");
+		}
+		if (!Payment.NOTIFICATION_SENT.equals(resolution) && !Payment.NOTIFICATION_FAILED.equals(resolution)) {
+			throw new IllegalArgumentException("Choose whether the notification was sent or needs manual follow-up.");
+		}
+		paymentDAO.finishLecturerNotification(paymentId, resolution);
+		logger.info("Administrator {} resolved lecturer notification for payment {} as {}",
+				administrator.getUsername(), paymentId, resolution);
 	}
 
 	@Override
@@ -162,13 +214,67 @@ public class PaymentServiceImpl implements PaymentService {
 
 	@Override
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	public Refund initiateRefund(long paymentId, long amountMinor, String reason, long initiatedBy) {
+	public Refund initiateRefund(long paymentId, long amountMinor, String reason) {
+		UserAccount administrator = requirePaymentAdministrator();
 		Payment payment = paymentDAO.findById(paymentId);
 		if (payment == null) throw new IllegalArgumentException("Payment does not exist.");
-		Refund refund = paymentDAO.createRefund(payment, amountMinor, reason, initiatedBy);
+		Refund refund = paymentDAO.createRefund(payment, amountMinor, reason, administrator.getUserId());
 		String stripeRefundId = stripeGateway.createRefund(payment, amountMinor, reason, refund.getRefundId());
 		paymentDAO.markRefundSubmitted(refund, stripeRefundId);
 		return paymentDAO.findRefundById(refund.getRefundId());
+	}
+
+	private UserAccount requirePaymentAdministrator() {
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication == null || !authentication.isAuthenticated()
+				|| authentication.getAuthorities().stream().noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+			throw new AccessDeniedException("Administrator access is required to manage payments.");
+		}
+		UserAccount administrator = userAccountDAO.findByUsername(authentication.getName());
+		if (administrator == null || !administrator.isEnabled() || !administrator.hasRole("ROLE_ADMIN")) {
+			throw new AccessDeniedException("An enabled administrator account is required to manage payments.");
+		}
+		return administrator;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public Refund reconcileRefund(long paymentId, long refundId, String stripeRefundId) {
+		requirePaymentAdministrator();
+		Refund refund = paymentDAO.findRefundById(refundId);
+		if (refund == null || refund.getPaymentId() != paymentId) {
+			throw new IllegalArgumentException("Refund does not belong to this payment.");
+		}
+		String supplied = stripeRefundId == null ? "" : stripeRefundId.trim();
+		String stored = refund.getStripeRefundId();
+		if (stored != null && !supplied.isEmpty() && !stored.equals(supplied)) {
+			throw new IllegalArgumentException("The supplied Stripe refund ID differs from the recorded ID.");
+		}
+		String reference = stored == null ? supplied : stored;
+		if (reference.isBlank()) {
+			throw new IllegalArgumentException("Find the Stripe refund ID before reconciling this uncertain refund.");
+		}
+		Payment payment = paymentDAO.findById(paymentId);
+		com.stripe.model.Refund stripeRefund = stripeGateway.retrieveRefund(reference);
+		if (payment == null || !payment.isSucceeded() || payment.getStripePaymentIntentId() == null
+				|| payment.getStripePaymentIntentId().isBlank() || stripeRefund == null
+				|| !reference.equals(stripeRefund.getId())
+				|| !payment.getStripePaymentIntentId().equals(stripeRefund.getPaymentIntent())
+				|| stripeRefund.getAmount() == null || stripeRefund.getAmount().longValue() != refund.getAmountMinor()
+				|| !refund.getCurrency().equalsIgnoreCase(stripeRefund.getCurrency())
+				|| stripeRefund.getMetadata() == null
+				|| !Long.toString(refundId).equals(stripeRefund.getMetadata().get("local_refund_id"))) {
+			throw new IllegalStateException("Stripe refund does not match the recorded refund and payment.");
+		}
+		String status = stripeRefund.getStatus();
+		String localStatus;
+		if ("succeeded".equalsIgnoreCase(status)) localStatus = Refund.SUCCEEDED;
+		else if ("failed".equalsIgnoreCase(status)) localStatus = Refund.FAILED;
+		else if ("canceled".equalsIgnoreCase(status)) localStatus = Refund.CANCELLED;
+		else if ("pending".equalsIgnoreCase(status) || "requires_action".equalsIgnoreCase(status))
+			localStatus = Refund.PROCESSING;
+		else throw new IllegalStateException("Unrecognized Stripe refund status.");
+		return paymentDAO.recordVerifiedRefund(refundId, reference, localStatus);
 	}
 
 	@Override
@@ -329,7 +435,7 @@ public class PaymentServiceImpl implements PaymentService {
 	public Postponement getApplicationForStudent(String applicationType, long applicationId, String studentId) {
 		if ("MODULE".equals(normalizeType(applicationType))) {
 			Postponement postponement = postponementDAO.getPostponementDetail((int) applicationId);
-			if (postponement == null || !studentId.equals(postponement.getStudentId())) {
+			if (postponement == null || !paymentDAO.sameStudent(postponement.getStudentId(), studentId)) {
 				throw new AccessDeniedException("You may only access your own application.");
 			}
 			return postponement;

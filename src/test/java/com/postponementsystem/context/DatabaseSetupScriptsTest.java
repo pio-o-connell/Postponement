@@ -26,6 +26,44 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 public class DatabaseSetupScriptsTest {
 	@Test
+	public void activeEnrolmentUniquenessIsIncludedInSetupResetAndMigrationScripts() throws Exception {
+		for (String script : new String[] { "DatabaseSetup-postponement_system_v2.sql",
+				"seed-data/Postponement-MySQL-MTU-Reset.sql",
+				"database/migrations/mysql/V20270103__unique_active_programme_enrollment.sql" }) {
+			String sql = Files.readString(Path.of(script)).toLowerCase().replace("`", "");
+			assertTrue(script, sql.contains("uk_active_programme_enrollment"));
+			assertTrue(script, Pattern.compile("(?s)upper\\s*\\(\\s*enrollment_status\\s*\\)\\s*=\\s*'active'")
+					.matcher(sql).find());
+			assertTrue(script, Pattern.compile("(?s)\\(\\s*student_id\\s*,\\s*programme_id\\s*,\\s*active_enrollment\\s*\\)")
+					.matcher(sql).find());
+		}
+		for (String script : new String[] { "DatabaseSetup-postgresql.sql",
+				"seed-data/Postponement-PostgreSQL-MTU-Reset.sql",
+				"database/migrations/postgresql/V20270103__unique_active_programme_enrollment.sql" }) {
+			String sql = Files.readString(Path.of(script)).toLowerCase();
+			assertTrue(script, Pattern.compile("(?s)create\\s+unique\\s+index\\s+uk_active_programme_enrollment"
+					+ "\\s+on\\s+programme_enrollment\\s*\\(\\s*student_id\\s*,\\s*programme_id\\s*\\)"
+					+ "\\s+where\\s+upper\\s*\\(\\s*enrollment_status\\s*\\)\\s*=\\s*'active'")
+					.matcher(sql).find());
+		}
+	}
+
+	@Test
+	public void administratorGuardIsIncludedInSetupResetAndMigrationScripts() throws Exception {
+		String[] scripts = { "DatabaseSetup-postponement_system_v2.sql", "DatabaseSetup-postgresql.sql",
+				"seed-data/Postponement-MySQL-MTU-Reset.sql", "seed-data/Postponement-PostgreSQL-MTU-Reset.sql",
+				"database/migrations/mysql/V20270102__add_administrator_change_guard.sql",
+				"database/migrations/postgresql/V20270102__add_administrator_change_guard.sql",
+				"src/test/resources/test-schema.sql" };
+		for (String script : scripts) {
+			String sql = Files.readString(Path.of(script));
+			Pattern insert = Pattern.compile("(?is)INSERT\\s+(?:IGNORE\\s+)?INTO\\s+`?administrator_change_guard`?"
+					+ "\\s*\\(\\s*`?guard_id`?\\s*,\\s*`?revision`?\\s*\\)\\s*VALUES\\s*\\(\\s*1\\s*,\\s*false\\s*\\)");
+			assertTrue(script + " is missing the guard row", insert.matcher(sql).find());
+		}
+	}
+
+	@Test
 	public void freshSchemasContainMappedEntityColumns() throws Exception {
 		String mysql = Files.readString(Path.of("DatabaseSetup-postponement_system_v2.sql"));
 		String postgres = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
@@ -85,13 +123,21 @@ public class DatabaseSetupScriptsTest {
 	public void postgresFreshSetupAndMigrationUseTheSameDuplicateGuard() throws Exception {
 		String setup = Files.readString(Path.of("DatabaseSetup-postgresql.sql"));
 		String migration = Files.readString(Path.of("add-postponement-duplicate-guard-postgresql.sql"));
+		String reset = Files.readString(Path.of("seed-data/Postponement-PostgreSQL-MTU-Reset.sql"));
 		Pattern function = Pattern.compile("(?s)CREATE FUNCTION guard_pending_postponement\\(\\).*?\\$\\$;");
 		Matcher fresh = function.matcher(setup);
 		Matcher existing = function.matcher(migration);
+		Matcher resetFunction = function.matcher(reset);
 		assertTrue("Missing duplicate guard in PostgreSQL setup", fresh.find());
 		assertTrue("Missing duplicate guard in PostgreSQL migration", existing.find());
+		assertTrue("Missing duplicate guard in PostgreSQL reset", resetFunction.find());
 		assertEquals(existing.group(), fresh.group());
+		assertEquals(fresh.group().replace("\r\n", "\n"), resetFunction.group().replace("\r\n", "\n"));
 		assertTrue(setup.contains("CREATE TRIGGER postponement_pending_guard"));
+		String trigger = "BEFORE INSERT OR UPDATE OF Student_ID, Module_ID, Programme_ID, Approved, "
+				+ "Archived_At, Group_ID, Application_Type";
+		assertTrue(setup.contains(trigger));
+		assertTrue(reset.contains(trigger));
 	}
 
 	@Test
